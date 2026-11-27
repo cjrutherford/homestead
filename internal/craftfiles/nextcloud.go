@@ -45,6 +45,20 @@ func (n *nextcloud) davBase() string {
 	return strings.TrimSuffix(n.link.BaseURL, "/") + "/remote.php/dav/files/" + url.PathEscape(n.link.Account)
 }
 
+// respErr is statusErr for a response. The client never follows a redirect
+// (it would send the credential to wherever it points), so a 3xx says where
+// the address redirected and why that breaks the link (S517).
+func (n *nextcloud) respErr(what string, resp *http.Response) error {
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		to := resp.Header.Get("Location")
+		if to == "" {
+			to = "another address"
+		}
+		return fmt.Errorf("%w: %s answered %d and redirected to %s; the link does not follow redirects, because it would send the credential there. Link the address that serves Nextcloud itself (for a Homestead edge route, its local name, whose API and sync paths are not redirected when Nextcloud is published)", ErrUpstream, what, resp.StatusCode, to)
+	}
+	return n.statusErr(what, resp.StatusCode)
+}
+
 func (n *nextcloud) statusErr(what string, code int) error {
 	host := n.link.BaseURL
 	if u, err := url.Parse(n.link.BaseURL); err == nil && u.Hostname() != "" {
@@ -78,7 +92,7 @@ func (n *nextcloud) verify(ctx context.Context) error {
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode != http.StatusMultiStatus {
-		return n.statusErr("the account's file space", resp.StatusCode)
+		return n.respErr("the account's file space", resp)
 	}
 	return nil
 }
@@ -98,7 +112,7 @@ func (n *nextcloud) ensureRoot(ctx context.Context) error {
 		switch resp.StatusCode {
 		case http.StatusCreated, http.StatusMethodNotAllowed:
 		default:
-			return n.statusErr("creating the root folder", resp.StatusCode)
+			return n.respErr("creating the root folder", resp)
 		}
 	}
 	return nil
@@ -115,7 +129,7 @@ func (n *nextcloud) createAppPassword(ctx context.Context, accountPassword strin
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
 	if resp.StatusCode != http.StatusOK {
-		return "", n.statusErr("the app-password endpoint", resp.StatusCode)
+		return "", n.respErr("the app-password endpoint", resp)
 	}
 	var doc struct {
 		OCS struct {

@@ -398,3 +398,26 @@ func TestStatusErrHintsForEdgeAndTrustedDomains(t *testing.T) {
 		t.Fatalf("401: %v", err)
 	}
 }
+
+// S517: a redirect is reported with its target and never followed, so the
+// credential cannot go to another host.
+func TestRedirectIsReportedAndNeverFollowed(t *testing.T) {
+	var elsewhereHits int
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		elsewhereHits++
+	}))
+	defer elsewhere.Close()
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	defer origin.Close()
+	n := &nextcloud{client: NewClient(nil), link: Link{BaseURL: origin.URL + "/apps/nextcloud", Account: "a"}}
+	_, err := n.createAppPassword(context.Background(), "secret")
+	if err == nil || !strings.Contains(err.Error(), "redirected to "+elsewhere.URL) || !strings.Contains(err.Error(), "307") ||
+		!strings.Contains(err.Error(), "does not follow redirects") {
+		t.Fatalf("error = %v", err)
+	}
+	if elsewhereHits != 0 {
+		t.Fatalf("redirect was followed: %d requests reached the other host", elsewhereHits)
+	}
+}

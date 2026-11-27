@@ -49,3 +49,30 @@ func TestMigrateCraftRoutes(t *testing.T) {
 		t.Fatalf("second pass: moved = %v, err = %v, reconciles = %d", moved, err, reconciles)
 	}
 }
+
+// S517: an appliance whose stored Nextcloud route predates local_paths gets
+// them from the package at start, with one edge reconcile; a second pass is
+// quiet.
+func TestRefreshLocalPaths(t *testing.T) {
+	_, st, _, _ := appPublicRig(t)
+	installApp(t, st, "nextcloud", docker.Route{Host: "nextcloud.lan", Target: docker.Target{Host: "nextcloud", Port: 80},
+		Exposure: docker.ExposureLocal, TLS: docker.TLSInternal, Path: "/apps/nextcloud/", StripPrefix: true})
+	reconciles := 0
+	prev := reconcileEdgeSet
+	reconcileEdgeSet = func(_ context.Context, st *store.Store, set docker.RouteSet) error {
+		reconciles++
+		return saveEdgeRoutes(st, set)
+	}
+	t.Cleanup(func() { reconcileEdgeSet = prev })
+	dir := filepath.Join("..", "..", "catalog")
+	got, err := RefreshLocalPaths(context.Background(), st, dir)
+	if err != nil || len(got) != 1 || reconciles != 1 {
+		t.Fatalf("got = %v, err = %v, reconciles = %d", got, err, reconciles)
+	}
+	if r := movedRoute(t, st, "nextcloud.lan"); len(r.LocalPaths) != 4 || r.LocalPaths[0] != "remote.php/*" {
+		t.Fatalf("route = %+v", r)
+	}
+	if got, err = RefreshLocalPaths(context.Background(), st, dir); err != nil || len(got) != 0 || reconciles != 1 {
+		t.Fatalf("second pass: %v %v %d", got, err, reconciles)
+	}
+}

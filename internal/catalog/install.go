@@ -297,6 +297,7 @@ func planRoutes(plan *InstallPlan, req InstallRequest, recommendations []RouteRe
 			route.Path = req.Manifest.AppPath()
 			route.StripPrefix = req.Manifest.StripPrefix
 			route.Redirects = append([]docker.PathRedirect(nil), req.Manifest.Redirects...)
+			route.LocalPaths = append([]string(nil), req.Manifest.LocalPaths...)
 			if err := route.Validate(); err != nil {
 				return fmt.Errorf("catalog: route %q: %w", recommendation.Endpoint, err)
 			}

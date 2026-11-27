@@ -1917,3 +1917,6 @@ Found on VM 2 in the browser run; not fixed in this pass.
   healthcheck. Their apps retry the connection at start, so none is known
   to break; add `healthcheck` (`pg_isready`) and `dependson` per package
   with its own live check if one ever shows the same race.
+
+- S517: the public name reached through the local edge (SNI `homestead.<domain>`) answers 404 for published path apps other than `/apps/auth/`. Left as is; local names are the supported way to reach a published app's machine paths. Live check of the craft-files link on a published Nextcloud is pending.
+- S517: other packages with API/sync clients behind S498's redirect (Navidrome/Subsonic clients, Komga/Kavita readers, Paperless mobile apps) may want their own `local_paths`; none was reported broken. Add per package with a live check.

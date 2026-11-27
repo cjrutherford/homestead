@@ -79,6 +79,14 @@ redirects:
   to: remote.php/dav/
 - from: /.well-known/carddav
   to: remote.php/dav/
+# Machine paths stay local when the app is published (S517): sync clients,
+# CalDAV/CardDAV and the craft-files link cannot follow a redirect to the
+# internet. Browser pages still redirect to the public name.
+local_paths:
+- remote.php/*
+- ocs/*
+- status.php
+- index.php/login/v2*
 requirements:
   memorymb: 1024
   cpucount: 2

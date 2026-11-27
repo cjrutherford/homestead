@@ -941,6 +941,12 @@ type Manifest struct {
 	// Redirects send fixed /.well-known/ paths on the appliance's names
 	// into the app's path (Nextcloud's CalDAV and CardDAV discovery).
 	Redirects []docker.PathRedirect
+	// LocalPaths are paths under the app's path (no leading slash, an
+	// optional trailing *) that keep answering on the appliance's local
+	// names after the app is published, while its other paths redirect
+	// to the public name (S517): API and sync endpoints that desktop,
+	// mobile and Homestead's own clients reach locally.
+	LocalPaths []string `yaml:"local_paths"`
 	// Seeds are first-start files a package writes into its own data
 	// before the app first starts (Jellyfin's network.xml carrying its
 	// Base URL). A file that exists is never overwritten.
@@ -1276,8 +1282,8 @@ func (m Manifest) AppPath() string {
 func (m Manifest) validateServe() error {
 	switch m.Serve {
 	case "", ServeHost:
-		if m.Path != "" || m.StripPrefix || len(m.Redirects) > 0 {
-			return fmt.Errorf("catalog: path, strip_prefix and redirects need serve: path")
+		if m.Path != "" || m.StripPrefix || len(m.Redirects) > 0 || len(m.LocalPaths) > 0 {
+			return fmt.Errorf("catalog: path, strip_prefix, redirects and local_paths need serve: path")
 		}
 		return nil
 	case ServePath:
@@ -1295,7 +1301,7 @@ func (m Manifest) validateServe() error {
 	}
 	probe := docker.Route{Host: "probe.lan", Target: docker.Target{Host: "probe", Port: 80},
 		Exposure: docker.ExposureLocal, TLS: docker.TLSInternal, Path: m.AppPath(),
-		StripPrefix: m.StripPrefix, Redirects: m.Redirects}
+		StripPrefix: m.StripPrefix, Redirects: m.Redirects, LocalPaths: m.LocalPaths}
 	if err := probe.Validate(); err != nil {
 		return fmt.Errorf("catalog: %w", err)
 	}
