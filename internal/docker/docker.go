@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"sort"
 	"strings"
 )
 
@@ -79,4 +80,26 @@ func Detect() State {
 		state.LegacyComposePresent = true
 	}
 	return state
+}
+
+// Runtimes lists the container runtimes the daemon reports (for example
+// runc, nvidia). A missing CLI or daemon reads as none (ADR-064).
+func Runtimes() []string {
+	if _, err := lookPath("docker"); err != nil {
+		return nil
+	}
+	out, err := runCmd("docker", "info", "--format", "{{json .Runtimes}}")
+	if err != nil {
+		return nil
+	}
+	var runtimes map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &runtimes); err != nil {
+		return nil
+	}
+	names := make([]string, 0, len(runtimes))
+	for name := range runtimes {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }

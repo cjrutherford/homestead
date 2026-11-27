@@ -69,7 +69,14 @@ type Service struct {
 	// Secret values never belong here (ADR-021): declare them in the
 	// manifest's Secrets list instead.
 	Environment map[string]string
+	// GPU opts the service into host GPU passthrough (ADR-064). The only
+	// value is GPUVideo: hardware video encode and decode. Services that
+	// leave it empty never receive GPU devices.
+	GPU string `yaml:"gpu,omitempty"`
 }
+
+// GPUVideo is the one service GPU capability: hardware video work.
+const GPUVideo = "video"
 
 // Validate checks service shape and endpoint linkage.
 func (s Service) Validate(endpoints map[string]bool) error {
@@ -78,6 +85,9 @@ func (s Service) Validate(endpoints map[string]bool) error {
 	}
 	if !validServiceName.MatchString(s.Name) {
 		return fmt.Errorf("catalog: invalid service name %q", s.Name)
+	}
+	if s.GPU != "" && s.GPU != GPUVideo {
+		return fmt.Errorf("catalog: service %q: gpu %q is not supported (only %q)", s.Name, s.GPU, GPUVideo)
 	}
 	for _, arg := range s.Command {
 		if arg == "" {
@@ -938,11 +948,20 @@ func (m Manifest) HeldSecret(name string) bool {
 
 // Seed is one first-start file: Target is a container path inside one
 // of Service's persistent data paths. Content may use RoutePathToken.
+//
+// Requires conditions the seed on host facts: SeedRequiresGPU writes it
+// only when the planner attached a GPU to the service, and then Content
+// may use GPUTypeToken and GPUDeviceToken (ADR-064).
 type Seed struct {
-	Service string
-	Target  string
-	Content string
+	Service  string
+	Target   string
+	Content  string
+	Requires string `yaml:"requires,omitempty"`
 }
+
+// SeedRequiresGPU limits a seed to installs where the service received a
+// GPU.
+const SeedRequiresGPU = "gpu"
 
 // validateSeeds: each seed lands inside a persistent data path of its
 // service, at most once, with bounded content.
@@ -956,6 +975,9 @@ func (m Manifest) validateSeeds() error {
 			return fmt.Errorf("catalog: duplicate seed %q", seed.Target)
 		}
 		seen[seed.Service+"\x00"+seed.Target] = true
+		if seed.Requires != "" && seed.Requires != SeedRequiresGPU {
+			return fmt.Errorf("catalog: seed %q requires %q, which is not a known condition", seed.Target, seed.Requires)
+		}
 		if _, ok := seedMount(m, seed); !ok {
 			return fmt.Errorf("catalog: seed %q must sit inside a persistent data path of service %q", seed.Target, seed.Service)
 		}

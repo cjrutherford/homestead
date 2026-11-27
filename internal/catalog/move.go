@@ -169,6 +169,11 @@ func MoveSeeds(m Manifest, dir string) ([]MoveSeed, error) {
 	bare := strings.TrimSuffix(m.AppPath(), "/")
 	var out []MoveSeed
 	for _, seed := range m.Seeds {
+		if seed.Requires != "" {
+			// Host-conditional seeds are first-install only: a path move
+			// never rewrites them.
+			continue
+		}
 		mount, ok := seedMount(m, seed)
 		if !ok {
 			return nil, fmt.Errorf("catalog: seed %s has no data path", seed.Target)

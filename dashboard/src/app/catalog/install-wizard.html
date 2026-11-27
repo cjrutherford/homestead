@@ -788,6 +788,20 @@
                   </ul>
                 }
 
+                @if (plan()?.GPUs?.length) {
+                  <h3>Hardware video</h3>
+                  <ul class="plan-gpus">
+                    @for (gpu of plan()!.GPUs!; track gpu.Service) {
+                      <li>
+                        {{ gpu.Service }} uses the host GPU ({{ gpu.Kind }})
+                        @if (gpu.Devices?.length) {
+                          through <code>{{ gpu.Devices!.join(', ') }}</code>
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+
                 <app-browser-advisories [advisories]="plan()?.BrowserAdvisories" />
 
                 @for (note of planNotes(); track note) {

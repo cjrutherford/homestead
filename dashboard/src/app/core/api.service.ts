@@ -416,6 +416,8 @@ export interface InstallPlan {
   Firewall?: { Service: { Name: string } }[] | null;
   Directories?: { Mountpoint: string; Directory?: { Path: string } }[] | null;
   Mounts?: PlannedMount[] | null;
+  /** ADR-064: services granted host GPU passthrough. */
+  GPUs?: { Service: string; Kind: string; Devices?: string[] | null }[] | null;
   BrowserAdvisories?: BrowserAdvisory[] | null;
   Notes?: string[] | null;
   Actions: string[];

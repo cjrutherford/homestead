@@ -148,6 +148,9 @@ func runAppsPlan(ctx context.Context, client *apiclient.Client, args []string, s
 		fmt.Fprintf(stdout, "mount: %s\n", formatMount(mount.Service, mount.Target, mount.Source,
 			mount.Class, mount.Database, mount.Ephemeral, mount.ReadOnly, mount.Declared))
 	}
+	for _, gpu := range plan.GPUs {
+		fmt.Fprintf(stdout, "gpu: %s %s %s\n", gpu.Service, gpu.Kind, strings.Join(gpu.Devices, ","))
+	}
 	for _, advisory := range plan.BrowserAdvisories {
 		fmt.Fprintf(stdout, "browser: %s [%s] (advisory) - %s\n", advisory.Label, advisory.Capability, advisory.Reason)
 	}

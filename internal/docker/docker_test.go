@@ -116,3 +116,30 @@ func TestLiveDetection(t *testing.T) {
 		t.Fatal("compose available without version")
 	}
 }
+
+func TestRuntimes(t *testing.T) {
+	stubDocker(t,
+		func(name string) (string, error) { return "/usr/bin/" + name, nil },
+		func(string, ...string) (string, error) {
+			return `{"nvidia":{"path":"nvidia-container-runtime"},"runc":{"path":"runc"}}` + "\n", nil
+		},
+	)
+	got := Runtimes()
+	if len(got) != 2 || got[0] != "nvidia" || got[1] != "runc" {
+		t.Fatalf("runtimes = %v", got)
+	}
+	stubDocker(t,
+		func(string) (string, error) { return "", errors.New("not found") },
+		func(string, ...string) (string, error) { t.Fatal("no commands should run"); return "", nil },
+	)
+	if got := Runtimes(); got != nil {
+		t.Fatalf("absent docker = %v", got)
+	}
+	stubDocker(t,
+		func(name string) (string, error) { return "/usr/bin/" + name, nil },
+		func(string, ...string) (string, error) { return "", errors.New("daemon down") },
+	)
+	if got := Runtimes(); got != nil {
+		t.Fatalf("failed info = %v", got)
+	}
+}

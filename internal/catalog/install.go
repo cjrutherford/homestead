@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"homestead/internal/accel"
 	"homestead/internal/cert"
 	"homestead/internal/dns"
 	"homestead/internal/docker"
@@ -77,6 +78,15 @@ type PlannedSeed struct {
 	Content string
 }
 
+// PlannedGPU is one service's planned GPU grant: the acceleration kind
+// and the host devices passed (nvidia nodes for nvenc are informational,
+// the NVIDIA runtime injects them).
+type PlannedGPU struct {
+	Service string
+	Kind    string
+	Devices []string
+}
+
 // TLSNeed names the certificate strategy per host: internal or public
 // automation, chosen by the shared eligibility boundary (S101).
 // Full issuers build later (S106); planning records direction only.
@@ -114,6 +124,9 @@ type InstallPlan struct {
 	// Seeds are first-start files written before the app starts, only
 	// where absent (ADR-044: Jellyfin's Base URL).
 	Seeds []PlannedSeed
+	// GPUs lists the services that receive host GPU passthrough
+	// (ADR-064); approving the plan approves it.
+	GPUs []PlannedGPU
 	// EdgeNetwork is true when routed services join the external edge
 	// network; install creates that network if it is missing.
 	EdgeNetwork bool
@@ -195,6 +208,9 @@ func (p *InstallPlan) emptyNotNil() {
 	}
 	if p.Seeds == nil {
 		p.Seeds = []PlannedSeed{}
+	}
+	if p.GPUs == nil {
+		p.GPUs = []PlannedGPU{}
 	}
 	if p.Notes == nil {
 		p.Notes = []string{}
@@ -338,8 +354,24 @@ func planCompose(plan *InstallPlan, req InstallRequest) error {
 		})
 	}
 	var specs []ServiceGeneration
+	gpuWanted := false
 	for _, service := range req.Manifest.Services {
-		specs = append(specs, ServiceGeneration{Service: service.Name, Volumes: byService[service.Name]})
+		spec := ServiceGeneration{Service: service.Name, Volumes: byService[service.Name]}
+		if service.GPU == GPUVideo {
+			gpuWanted = true
+			if acc := req.Host.Accel; acc.Kind != accel.None && acc.Kind != "" {
+				spec.GPU = acc
+				plan.GPUs = append(plan.GPUs, PlannedGPU{
+					Service: service.Name, Kind: string(acc.Kind), Devices: gpuDevices(acc),
+				})
+				plan.Notes = append(plan.Notes, fmt.Sprintf("%s gets the host GPU (%s) for hardware video: %s; approving this plan approves the passthrough",
+					service.Name, acc.Kind, gpuDescription(acc)))
+			}
+		}
+		specs = append(specs, spec)
+	}
+	if gpuWanted && req.Host.Accel.Note != "" {
+		plan.Notes = append(plan.Notes, req.Host.Accel.Note)
 	}
 	networks := req.Networks
 	var edgeServices map[string]bool
@@ -385,7 +417,18 @@ func planCompose(plan *InstallPlan, req InstallRequest) error {
 		return err
 	}
 	plan.Compose = files
+	gpuByService := map[string]accel.Acceleration{}
+	for _, spec := range specs {
+		if spec.GPU.Kind != "" && spec.GPU.Kind != accel.None {
+			gpuByService[spec.Service] = spec.GPU
+		}
+	}
 	for _, seed := range req.Manifest.Seeds {
+		if seed.Requires == SeedRequiresGPU {
+			if _, ok := gpuByService[seed.Service]; !ok {
+				continue
+			}
+		}
 		data, _ := seedMount(req.Manifest, seed)
 		var source string
 		for _, mount := range plan.Mounts {
@@ -397,6 +440,7 @@ func planCompose(plan *InstallPlan, req InstallRequest) error {
 			return fmt.Errorf("catalog: seed %q has no mounted data path", seed.Target)
 		}
 		content := strings.ReplaceAll(seed.Content, RoutePathToken, routePaths[seed.Service])
+		content = RenderGPUTokens(content, gpuByService[seed.Service])
 		plan.Seeds = append(plan.Seeds, PlannedSeed{Service: seed.Service, Target: seed.Target, Source: source, Content: content})
 	}
 	for _, image := range craftImages(files.Images) {
@@ -404,6 +448,45 @@ func planCompose(plan *InstallPlan, req InstallRequest) error {
 	}
 	plan.Actions = append(plan.Actions, "provision", "up")
 	return nil
+}
+
+// GPU seed tokens (ADR-064): the acceleration type Jellyfin names
+// (nvenc, vaapi, qsv) and the first render node. A line holding the
+// device token is dropped when the stack has no render node (NVIDIA).
+const (
+	GPUTypeToken   = "{{gpu_type}}"
+	GPUDeviceToken = "{{gpu_device}}"
+)
+
+// RenderGPUTokens fills the GPU seed tokens from the acceleration.
+func RenderGPUTokens(content string, gpu accel.Acceleration) string {
+	device := ""
+	if (gpu.Kind == accel.VAAPI || gpu.Kind == accel.QSV) && len(gpu.Devices) > 0 {
+		device = gpu.Devices[0]
+	}
+	if device == "" {
+		var kept []string
+		for _, line := range strings.Split(content, "\n") {
+			if !strings.Contains(line, GPUDeviceToken) {
+				kept = append(kept, line)
+			}
+		}
+		content = strings.Join(kept, "\n")
+	}
+	content = strings.ReplaceAll(content, GPUDeviceToken, device)
+	return strings.ReplaceAll(content, GPUTypeToken, string(gpu.Kind))
+}
+
+// gpuDevices is the device list a plan shows for a grant.
+func gpuDevices(gpu accel.Acceleration) []string {
+	return append([]string{}, gpu.Devices...)
+}
+
+func gpuDescription(gpu accel.Acceleration) string {
+	if gpu.Kind == accel.NVENC {
+		return "all NVIDIA GPUs through the nvidia runtime"
+	}
+	return strings.Join(gpu.Devices, ", ")
 }
 
 // withEdgeNetwork guarantees the stack joins the edge network the proxy

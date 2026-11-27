@@ -28,6 +28,18 @@ Authentik) change; where a menu path is given, it was correct on that date.
 - **For public access:** a domain whose DNS is on Cloudflare (free plan is
   fine) and a Cloudflare account. Without this, Homestead works on your home
   network only.
+- **A GPU** (optional): Jellyfin uses the host GPU for hardware
+  transcoding when one is usable (ADR-064). Homestead installs no
+  drivers; the plan preview shows the passthrough before you approve it.
+  - NVIDIA: the proprietary driver (`/dev/nvidia*` present),
+    `nvidia-container-toolkit`, and then
+    `sudo nvidia-ctk runtime configure --runtime=docker` followed by
+    `sudo systemctl restart docker`. Without the Docker `nvidia` runtime
+    the plan notes it and falls back to software transcoding.
+  - AMD and Intel: the kernel driver (`amdgpu`, `i915` or `xe`) loaded, so
+    `/dev/dri/renderD*` exists. Nothing else to install.
+  A GPU added later is picked up the next time the stack is regenerated
+  by a planned change.
 - **A build machine** (optional): any computer with Node.js 24, to build the
   dashboard if you'd rather not put Node on the appliance.
 

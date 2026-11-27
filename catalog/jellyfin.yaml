@@ -16,6 +16,9 @@ services:
   publisher: upstream
   exposes: web
   containerport: 8096
+  # Hardware video (ADR-064): the plan grants the host GPU when one is
+  # usable, and the encoding.xml seed below turns it on.
+  gpu: video
   # Image VOLUMEs: /config, /cache. The image runs as root by default
   # (no USER in the image config), so ownership stays untouched.
   #
@@ -54,6 +57,23 @@ seeds:
     <NetworkConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
       <BaseUrl>{{route_path}}</BaseUrl>
     </NetworkConfiguration>
+# Hardware transcoding (ADR-064), written only when the plan granted a
+# GPU; the type and render node come from the detected stack.
+- service: jellyfin
+  target: /config/config/encoding.xml
+  requires: gpu
+  content: |
+    <?xml version="1.0" encoding="utf-8"?>
+    <EncodingOptions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+      <HardwareAccelerationType>{{gpu_type}}</HardwareAccelerationType>
+      <VaapiDevice>{{gpu_device}}</VaapiDevice>
+      <EnableHardwareEncoding>true</EnableHardwareEncoding>
+      <HardwareDecodingCodecs>
+        <string>h264</string>
+        <string>hevc</string>
+        <string>vp9</string>
+      </HardwareDecodingCodecs>
+    </EncodingOptions>
 requirements:
   memorymb: 2048
   cpucount: 2

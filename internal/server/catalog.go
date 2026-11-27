@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"homestead/internal/accel"
 	"net/http"
 	"net/netip"
 	"path/filepath"
@@ -362,6 +363,7 @@ func hostFacts(st *store.Store) (catalog.HostFacts, error) {
 			facts.GPUs = append(facts.GPUs, label)
 		}
 	}
+	facts.Accel = accel.Detect(docker.Runtimes)
 	assignments, err := storage.NewAssignments(st).List()
 	if err != nil {
 		return catalog.HostFacts{}, fmt.Errorf("assignments: %w", err)

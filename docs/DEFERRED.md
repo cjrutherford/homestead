@@ -75,9 +75,11 @@
   zone-wide public/overlay accepts, so serving the public internet
   needs an explicit accept-all shape before S227 applies planner
   output.
-- Container device passthrough: S162 detects GPU stacks, but compose
-  generation has no devices/runtime fields, so installs cannot pass
-  GPUs through yet; planning the fragment belongs with generation.
+- Immich GPU support (ADR-064 follow-up): S512 passes the host GPU to
+  Jellyfin only. Immich machine learning (CUDA/ROCm image variants) and
+  Immich transcoding are not covered.
+- GPU passthrough opt-out (S513): the owner cannot yet turn GPU
+  passthrough off per install; the plan preview shows it before approval.
 - ARM SoC transcoding: S162 covers Intel, AMD, and NVIDIA only;
   Rockchip and other SoC bindings need per-board validation.
 - Backup restore follow-ups (S275): the runbook

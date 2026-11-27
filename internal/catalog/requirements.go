@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"fmt"
+	"homestead/internal/accel"
 	"strings"
 
 	"homestead/internal/storage"
@@ -13,10 +14,12 @@ import (
 // storage health, socket tables) into these facts; the engine stays
 // pure so prerequisites evaluate identically in tests and plans.
 type HostFacts struct {
-	Arch      string
-	MemoryMB  uint64
-	CPUCount  int
-	GPUs      []string
+	Arch     string
+	MemoryMB uint64
+	CPUCount int
+	GPUs     []string
+	// Accel is the detected container GPU stack (ADR-064).
+	Accel     accel.Acceleration
 	FreeSpace map[storage.Class]uint64
 	UsedPorts map[int]bool
 }
