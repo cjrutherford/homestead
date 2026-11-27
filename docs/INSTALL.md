@@ -347,6 +347,8 @@ Outside Homestead, in Cloudflare:
    - Account → Cloudflare Tunnel → Edit
    - Zone → SSL and Certificates → Read (recommended)
 
+   Either a user token or an account-owned token works. When you save the token, and again when you plan the tunnel, Homestead checks each permission with read calls and names any that are missing (Cloudflare shows only "Authentication error"). It can confirm DNS and Tunnel Edit only when the tunnel is applied. A missing SSL and Certificates Read is a warning, never a block.
+
    Under Account Resources, include your account; under Zone Resources,
    include your domain's zone. This one token covers
    DNS and the tunnel. Homestead never asks for an account ID. The SSL and

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -87,10 +88,46 @@ func NewTunnelClient(baseURL string) (*TunnelClient, error) {
 type TunnelError struct {
 	Code    int
 	Message string
+	// Status is the HTTP status the refusal came with, 0 when unknown.
+	Status int
+	// Hint names the Cloudflare permission to check for a permission
+	// refusal (S518), so the error says more than "Authentication error".
+	Hint string
 }
 
 func (e *TunnelError) Error() string {
+	if e.Hint != "" {
+		return fmt.Sprintf("router: tunnel API %d: %s (%s)", e.Code, e.Message, e.Hint)
+	}
 	return fmt.Sprintf("router: tunnel API %d: %s", e.Code, e.Message)
+}
+
+// IsPermission reports a refusal for authentication or permission: the
+// token is rejected, lacks a permission, or is not scoped to the resource.
+func (e *TunnelError) IsPermission() bool {
+	switch e.Code {
+	case 10000, 10001, 9103, 9106, 9107, 9109, 1000:
+		return true
+	}
+	return e.Status == http.StatusUnauthorized || e.Status == http.StatusForbidden
+}
+
+// permissionHint names the endpoint category and the Cloudflare
+// permission to check for a request path.
+func permissionHint(path string) string {
+	switch {
+	case strings.Contains(path, "/ssl/") || strings.Contains(path, "/acm/"):
+		return "SSL: check the token has Zone → SSL and Certificates → Read on this zone"
+	case strings.Contains(path, "/dns_records"):
+		return "DNS: check the token has Zone → DNS → Edit on this zone"
+	case strings.Contains(path, "/cfd_tunnel"):
+		return "tunnel: check the token has Account → Cloudflare Tunnel → Edit and is scoped to this account"
+	case strings.HasPrefix(path, "/zones"):
+		return "zone: check the token has Zone → Zone → Read on this zone"
+	case strings.HasPrefix(path, "/accounts"):
+		return "account: check the token is scoped to this account (Account → Cloudflare Tunnel → Edit)"
+	}
+	return ""
 }
 
 // envelope decodes the provider result envelope: success false is a
@@ -154,7 +191,15 @@ func (c *TunnelClient) call(ctx context.Context, token, method, path string, bod
 	if err != nil {
 		return fmt.Errorf("router: tunnel read: %w", err)
 	}
-	return envelope(raw, out)
+	err = envelope(raw, out)
+	var refusal *TunnelError
+	if errors.As(err, &refusal) {
+		refusal.Status = response.StatusCode
+		if refusal.IsPermission() {
+			refusal.Hint = permissionHint(path)
+		}
+	}
+	return err
 }
 
 // validateAccountID checks the account tag shape: 32 hex characters.

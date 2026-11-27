@@ -1920,3 +1920,7 @@ Found on VM 2 in the browser run; not fixed in this pass.
 
 - S517: the public name reached through the local edge (SNI `homestead.<domain>`) answers 404 for published path apps other than `/apps/auth/`. Left as is; local names are the supported way to reach a published app's machine paths. Live check of the craft-files link on a published Nextcloud is pending.
 - S517: other packages with API/sync clients behind S498's redirect (Navidrome/Subsonic clients, Komga/Kavita readers, Paperless mobile apps) may want their own `local_paths`; none was reported broken. Add per package with a live check.
+
+- S518: DNS Edit and Cloudflare Tunnel Edit cannot be proven without writing, so the preflight reads (`dns_records`, `cfd_tunnel`) and says Edit is confirmed at apply. A write-and-delete probe was rejected as too invasive.
+- S518: with the SSL and Certificates Read permission set, the owner saw 403 on `ssl/certificate_packs` and `ssl/universal/settings`. Homestead already degrades that to the "cannot read certificates" warning; why Cloudflare refuses an account token there is unexplained. Check whether the permission group differs for account tokens.
+- S518: the dashboard shows the preflight through the existing credentials `warning` text; a per-check list (ok/missing/unknown) in the Domain step is not drawn. The structured `preflight` is in the API response and the tunnel plan for it.

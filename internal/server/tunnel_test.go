@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -407,9 +408,10 @@ func seedTunnelEdge(t *testing.T, srv *Server, st *store.Store, authentik, linke
 }
 
 type tunnelPlanView struct {
-	DashboardHostname string `json:"dashboard_hostname"`
-	AuthHostname      string `json:"auth_hostname"`
-	Zone              string `json:"zone"`
+	Preflight         *router.Preflight `json:"preflight"`
+	DashboardHostname string            `json:"dashboard_hostname"`
+	AuthHostname      string            `json:"auth_hostname"`
+	Zone              string            `json:"zone"`
 	Ingress           []struct{ Hostname, Role, Route, Service string }
 	DNS               []struct {
 		Name, Type, Content, Action string
@@ -892,5 +894,50 @@ func TestTunnelPlanCertificateCoverage(t *testing.T) {
 	}
 	if len(lamps) != 2 || lamps["auth.homestead.example.com"] || lamps["homestead.homestead.example.com"] {
 		t.Fatalf("status coverage = %+v", status.Coverage)
+	}
+}
+
+// A token without the tunnel permission is refused at plan time, naming the
+// permission, before any approval (S518); a plan that passes carries the
+// preflight.
+func TestTunnelPlanPreflightRefusesMissingPermission(t *testing.T) {
+	srv, st, secrets := tunnelTestServer(t)
+	newFakeCloudflare(t)
+	if err := secrets.Set("dns_cloudflare_api_token", "sealed-token"); err != nil {
+		t.Fatal(err)
+	}
+	seedTunnelEdge(t, srv, st, true, true)
+	plan := planTunnel(t, srv, map[string]any{"name": "homestead"})
+	if plan.Preflight == nil || len(plan.Preflight.Blocking()) != 0 {
+		t.Fatalf("preflight = %+v", plan.Preflight)
+	}
+	real := tunnelAPIBase
+	guard := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/cfd_tunnel") {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}`))
+			return
+		}
+		proxied, err := http.NewRequest(r.Method, real+r.URL.RequestURI(), r.Body)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		response, err := http.DefaultClient.Do(proxied)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer response.Body.Close()
+		w.WriteHeader(response.StatusCode)
+		_, _ = io.Copy(w, response.Body)
+	}))
+	t.Cleanup(guard.Close)
+	tunnelAPIBase = guard.URL
+	t.Cleanup(func() { tunnelAPIBase = real })
+	recorder := serveRequest(t, srv, http.MethodPost, "/api/v1/tunnel/plan", map[string]any{"name": "homestead"})
+	if recorder.Code != http.StatusUnprocessableEntity ||
+		!strings.Contains(recorder.Body.String(), "Account → Cloudflare Tunnel → Edit") {
+		t.Fatalf("plan: code = %d (%s)", recorder.Code, recorder.Body.String())
 	}
 }

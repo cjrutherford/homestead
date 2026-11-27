@@ -21,6 +21,7 @@ import (
 	"homestead/internal/cert"
 	"homestead/internal/craft"
 	"homestead/internal/doctor"
+	"homestead/internal/router"
 	"homestead/internal/sso"
 	"homestead/internal/version"
 )
@@ -90,6 +91,9 @@ type Server struct {
 	// domainZoneWarning checks the setup domain against the zones a newly
 	// stored Cloudflare token can see (S294), set by MountSetup.
 	domainZoneWarning func(ctx context.Context) string
+	// domainPreflight checks the stored Cloudflare token's permissions
+	// against the setup domain (S518), set by MountSetup.
+	domainPreflight func(ctx context.Context) *router.Preflight
 	// setupDomain and signInOffered feed the tunnel plan (S296).
 	setupDomain   func() string
 	signInOffered func() bool
