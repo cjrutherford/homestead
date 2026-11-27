@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"homestead/internal/accel"
 	"homestead/internal/craft"
 	"homestead/internal/docker"
 	"homestead/internal/exposure"
@@ -69,14 +70,81 @@ type Service struct {
 	// Secret values never belong here (ADR-021): declare them in the
 	// manifest's Secrets list instead.
 	Environment map[string]string
-	// GPU opts the service into host GPU passthrough (ADR-064). The only
-	// value is GPUVideo: hardware video encode and decode. Services that
-	// leave it empty never receive GPU devices.
+	// GPU opts the service into host GPU passthrough (ADR-064): GPUVideo
+	// for hardware video encode and decode, GPUCompute for general
+	// compute (machine learning). Services that leave it empty never
+	// receive GPU devices.
 	GPU string `yaml:"gpu,omitempty"`
+	// GPUImages maps a GPU vendor (nvidia, amd, intel) to the full pinned
+	// image a gpu: compute service runs when that vendor's GPU is granted
+	// (S514). It must stay in the same repository and release as Image.
+	GPUImages map[string]string `yaml:"gpuimages,omitempty"`
 }
 
-// GPUVideo is the one service GPU capability: hardware video work.
-const GPUVideo = "video"
+// Service GPU capabilities.
+const (
+	// GPUVideo is hardware video work.
+	GPUVideo = "video"
+	// GPUCompute is general compute (CUDA, ROCm, OpenVINO); the service
+	// may declare image variants per vendor (S514).
+	GPUCompute = "compute"
+)
+
+// GPU vendors a gpuimages map may name.
+const (
+	VendorNVIDIA = "nvidia"
+	VendorAMD    = "amd"
+	VendorIntel  = "intel"
+)
+
+// GPUVendor maps a detected acceleration kind to its GPU vendor; ok is
+// false for none and unknown kinds.
+func GPUVendor(kind accel.Kind) (string, bool) {
+	switch kind {
+	case accel.NVENC:
+		return VendorNVIDIA, true
+	case accel.VAAPI:
+		return VendorAMD, true
+	case accel.QSV:
+		return VendorIntel, true
+	}
+	return "", false
+}
+
+// GPUImageFor returns the image variant for the granted kind. ok is
+// false when the service declares none for that vendor (the base image
+// stays).
+func (s Service) GPUImageFor(kind accel.Kind) (string, bool) {
+	vendor, ok := GPUVendor(kind)
+	if !ok {
+		return "", false
+	}
+	image, ok := s.GPUImages[vendor]
+	return image, ok
+}
+
+// GPUVariantOf reports which vendor's variant a running image is: same
+// repository as Image and a tag carrying that variant's suffix. Updates
+// use it to move a GPU variant to the new release's variant (S514).
+func (s Service) GPUVariantOf(running string) (vendor string, ok bool) {
+	repo, tag, found := strings.Cut(running, ":")
+	baseRepo, baseTag, _ := strings.Cut(s.Image, ":")
+	if !found || repo != baseRepo {
+		return "", false
+	}
+	for _, v := range []string{VendorNVIDIA, VendorAMD, VendorIntel} {
+		variant, has := s.GPUImages[v]
+		if !has {
+			continue
+		}
+		_, variantTag, _ := strings.Cut(variant, ":")
+		suffix := strings.TrimPrefix(variantTag, baseTag)
+		if suffix != "" && strings.HasSuffix(tag, suffix) {
+			return v, true
+		}
+	}
+	return "", false
+}
 
 // Validate checks service shape and endpoint linkage.
 func (s Service) Validate(endpoints map[string]bool) error {
@@ -86,8 +154,23 @@ func (s Service) Validate(endpoints map[string]bool) error {
 	if !validServiceName.MatchString(s.Name) {
 		return fmt.Errorf("catalog: invalid service name %q", s.Name)
 	}
-	if s.GPU != "" && s.GPU != GPUVideo {
-		return fmt.Errorf("catalog: service %q: gpu %q is not supported (only %q)", s.Name, s.GPU, GPUVideo)
+	if s.GPU != "" && s.GPU != GPUVideo && s.GPU != GPUCompute {
+		return fmt.Errorf("catalog: service %q: gpu %q is not supported (%q or %q)", s.Name, s.GPU, GPUVideo, GPUCompute)
+	}
+	if len(s.GPUImages) > 0 {
+		if s.GPU != GPUCompute {
+			return fmt.Errorf("catalog: service %q: gpuimages needs gpu: %s", s.Name, GPUCompute)
+		}
+		baseRepo, baseTag, _ := strings.Cut(s.Image, ":")
+		for vendor, image := range s.GPUImages {
+			if vendor != VendorNVIDIA && vendor != VendorAMD && vendor != VendorIntel {
+				return fmt.Errorf("catalog: service %q: gpuimages vendor %q is unknown (nvidia, amd, intel)", s.Name, vendor)
+			}
+			repo, tag, found := strings.Cut(image, ":")
+			if !found || repo != baseRepo || baseTag == "" || !strings.HasPrefix(tag, baseTag+"-") {
+				return fmt.Errorf("catalog: service %q: gpuimages %s image %q must be %s with a tag starting %q", s.Name, vendor, image, baseRepo, baseTag+"-")
+			}
+		}
 	}
 	for _, arg := range s.Command {
 		if arg == "" {

@@ -809,7 +809,10 @@
                   <ul class="plan-gpus">
                     @for (gpu of plan()!.GPUs!; track gpu.Service) {
                       <li>
-                        {{ gpu.Service }} uses the host GPU ({{ gpu.Kind }})
+                        {{ gpu.Service }} uses the host GPU ({{ gpu.Kind }}{{ gpu.Use ? ', ' + gpu.Use : '' }})
+                        @if (gpu.Image) {
+                          with <code>{{ gpu.Image }}</code>
+                        }
                         @if (gpu.Devices?.length) {
                           through <code>{{ gpu.Devices!.join(', ') }}</code>
                         }

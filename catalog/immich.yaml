@@ -30,6 +30,10 @@ services:
     DB_USERNAME: immich
     DB_DATABASE_NAME: immich
     REDIS_HOSTNAME: cache
+  # Hardware video transcoding (ADR-064, S514): render nodes or the
+  # NVIDIA runtime when the owner's GPU switch grants a GPU; the install
+  # then sets Immich's ffmpeg acceleration.
+  gpu: video
   # Image VOLUME: /data (uploads, thumbnails, encoded video). The
   # official image runs as root (upstream compose sets no user), so
   # ownership stays untouched.
@@ -41,6 +45,12 @@ services:
   image: ghcr.io/immich-app/immich-machine-learning:v3.3.0
   publisher: upstream
   exposes: ""
+  # GPU image variants of the same release (S514): CUDA, ROCm, OpenVINO.
+  gpu: compute
+  gpuimages:
+    nvidia: ghcr.io/immich-app/immich-machine-learning:v3.3.0-cuda
+    amd: ghcr.io/immich-app/immich-machine-learning:v3.3.0-rocm
+    intel: ghcr.io/immich-app/immich-machine-learning:v3.3.0-openvino
   # Downloaded models; persisted so restarts do not re-download. Runs
   # as root like the server image.
   data:

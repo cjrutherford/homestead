@@ -200,7 +200,14 @@ func runAppsPlan(ctx context.Context, client *apiclient.Client, args []string, s
 	}
 	printGPUSummary(stdout, &plan)
 	for _, gpu := range plan.GPUs {
-		fmt.Fprintf(stdout, "gpu: %s %s %s\n", gpu.Service, gpu.Kind, strings.Join(gpu.Devices, ","))
+		line := fmt.Sprintf("gpu: %s %s %s", gpu.Service, gpu.Kind, strings.Join(gpu.Devices, ","))
+		if gpu.Use != "" {
+			line += " use=" + gpu.Use
+		}
+		if gpu.Image != "" {
+			line += " image=" + gpu.Image
+		}
+		fmt.Fprintln(stdout, line)
 	}
 	for _, advisory := range plan.BrowserAdvisories {
 		fmt.Fprintf(stdout, "browser: %s [%s] (advisory) - %s\n", advisory.Label, advisory.Capability, advisory.Reason)

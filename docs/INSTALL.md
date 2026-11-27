@@ -28,8 +28,13 @@ Authentik) change; where a menu path is given, it was correct on that date.
 - **For public access:** a domain whose DNS is on Cloudflare (free plan is
   fine) and a Cloudflare account. Without this, Homestead works on your home
   network only.
-- **A GPU** (optional): Jellyfin uses the host GPU for hardware
-  transcoding when one is usable (ADR-064). Homestead installs no
+- **A GPU** (optional): Jellyfin and Immich use the host GPU when one is
+  usable (ADR-064). Immich transcodes video on it, and its machine
+  learning runs the matching image variant of the same release
+  (`-cuda` on NVIDIA, `-rocm` on AMD, `-openvino` on Intel). ROCm needs
+  `/dev/kfd` (the `amdgpu` driver with compute enabled) and an
+  officially supported AMD GPU, or an `HSA_OVERRIDE_GFX_VERSION`
+  override in the stack. Homestead installs no
   drivers; the plan preview shows the passthrough before you approve it.
   - NVIDIA: the proprietary driver (`/dev/nvidia*` present),
     `nvidia-container-toolkit`, and then

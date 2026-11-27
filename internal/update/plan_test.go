@@ -99,3 +99,42 @@ func TestPlanUpdateMajorWarning(t *testing.T) {
 		t.Fatal("planned invalid manifest")
 	}
 }
+
+// S514: a service running a GPU image variant updates to the new
+// release's variant, not the base image and not a stale variant.
+func TestPlanUpdateKeepsGPUVariant(t *testing.T) {
+	manifest := planManifest()
+	manifest.Services[0].Image = "example/web:2.1.0"
+	manifest.Services[0].GPU = catalog.GPUCompute
+	manifest.Services[0].GPUImages = map[string]string{
+		catalog.VendorNVIDIA: "example/web:2.1.0-cuda",
+		catalog.VendorAMD:    "example/web:2.1.0-rocm",
+	}
+	running := func(image string) map[string]string {
+		return map[string]string{"web": image, "worker": "example/worker:1.0.0"}
+	}
+	for current, want := range map[string]string{
+		"example/web:1.0.0-cuda": "example/web:2.1.0-cuda",
+		"example/web:1.0.0-rocm": "example/web:2.1.0-rocm",
+		"example/web:1.0.0":      "example/web:2.1.0",
+	} {
+		plan, err := PlanUpdate(manifest, running(current), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(plan.Services) != 1 || plan.Services[0].Target != want {
+			t.Fatalf("%s -> %+v, want %s", current, plan.Services, want)
+		}
+	}
+	// A current variant plans nothing.
+	plan, err := PlanUpdate(manifest, running("example/web:2.1.0-cuda"), nil)
+	if err != nil || len(plan.Services) != 0 {
+		t.Fatalf("current variant = %+v %v", plan.Services, err)
+	}
+	// A newer registry release stays in the variant family.
+	plan, err = PlanUpdate(manifest, running("example/web:2.1.0-cuda"),
+		map[string][]string{"web": {"2.2.0", "2.2.0-cuda", "2.2.0-rocm"}})
+	if err != nil || len(plan.Services) != 1 || plan.Services[0].Target != "example/web:2.2.0-cuda" {
+		t.Fatalf("registry = %+v %v", plan.Services, err)
+	}
+}

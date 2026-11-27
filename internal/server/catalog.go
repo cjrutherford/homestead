@@ -677,6 +677,9 @@ func handleCatalogInstall(s *Server, st *store.Store, catalogDir string, runner 
 			}
 			owner := func(ctx context.Context) string { return s.appSignIn.firstRunOwner(ctx, req.Manifest) }
 			def.Steps = append(def.Steps, firstRunStep(req.Manifest, secrets, owner))
+			if step, ok := immichGPUStep(req.Manifest, plan.GPUs); ok {
+				def.Steps = append(def.Steps, step)
+			}
 		}
 		setup := s.appSetup
 		if setup != nil {

@@ -46,6 +46,11 @@ type Acceleration struct {
 	Devices []string
 	GIDs    []uint32
 	Note    string
+	// KFD is /dev/kfd on an AMD host that has it, with KFDGID the owning
+	// group (S514): ROCm compute needs it beside the render nodes. Video
+	// services never receive it.
+	KFD    string
+	KFDGID uint32
 }
 
 // Roots are the filesystem and runtime sources detection reads, kept as
@@ -123,6 +128,14 @@ func DetectRoots(roots Roots) Acceleration {
 			}
 		}
 		sort.Slice(result.GIDs, func(i, j int) bool { return result.GIDs[i] < result.GIDs[j] })
+		if candidate.kind == VAAPI {
+			kfd := filepath.Join(roots.Dev, "kfd")
+			if _, err := os.Stat(kfd); err == nil {
+				if gid, ok := roots.Owner(kfd); ok {
+					result.KFD, result.KFDGID = kfd, gid
+				}
+			}
+		}
 		break
 	}
 	return result

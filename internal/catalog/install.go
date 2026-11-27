@@ -110,6 +110,11 @@ type PlannedGPU struct {
 	Service string
 	Kind    string
 	Devices []string
+	// Use is what the service does with the GPU: video or compute (S514).
+	Use string
+	// Image is the vendor image variant a compute service runs; empty
+	// when it keeps its base image.
+	Image string
 }
 
 // GPUSummary is the plan's GPU decision for a package with a gpu
@@ -401,7 +406,7 @@ func planCompose(plan *InstallPlan, req InstallRequest) error {
 	acc := req.Host.Accel
 	usable := acc.Kind != accel.None && acc.Kind != ""
 	for _, service := range req.Manifest.Services {
-		if service.GPU == GPUVideo {
+		if service.GPU == GPUVideo || service.GPU == GPUCompute {
 			gpuWanted = true
 		}
 	}
@@ -420,13 +425,30 @@ func planCompose(plan *InstallPlan, req InstallRequest) error {
 	grant := gpuWanted && usable && choice != GPUOff
 	for _, service := range req.Manifest.Services {
 		spec := ServiceGeneration{Service: service.Name, Volumes: byService[service.Name]}
-		if service.GPU == GPUVideo && grant {
+		switch {
+		case service.GPU == GPUVideo && grant:
 			spec.GPU = acc
 			plan.GPUs = append(plan.GPUs, PlannedGPU{
-				Service: service.Name, Kind: string(acc.Kind), Devices: gpuDevices(acc),
+				Service: service.Name, Kind: string(acc.Kind), Devices: gpuDevices(acc), Use: GPUVideo,
 			})
 			plan.Notes = append(plan.Notes, fmt.Sprintf("%s gets the host GPU (%s) for hardware video: %s; approving this plan approves the passthrough",
 				service.Name, acc.Kind, gpuDescription(acc)))
+		case service.GPU == GPUCompute && grant:
+			variant, ok := service.GPUImageFor(acc.Kind)
+			if !ok {
+				plan.Notes = append(plan.Notes, fmt.Sprintf("%s has no GPU image for this host (%s): it keeps its CPU image and gets no GPU", service.Name, acc.Kind))
+				break
+			}
+			spec.GPU = acc
+			devices := gpuDevices(acc)
+			if acc.Kind == accel.VAAPI && acc.KFD != "" {
+				devices = append(devices, acc.KFD)
+			}
+			plan.GPUs = append(plan.GPUs, PlannedGPU{
+				Service: service.Name, Kind: string(acc.Kind), Devices: devices, Use: GPUCompute, Image: variant,
+			})
+			plan.Notes = append(plan.Notes, fmt.Sprintf("%s runs %s with the host GPU (%s) for compute: %s; approving this plan approves the passthrough",
+				service.Name, variant, acc.Kind, gpuDescriptionFor(acc, devices)))
 		}
 		specs = append(specs, spec)
 	}
@@ -564,10 +586,14 @@ func gpuDevices(gpu accel.Acceleration) []string {
 }
 
 func gpuDescription(gpu accel.Acceleration) string {
+	return gpuDescriptionFor(gpu, gpu.Devices)
+}
+
+func gpuDescriptionFor(gpu accel.Acceleration, devices []string) string {
 	if gpu.Kind == accel.NVENC {
 		return "all NVIDIA GPUs through the nvidia runtime"
 	}
-	return strings.Join(gpu.Devices, ", ")
+	return strings.Join(devices, ", ")
 }
 
 // withEdgeNetwork guarantees the stack joins the edge network the proxy

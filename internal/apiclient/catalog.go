@@ -115,6 +115,8 @@ type InstallPlanReport struct {
 		Service string   `json:"Service"`
 		Kind    string   `json:"Kind"`
 		Devices []string `json:"Devices"`
+		Use     string   `json:"Use"`
+		Image   string   `json:"Image"`
 	} `json:"GPUs"`
 	// GPU is the GPU decision for a package with a gpu service (S513).
 	GPU *struct {

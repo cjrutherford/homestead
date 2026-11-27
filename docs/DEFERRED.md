@@ -75,9 +75,13 @@
   zone-wide public/overlay accepts, so serving the public internet
   needs an explicit accept-all shape before S227 applies planner
   output.
-- Immich GPU support (ADR-064 follow-up): S512 passes the host GPU to
-  Jellyfin only. Immich machine learning (CUDA/ROCm image variants) and
-  Immich transcoding are not covered.
+- Immich GPU grant is not re-applied (S514 follow-up): the transcoding
+  setting is written once, at install, from the approved plan. An Immich
+  installed before S514 (CPU image, no GPU) is not converted, and a later
+  GPU needs a reinstall; there is no stored grant record beyond the
+  stack's `compose.yaml`. Not verified: OpenVINO (Intel) ML and QSV
+  transcoding on real hardware, and ROCm on GPUs outside AMD's official
+  support list (needs an `HSA_OVERRIDE_GFX_VERSION` override).
 - Changing the GPU choice on an installed app (S513 follow-up): the
   `--gpu`/wizard switch applies at install. Updates and moves edit the
   existing `compose.yaml` rather than re-planning, so the choice persists

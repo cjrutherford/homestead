@@ -268,7 +268,8 @@ type composeDeviceReservation struct {
 
 // applyGPU wires acceleration into a compose service: render nodes plus
 // numeric groups for VAAPI/QSV, a device reservation for NVIDIA.
-func applyGPU(rendered *composeService, gpu accel.Acceleration) {
+// compute services on AMD also get /dev/kfd and its group (S514).
+func applyGPU(rendered *composeService, gpu accel.Acceleration, use string) {
 	switch gpu.Kind {
 	case accel.NVENC:
 		rendered.Deploy = &composeDeploy{Resources: composeResources{Reservations: composeReservations{
@@ -280,10 +281,14 @@ func applyGPU(rendered *composeService, gpu accel.Acceleration) {
 	case accel.VAAPI, accel.QSV:
 		devices := append([]string(nil), gpu.Devices...)
 		sort.Strings(devices)
+		gids := append([]uint32(nil), gpu.GIDs...)
+		if use == GPUCompute && gpu.Kind == accel.VAAPI && gpu.KFD != "" {
+			devices = append(devices, gpu.KFD)
+			gids = append(gids, gpu.KFDGID)
+		}
 		for _, device := range devices {
 			rendered.Devices = append(rendered.Devices, device+":"+device)
 		}
-		gids := append([]uint32(nil), gpu.GIDs...)
 		sort.Slice(gids, func(i, j int) bool { return gids[i] < gids[j] })
 		for i, gid := range gids {
 			if i > 0 && gid == gids[i-1] {
@@ -343,10 +348,10 @@ func Generate(manifest Manifest, generation Generation) (StackFiles, error) {
 		return StackFiles{}, err
 	}
 	images := map[string]string{}
-	gpuServices := map[string]bool{}
+	gpuServices := map[string]string{}
 	for _, service := range manifest.Services {
 		images[service.Name] = service.Image
-		gpuServices[service.Name] = service.GPU == GPUVideo
+		gpuServices[service.Name] = service.GPU
 	}
 	byService := map[string]ServiceGeneration{}
 	for _, spec := range generation.Services {
@@ -389,8 +394,16 @@ func Generate(manifest Manifest, generation Generation) (StackFiles, error) {
 				}
 				rendered.Volumes = append(rendered.Volumes, entry)
 			}
-			if gpuServices[name] {
-				applyGPU(&rendered, spec.GPU)
+			switch gpuServices[name] {
+			case GPUVideo:
+				applyGPU(&rendered, spec.GPU, GPUVideo)
+			case GPUCompute:
+				// A compute service runs the vendor's image variant (S514);
+				// a vendor without one keeps the base image and gets nothing.
+				if variant, ok := manifestService(manifest, name).GPUImageFor(spec.GPU.Kind); ok {
+					rendered.Image = variant
+					applyGPU(&rendered, spec.GPU, GPUCompute)
+				}
 			}
 		}
 		rendered.Environment, rendered.Secrets = serviceSecretWiring(manifest, name)
@@ -559,4 +572,14 @@ func stackImages(manifest Manifest) []string {
 		images = append(images, service.Image)
 	}
 	return images
+}
+
+// manifestService returns the named service (zero value when absent).
+func manifestService(manifest Manifest, name string) Service {
+	for _, service := range manifest.Services {
+		if service.Name == name {
+			return service
+		}
+	}
+	return Service{}
 }

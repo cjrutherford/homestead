@@ -120,3 +120,26 @@ func TestDetectNone(t *testing.T) {
 		t.Fatalf("missing roots = %+v", got)
 	}
 }
+
+func TestDetectAMDRecordsKFD(t *testing.T) {
+	f := fake{t, t.TempDir()}
+	f.node("dri/renderD128")
+	f.vendor("renderD128", "0x1002")
+	got := DetectRoots(f.roots(nil, map[string]uint32{"renderD128": 44}))
+	if got.Kind != VAAPI || got.KFD != "" {
+		t.Fatalf("without kfd = %+v", got)
+	}
+	f.node("kfd")
+	got = DetectRoots(f.roots(nil, map[string]uint32{"renderD128": 44, "kfd": 992}))
+	if got.KFD != filepath.Join(f.root, "dev", "kfd") || got.KFDGID != 992 || len(got.GIDs) != 1 || got.GIDs[0] != 44 {
+		t.Fatalf("with kfd = %+v", got)
+	}
+	// Intel never records it.
+	g := fake{t, t.TempDir()}
+	g.node("dri/renderD128")
+	g.node("kfd")
+	g.vendor("renderD128", "0x8086")
+	if got := DetectRoots(g.roots(nil, map[string]uint32{"kfd": 992})); got.KFD != "" {
+		t.Fatalf("intel = %+v", got)
+	}
+}
