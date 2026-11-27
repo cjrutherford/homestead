@@ -628,6 +628,51 @@ describe('InstallWizard', () => {
       fixture.detectChanges();
     });
 
+    describe('host GPU switch (S513)', () => {
+      const gpu = (extra: Record<string, unknown>) => ({
+        GPU: { Available: 'nvenc', Choice: 'auto', Granted: true, Note: 'GPU granted (nvenc)', ...extra },
+      });
+      const control = () => fixture.nativeElement.querySelector('input[name="gpu"]') as HTMLInputElement | null;
+
+      it('shows nothing for a package without a gpu service', () => {
+        start(CRAFT);
+        review();
+        expect(control()).toBeNull();
+        expect(text()).not.toContain('Use the host GPU for hardware video');
+      });
+
+      it('is on by default when a stack is usable and plans again with gpu off when turned off', () => {
+        start(CRAFT);
+        to('review');
+        http.expectOne('/api/v1/catalog/gridcraft/plan').flush(plan('gridcraft', gpu({})));
+        fixture.detectChanges();
+        expect(text()).toContain('Use the host GPU for hardware video');
+        expect(text()).toContain('nvenc');
+        expect(control()?.checked).toBe(true);
+        expect(control()?.disabled).toBe(false);
+        control()!.click();
+        const again = http.expectOne('/api/v1/catalog/gridcraft/plan');
+        expect(again.request.body.gpu).toBe('off');
+        again.flush(plan('gridcraft', gpu({ Choice: 'off', Granted: false, Note: 'GPU available (nvenc), turned off by owner' })));
+        fixture.detectChanges();
+        expect(control()?.checked).toBe(false);
+        expect(text()).toContain('turned off by owner');
+        control()!.click();
+        expect(http.expectOne('/api/v1/catalog/gridcraft/plan').request.body.gpu).toBe('on');
+      });
+
+      it('is disabled with the reason shown when no stack is usable, and sends no gpu field', () => {
+        start(CRAFT);
+        to('review');
+        const request = http.expectOne('/api/v1/catalog/gridcraft/plan');
+        expect(request.request.body.gpu).toBeUndefined();
+        request.flush(plan('gridcraft', gpu({ Available: 'none', Granted: false, Note: 'no usable GPU stack on this host' })));
+        fixture.detectChanges();
+        expect(control()?.disabled).toBe(true);
+        expect(text()).toContain('no usable GPU stack on this host');
+      });
+    });
+
     it('renders the plan in plain language with the raw plan expandable', () => {
       start(CRAFT);
       review();

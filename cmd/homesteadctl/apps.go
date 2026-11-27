@@ -106,7 +106,54 @@ func appsInputFile(args []string, stderr io.Writer) (string, []string, bool) {
 	return inputFile(args, stderr)
 }
 
+// validGPUChoice checks a --gpu value (S513).
+func validGPUChoice(value string, stderr io.Writer) bool {
+	switch value {
+	case "auto", "on", "off":
+		return true
+	}
+	fmt.Fprintf(stderr, "--gpu must be auto, on, or off, not %q\n", value)
+	return false
+}
+
+// takeGPUFlag removes --gpu VALUE from args wherever it stands, so the
+// input-file scan sees only its own flags. ok is false on a bad value.
+func takeGPUFlag(args []string, stderr io.Writer) (gpu string, rest []string, ok bool) {
+	for i := 0; i < len(args); i++ {
+		if args[i] != "--gpu" {
+			rest = append(rest, args[i])
+			continue
+		}
+		if i+1 >= len(args) {
+			fmt.Fprintln(stderr, "--gpu requires auto, on, or off")
+			return "", nil, false
+		}
+		gpu = args[i+1]
+		i++
+		if !validGPUChoice(gpu, stderr) {
+			return "", nil, false
+		}
+	}
+	return gpu, rest, true
+}
+
+// printGPUSummary prints the plan's GPU decision line (S513).
+func printGPUSummary(w io.Writer, plan *apiclient.InstallPlanReport) {
+	if plan.GPU == nil {
+		return
+	}
+	outcome := "not granted"
+	if plan.GPU.Granted {
+		outcome = "granted"
+	}
+	fmt.Fprintf(w, "gpu: choice %s, %s (%s) - %s\n", plan.GPU.Choice, outcome, plan.GPU.Available, plan.GPU.Note)
+}
+
 func runAppsPlan(ctx context.Context, client *apiclient.Client, args []string, stdout, stderr io.Writer) int {
+	gpu, args, ok := takeGPUFlag(args, stderr)
+	if !ok {
+		return exitUsage
+	}
 	file, rest, ok := appsInputFile(args, stderr)
 	if !ok {
 		return exitUsage
@@ -118,6 +165,9 @@ func runAppsPlan(ctx context.Context, client *apiclient.Client, args []string, s
 	body, err := loadSettingsFile(file)
 	if err != nil {
 		return fail(stderr, err)
+	}
+	if gpu != "" {
+		body["gpu"] = gpu
 	}
 	plan, err := client.PlanInstall(ctx, rest[0], body)
 	if err != nil {
@@ -148,6 +198,7 @@ func runAppsPlan(ctx context.Context, client *apiclient.Client, args []string, s
 		fmt.Fprintf(stdout, "mount: %s\n", formatMount(mount.Service, mount.Target, mount.Source,
 			mount.Class, mount.Database, mount.Ephemeral, mount.ReadOnly, mount.Declared))
 	}
+	printGPUSummary(stdout, &plan)
 	for _, gpu := range plan.GPUs {
 		fmt.Fprintf(stdout, "gpu: %s %s %s\n", gpu.Service, gpu.Kind, strings.Join(gpu.Devices, ","))
 	}
@@ -394,7 +445,7 @@ func formatMount(service, target, source, class string, database, ephemeral, rea
 	return fmt.Sprintf("%s %s <- %s (%s)", service, target, source, strings.Join(flags, ", "))
 }
 
-const appsInstallUsage = `usage: homesteadctl apps install <package> -f FILE [--follow]
+const appsInstallUsage = `usage: homesteadctl apps install <package> -f FILE [--follow] [--gpu auto|on|off]
        homesteadctl apps install <package> -f FILE --public [NAME] [--approve-public DIGEST]
   --public [NAME]          also publish the app at NAME through the tunnel
                            (default <package>.<domain>); without
@@ -406,10 +457,12 @@ const appsInstallUsage = `usage: homesteadctl apps install <package> -f FILE [--
   --approve-sign-in DIGEST approve the Authentik plan shown by apps plan
   --approve-access DIGEST  approve the access choices shown by apps plan
   --reauth-file FILE       local password for an app-administrator grant
-  --person ID              grant a person access after sign-in (repeatable)`
+  --person ID              grant a person access after sign-in (repeatable)
+  --gpu auto|on|off        host GPU for hardware video: auto grants when usable
+                           (default), on requires it, off grants nothing`
 
 func runAppsInstall(ctx context.Context, client *apiclient.Client, args []string, stdout, stderr io.Writer) int {
-	var file, publicName, approvePublic, approveSignIn, approveAccess, reauthFile string
+	var file, publicName, approvePublic, approveSignIn, approveAccess, reauthFile, gpu string
 	var people []int64
 	var positional []string
 	follow, public := false, false
@@ -420,6 +473,15 @@ func runAppsInstall(ctx context.Context, client *apiclient.Client, args []string
 			i++
 		case args[i] == "--follow":
 			follow = true
+		case args[i] == "--gpu":
+			if i+1 >= len(args) || !validGPUChoice(args[i+1], stderr) {
+				if i+1 >= len(args) {
+					fmt.Fprintln(stderr, "--gpu requires auto, on, or off")
+				}
+				return exitUsage
+			}
+			gpu = args[i+1]
+			i++
 		case args[i] == "--public":
 			public = true
 			// The name is optional; a following word with a dot is it.
@@ -461,6 +523,9 @@ func runAppsInstall(ctx context.Context, client *apiclient.Client, args []string
 	body, err := loadSettingsFile(file)
 	if err != nil {
 		return fail(stderr, err)
+	}
+	if gpu != "" {
+		body["gpu"] = gpu
 	}
 	pkg := positional[0]
 	if public {

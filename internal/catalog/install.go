@@ -56,6 +56,31 @@ type InstallRequest struct {
 	// of this install (S407); it fills AppURLToken. Empty when the app
 	// is installed local-only.
 	PublicHostname string
+	// GPU is the owner's switch for host GPU passthrough (ADR-064, S513):
+	// "auto" (also empty) grants when a stack is usable, "on" demands it,
+	// "off" grants nothing.
+	GPU string
+}
+
+// GPU choices an install request carries.
+const (
+	GPUAuto = "auto"
+	GPUOn   = "on"
+	GPUOff  = "off"
+)
+
+// NormalizeGPUChoice maps empty to auto and rejects anything but
+// auto, on, and off.
+func NormalizeGPUChoice(choice string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(choice)) {
+	case "", GPUAuto:
+		return GPUAuto, nil
+	case GPUOn:
+		return GPUOn, nil
+	case GPUOff:
+		return GPUOff, nil
+	}
+	return "", fmt.Errorf("gpu must be auto, on, or off")
 }
 
 // DefaultApplianceNames are the dashboard's names before the owner sets
@@ -85,6 +110,18 @@ type PlannedGPU struct {
 	Service string
 	Kind    string
 	Devices []string
+}
+
+// GPUSummary is the plan's GPU decision for a package with a gpu
+// service (S513): what the host offers, what the owner chose, and the
+// outcome, so a turned-off GPU is visible.
+type GPUSummary struct {
+	// Available is the detected acceleration kind (none when unusable).
+	Available string
+	// Choice is auto, on, or off.
+	Choice  string
+	Granted bool
+	Note    string
 }
 
 // TLSNeed names the certificate strategy per host: internal or public
@@ -127,6 +164,8 @@ type InstallPlan struct {
 	// GPUs lists the services that receive host GPU passthrough
 	// (ADR-064); approving the plan approves it.
 	GPUs []PlannedGPU
+	// GPU reports the GPU decision; nil when no service declares gpu.
+	GPU *GPUSummary
 	// EdgeNetwork is true when routed services join the external edge
 	// network; install creates that network if it is missing.
 	EdgeNetwork bool
@@ -355,23 +394,65 @@ func planCompose(plan *InstallPlan, req InstallRequest) error {
 	}
 	var specs []ServiceGeneration
 	gpuWanted := false
+	choice, err := NormalizeGPUChoice(req.GPU)
+	if err != nil {
+		return err
+	}
+	acc := req.Host.Accel
+	usable := acc.Kind != accel.None && acc.Kind != ""
 	for _, service := range req.Manifest.Services {
-		spec := ServiceGeneration{Service: service.Name, Volumes: byService[service.Name]}
 		if service.GPU == GPUVideo {
 			gpuWanted = true
-			if acc := req.Host.Accel; acc.Kind != accel.None && acc.Kind != "" {
-				spec.GPU = acc
-				plan.GPUs = append(plan.GPUs, PlannedGPU{
-					Service: service.Name, Kind: string(acc.Kind), Devices: gpuDevices(acc),
-				})
-				plan.Notes = append(plan.Notes, fmt.Sprintf("%s gets the host GPU (%s) for hardware video: %s; approving this plan approves the passthrough",
-					service.Name, acc.Kind, gpuDescription(acc)))
+		}
+	}
+	if choice == GPUOn {
+		if !gpuWanted {
+			return fmt.Errorf("catalog: gpu on: %s cannot use a GPU", req.Manifest.Name)
+		}
+		if !usable {
+			reason := "no usable GPU stack on this host"
+			if acc.Note != "" {
+				reason += ": " + acc.Note
 			}
+			return fmt.Errorf("catalog: gpu on: %s", reason)
+		}
+	}
+	grant := gpuWanted && usable && choice != GPUOff
+	for _, service := range req.Manifest.Services {
+		spec := ServiceGeneration{Service: service.Name, Volumes: byService[service.Name]}
+		if service.GPU == GPUVideo && grant {
+			spec.GPU = acc
+			plan.GPUs = append(plan.GPUs, PlannedGPU{
+				Service: service.Name, Kind: string(acc.Kind), Devices: gpuDevices(acc),
+			})
+			plan.Notes = append(plan.Notes, fmt.Sprintf("%s gets the host GPU (%s) for hardware video: %s; approving this plan approves the passthrough",
+				service.Name, acc.Kind, gpuDescription(acc)))
 		}
 		specs = append(specs, spec)
 	}
-	if gpuWanted && req.Host.Accel.Note != "" {
-		plan.Notes = append(plan.Notes, req.Host.Accel.Note)
+	if gpuWanted {
+		available := string(acc.Kind)
+		if !usable {
+			available = string(accel.None)
+		}
+		summary := &GPUSummary{Available: available, Choice: choice, Granted: grant}
+		switch {
+		case grant:
+			summary.Note = "GPU granted (" + available + ")"
+		case choice == GPUOff && usable:
+			summary.Note = "GPU available (" + available + "), turned off by owner"
+		case choice == GPUOff:
+			summary.Note = "no usable GPU stack, and turned off by owner"
+		default:
+			summary.Note = "no usable GPU stack on this host"
+			if acc.Note != "" {
+				summary.Note += ": " + acc.Note
+			}
+		}
+		plan.GPU = summary
+		if choice != GPUOff && acc.Note != "" {
+			plan.Notes = append(plan.Notes, acc.Note)
+		}
 	}
 	networks := req.Networks
 	var edgeServices map[string]bool

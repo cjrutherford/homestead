@@ -38,8 +38,11 @@ Authentik) change; where a menu path is given, it was correct on that date.
     the plan notes it and falls back to software transcoding.
   - AMD and Intel: the kernel driver (`amdgpu`, `i915` or `xe`) loaded, so
     `/dev/dri/renderD*` exists. Nothing else to install.
-  A GPU added later is picked up the next time the stack is regenerated
-  by a planned change.
+  The choice is made at install and kept by later updates and moves, so
+  install after the GPU works. `homesteadctl apps install jellyfin -f FILE
+  --gpu off` (or the wizard's "Use the host GPU for hardware video"
+  switch) turns it off; `--gpu on` fails the plan when no GPU is usable.
+  `apps plan` prints a `gpu:` line with the choice and the outcome.
 - **A build machine** (optional): any computer with Node.js 24, to build the
   dashboard if you'd rather not put Node on the appliance.
 

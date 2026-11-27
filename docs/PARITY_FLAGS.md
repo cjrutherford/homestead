@@ -36,6 +36,7 @@ request field), `cli-only` (the owner's exceptions above).
 | `apps.go` | `--data-dir` | apps uninstall | data_dirs | `data_dirs` |
 | `apps.go` | `--follow` | apps install/uninstall/setup | (none) | n/a (`output`) |
 | `apps.go` | `--force` | apps secrets set | force | `force` |
+| `apps.go` | `--gpu` | apps plan/install | gpu | `gpu` |
 | `apps.go` | `--leave-sign-in` | apps uninstall | leave_sign_in | `leave_sign_in` |
 | `apps.go` | `--person` | apps install | setup.people | `people` |
 | `apps.go` | `--public` | apps install | setup.public | `publicName` |

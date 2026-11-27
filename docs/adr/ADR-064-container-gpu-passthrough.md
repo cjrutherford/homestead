@@ -49,8 +49,9 @@ the owner's workstation has AMD GPUs for verification.
 4. **Planned and visible.** The install plan carries the chosen
    acceleration per service (kind and devices) and a note; the CLI and
    dashboard plan previews show it. Approval of the plan approves the
-   passthrough. Regenerating a stack (update, move) re-detects, so a GPU
-   added or fixed later is picked up on the next planned change.
+   passthrough. The decision is made at install and kept: updates and
+   moves edit the existing `compose.yaml` instead of re-planning, so a
+   GPU added or fixed later is not picked up until a reinstall.
 
 5. **Apps are configured to use it where the package can.** Jellyfin
    seeds `encoding.xml` with the detected acceleration type and render
@@ -58,7 +59,11 @@ the owner's workstation has AMD GPUs for verification.
    never touched.
 
 6. **Owner override.** The owner can turn passthrough off per install
-   (S513). Until then, the plan preview shows it before approval.
+   (S513): `gpu` is `auto` (default; grant when usable), `on` (requires
+   a usable GPU and an app that declares `gpu`, else the plan fails),
+   or `off` (grant nothing). `homesteadctl apps plan|install --gpu
+   auto|on|off` and the install wizard's "Use the host GPU for hardware
+   video" control send it, and the plan reports the decision.
 
 ## Consequences
 

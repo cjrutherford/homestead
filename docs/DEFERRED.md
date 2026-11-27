@@ -78,8 +78,11 @@
 - Immich GPU support (ADR-064 follow-up): S512 passes the host GPU to
   Jellyfin only. Immich machine learning (CUDA/ROCm image variants) and
   Immich transcoding are not covered.
-- GPU passthrough opt-out (S513): the owner cannot yet turn GPU
-  passthrough off per install; the plan preview shows it before approval.
+- Changing the GPU choice on an installed app (S513 follow-up): the
+  `--gpu`/wizard switch applies at install. Updates and moves edit the
+  existing `compose.yaml` rather than re-planning, so the choice persists
+  and there is no way yet to turn passthrough on or off afterwards, or to
+  pick up a GPU added later, without reinstalling.
 - ARM SoC transcoding: S162 covers Intel, AMD, and NVIDIA only;
   Rockchip and other SoC bindings need per-board validation.
 - Backup restore follow-ups (S275): the runbook

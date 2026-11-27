@@ -418,6 +418,8 @@ export interface InstallPlan {
   Mounts?: PlannedMount[] | null;
   /** ADR-064: services granted host GPU passthrough. */
   GPUs?: { Service: string; Kind: string; Devices?: string[] | null }[] | null;
+  /** S513: the GPU decision for a package with a gpu service. */
+  GPU?: { Available: string; Choice: string; Granted: boolean; Note: string } | null;
   BrowserAdvisories?: BrowserAdvisory[] | null;
   Notes?: string[] | null;
   Actions: string[];

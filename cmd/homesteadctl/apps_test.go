@@ -457,3 +457,41 @@ func TestAppsShowIncludesContainerPort(t *testing.T) {
 		t.Fatalf("exit %d stdout %q stderr %q", code, stdout, stderr)
 	}
 }
+
+// S513: --gpu is validated, lands in the request body, and the plan prints
+// the GPU decision.
+func TestAppsGPUSwitch(t *testing.T) {
+	var gotBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		gotBody = string(raw)
+		_, _ = w.Write([]byte(`{"Package":"jellyfin","access":{"mode":"open"},"Requirements":{"Passed":true},"Routes":[],"Actions":["up"],"digest":"d",
+			"GPU":{"Available":"nvenc","Choice":"off","Granted":false,"Note":"GPU available (nvenc), turned off by owner"}}`))
+	}))
+	defer srv.Close()
+	file := writeInput(t, `{"domain":"lan"}`)
+	code, stdout, _ := invoke(t, []string{"--server", srv.URL, "apps", "plan", "jellyfin", "--gpu", "off", "-f", file})
+	if code != exitOK || !strings.Contains(gotBody, `"gpu":"off"`) ||
+		!strings.Contains(stdout, "gpu: choice off, not granted (nvenc) - GPU available (nvenc), turned off by owner") {
+		t.Fatalf("plan: %d %s body %s", code, stdout, gotBody)
+	}
+	gotBody = ""
+	if code, _, _ = invoke(t, []string{"--server", srv.URL, "apps", "plan", "jellyfin", "-f", file}); code != exitOK || strings.Contains(gotBody, `"gpu"`) {
+		t.Fatalf("auto default sends no gpu: %d %s", code, gotBody)
+	}
+	for _, args := range [][]string{
+		{"apps", "plan", "jellyfin", "--gpu", "maybe", "-f", file},
+		{"apps", "plan", "jellyfin", "-f", file, "--gpu"},
+		{"apps", "install", "jellyfin", "--gpu", "yes", "-f", file},
+	} {
+		gotBody = ""
+		code, _, stderr := invoke(t, append([]string{"--server", srv.URL}, args...))
+		if code != exitUsage || gotBody != "" || !strings.Contains(stderr, "--gpu") {
+			t.Fatalf("%v: %d %q body %q", args, code, stderr, gotBody)
+		}
+	}
+	code, _, _ = invoke(t, []string{"--server", srv.URL, "apps", "install", "jellyfin", "--gpu", "on", "-f", file})
+	if !strings.Contains(gotBody, `"gpu":"on"`) {
+		t.Fatalf("install body %s (exit %d)", gotBody, code)
+	}
+}

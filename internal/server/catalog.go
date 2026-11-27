@@ -215,6 +215,9 @@ type installBody struct {
 	// install (S313). The install itself ignores it; the plan's sign-in
 	// preview counts it. Managed installs set up sign-in before publishing.
 	PublicName string `json:"public_name,omitempty"`
+	// GPU is the owner's host GPU switch (S513, ADR-064): auto (default),
+	// on, or off. It shapes the plan, so the digest covers it.
+	GPU string `json:"gpu,omitempty"`
 	// Digest, on install, is the reviewed install plan's digest (S313):
 	// a plan that changed since answers 409. Empty installs as planned
 	// now, as before.
@@ -278,9 +281,13 @@ func installRequest(st *store.Store, catalogDir, name string, body installBody) 
 	if publicHostname == "" && body.Setup != nil && body.Setup.Public != nil {
 		publicHostname = strings.ToLower(strings.TrimSpace(body.Setup.Public.Hostname))
 	}
+	gpu, err := catalog.NormalizeGPUChoice(body.GPU)
+	if err != nil {
+		return catalog.InstallRequest{}, err
+	}
 	return catalog.InstallRequest{
-		PublicHostname: publicHostname,
-		Manifest:       manifest, Host: facts, Domain: body.Domain,
+		PublicHostname: publicHostname, GPU: gpu,
+		Manifest: manifest, Host: facts, Domain: body.Domain,
 		Hostnames: body.Hostnames, ContainerPorts: body.ContainerPorts,
 		Storage: mountpoints, Volumes: body.Volumes, Networks: body.Networks,
 		Zone: body.Zone, PublicIP: publicIP, ApplianceNames: applianceNames(st),
@@ -491,6 +498,8 @@ func installDigest(plan catalog.InstallPlan) string {
 	sorted("firewall", anySlice(plan.Firewall))
 	sorted("directories", anySlice(plan.Directories))
 	sorted("mounts", anySlice(plan.Mounts))
+	sorted("gpus", anySlice(plan.GPUs))
+	part("gpu", plan.GPU)
 	sorted("actions", anySlice(plan.Actions))
 	return hex.EncodeToString(h.Sum(nil))
 }

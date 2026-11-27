@@ -166,3 +166,66 @@ func TestPlanGPUOnlyForDeclaringServices(t *testing.T) {
 		t.Fatalf("undeclared service planned a GPU: %+v", plan.GPUs)
 	}
 }
+
+// S513: the owner's GPU switch across usable, unusable, and no-gpu-service.
+func TestPlanGPUChoice(t *testing.T) {
+	nvenc := accel.Acceleration{Kind: accel.NVENC, Devices: []string{"/dev/nvidia0"}}
+	none := accel.Acceleration{Kind: accel.None, Note: accel.NVIDIAToolkitNote}
+	plan := func(choice string, acc accel.Acceleration, name string) (InstallPlan, error) {
+		manifest, err := repoCatalog(t).Get(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		host := installHost()
+		host.Accel = acc
+		return PlanInstall(InstallRequest{Manifest: manifest, Host: host, Domain: "lan", GPU: choice,
+			ContainerPorts: map[string]int{name: 8096},
+			Storage:        map[storage.Class]string{storage.ClassApplication: "/mnt/data", storage.ClassBulk: "/mnt/bulk"}})
+	}
+	for _, choice := range []string{"", "auto", "on"} {
+		p, err := plan(choice, nvenc, "jellyfin")
+		if err != nil || p.GPU == nil || !p.GPU.Granted || p.GPU.Available != "nvenc" || len(p.GPUs) != 1 {
+			t.Fatalf("%q usable: %+v %v", choice, p.GPU, err)
+		}
+		if want := choice; want == "" {
+			want = "auto"
+		} else if p.GPU.Choice != want {
+			t.Fatalf("choice = %q", p.GPU.Choice)
+		}
+	}
+	p, err := plan("off", nvenc, "jellyfin")
+	if err != nil || p.GPU == nil || p.GPU.Granted || p.GPU.Choice != "off" || p.GPU.Available != "nvenc" ||
+		len(p.GPUs) != 0 || strings.Contains(p.Compose.ComposeYAML, "nvidia") ||
+		!strings.Contains(p.GPU.Note, "GPU available (nvenc), turned off by owner") {
+		t.Fatalf("off: %+v %v", p.GPU, err)
+	}
+	if _, ok := seedFor(p, "encoding.xml"); ok {
+		t.Fatal("off still seeds encoding.xml")
+	}
+	p, err = plan("auto", none, "jellyfin")
+	if err != nil || p.GPU == nil || p.GPU.Granted || p.GPU.Available != "none" ||
+		!strings.Contains(p.GPU.Note, "nvidia-container-toolkit") {
+		t.Fatalf("auto unusable: %+v %v", p.GPU, err)
+	}
+	if _, err = plan("on", none, "jellyfin"); err == nil ||
+		!strings.Contains(err.Error(), "no usable GPU stack") || !strings.Contains(err.Error(), "nvidia-container-toolkit") {
+		t.Fatalf("on unusable: %v", err)
+	}
+	if _, err = plan("maybe", nvenc, "jellyfin"); err == nil {
+		t.Fatal("invalid choice planned")
+	}
+	// A package without a gpu service reports nothing; on refuses it.
+	req := installRequest()
+	req.Host.Accel = nvenc
+	if p, err := PlanInstall(req); err != nil || p.GPU != nil || len(p.GPUs) != 0 {
+		t.Fatalf("no gpu service: %+v %v", p.GPU, err)
+	}
+	req.GPU = "on"
+	if _, err := PlanInstall(req); err == nil || !strings.Contains(err.Error(), "cannot use a GPU") {
+		t.Fatalf("on without gpu service: %v", err)
+	}
+	req.GPU = "off"
+	if p, err := PlanInstall(req); err != nil || p.GPU != nil {
+		t.Fatalf("off without gpu service: %+v %v", p.GPU, err)
+	}
+}
