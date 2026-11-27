@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.0.4
+
+- Give apps the host GPU (ADR-064). NVIDIA works through the Docker
+  `nvidia` runtime, and AMD and Intel through their render nodes.
+  Generated stacks stay plain Compose.
+- Jellyfin transcodes on the GPU from first start.
+- Immich transcodes video on the GPU and runs machine learning on the
+  CUDA, ROCm, or OpenVINO image for the host's vendor. Updates keep that
+  variant.
+- An explicit GPU switch at install: `homesteadctl apps plan|install --gpu
+  auto|on|off`, or "Use the host GPU" in the install wizard. The plan
+  shows what is granted before approval.
+
 ## 0.0.3
 
 - Update Debian-managed Homestead installations through the CLI or dashboard
