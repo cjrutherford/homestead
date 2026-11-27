@@ -19,7 +19,9 @@ const BookStackSeededAccount = "admin@admin.com"
 // The new password arrives on stdin as JSON, never argv or environment;
 // the database password is read from the file Homestead mounted
 // (FILE__DB_PASSWORD) and never printed. It prints one JSON line:
-// {"state": "waiting"|"created"|"ready"|"failed", "detail": ...}.
+// {"state": "waiting"|"unmigrated"|"created"|"ready"|"failed", "detail": ...}.
+// "unmigrated" means the database answers but has no migrations table: the
+// image's one-shot migration ran before the database was up (S516).
 //
 // It changes the account only while "password" still opens it, in one
 // compare-and-set UPDATE, so an administrator the owner already changed
@@ -38,9 +40,11 @@ $pw = $file ? rtrim((string) @file_get_contents($file), "\r\n") : '';
 if ($pw === '' || !getenv('DB_HOST') || !getenv('DB_DATABASE') || !getenv('DB_USERNAME')) $out('waiting', 'the database settings are not readable yet');
 try {
   $pdo = new PDO('mysql:host=' . getenv('DB_HOST') . ';port=' . (getenv('DB_PORT') ?: '3306') . ';dbname=' . getenv('DB_DATABASE') . ';charset=utf8mb4', getenv('DB_USERNAME'), $pw, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 5]);
+} catch (Throwable $e) { $out('waiting', 'the database is not ready'); }
+try {
   $files = count(glob('/app/www/database/migrations/*.php'));
   $done = (int) $pdo->query('SELECT COUNT(*) FROM migrations')->fetchColumn();
-} catch (Throwable $e) { $out('waiting', 'the database is not ready'); }
+} catch (Throwable $e) { $out('unmigrated', 'the database has no BookStack tables'); }
 if ($files < 1 || $done < $files) $out('waiting', 'BookStack is still migrating its database');
 try {
   $cols = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'")->fetchAll(PDO::FETCH_COLUMN);
@@ -60,6 +64,17 @@ try {
 } catch (Throwable $e) { $out('failed', 'the database access failed'); }
 `
 
+// bookstackMigrate runs the migrations the image's init missed, as the
+// service user so files under /config keep their owner.
+func bookstackMigrate(ctx context.Context, container string) error {
+	if out, err := execIn(ctx, container, "", "s6-setuidgid", "abc", "php", "/app/www/artisan", "migrate", "--force"); err != nil {
+		return errors.New("BookStack's database has no tables and running its migrations failed: " + strings.TrimSpace(lastLine(out)+" "+err.Error()))
+	}
+	return nil
+}
+
+var errBookStackUnmigrated = errors.New("BookStack's database has no tables")
+
 func bookstackStep(ctx context.Context, container, account, password string) (Result, bool, error) {
 	input, _ := json.Marshal(map[string]string{"account": account, "password": password})
 	raw, err := execIn(ctx, container, string(input), "php", "-r", bookstackScript)
@@ -76,6 +91,8 @@ func bookstackStep(ctx context.Context, container, account, password string) (Re
 		return Created, true, nil
 	case "ready":
 		return Ready, true, nil
+	case "unmigrated":
+		return "", false, errBookStackUnmigrated
 	case "waiting":
 		return "", false, errors.New("BookStack is starting: " + reply.Detail)
 	}
@@ -97,8 +114,21 @@ func bookstackFirstRun(ctx context.Context, m catalog.Manifest, secrets Secrets)
 		return "", err
 	}
 	container := m.Name + "-" + f.Service
+	migrated := false
 	res, err := waitFor(ctx, m.Title, func() (Result, bool, error) {
-		return bookstackStep(ctx, container, f.Account, password)
+		res, answered, err := bookstackStep(ctx, container, f.Account, password)
+		if err == errBookStackUnmigrated {
+			// Migrate once; if it still leaves no tables, keep waiting
+			// out the window and report the last state.
+			if !migrated {
+				migrated = true
+				if merr := bookstackMigrate(ctx, container); merr != nil {
+					return "", true, merr
+				}
+			}
+			return "", false, errors.New("BookStack is starting: its database tables are being created")
+		}
+		return res, answered, err
 	})
 	if err != nil {
 		return "", errors.New(err.Error() + " (until this finishes BookStack's seeded administrator " + BookStackSeededAccount + " still opens with the password \"password\": change it in BookStack under My Account)")

@@ -79,6 +79,48 @@ type Service struct {
 	// image a gpu: compute service runs when that vendor's GPU is granted
 	// (S514). It must stay in the same repository and release as Image.
 	GPUImages map[string]string `yaml:"gpuimages,omitempty"`
+	// Healthcheck is the compose healthcheck of a dependency service
+	// (S516), for example a database that must accept connections before
+	// the app starts. It renders as compose `healthcheck`, so plain
+	// `docker compose` honours it without Homestead.
+	Healthcheck *Healthcheck `yaml:"healthcheck,omitempty"`
+	// DependsOn names services that must be healthy before this one
+	// starts (compose `depends_on` with condition service_healthy). Each
+	// named service must declare a Healthcheck.
+	DependsOn []string `yaml:"dependson,omitempty"`
+}
+
+// Healthcheck is a minimal compose healthcheck (S516). Test is the exec
+// form: CMD or CMD-SHELL followed by its arguments. Durations use
+// compose's notation (30s, 2m).
+type Healthcheck struct {
+	Test        []string `yaml:"test"`
+	Interval    string   `yaml:"interval,omitempty"`
+	Timeout     string   `yaml:"timeout,omitempty"`
+	Retries     int      `yaml:"retries,omitempty"`
+	StartPeriod string   `yaml:"startperiod,omitempty"`
+}
+
+var healthDuration = regexp.MustCompile(`^[0-9]+(ms|s|m|h)$`)
+
+func (h Healthcheck) validate(service string) error {
+	if len(h.Test) < 2 || (h.Test[0] != "CMD" && h.Test[0] != "CMD-SHELL") {
+		return fmt.Errorf("catalog: service %q: healthcheck test must be CMD or CMD-SHELL plus a command", service)
+	}
+	for _, arg := range h.Test {
+		if arg == "" {
+			return fmt.Errorf("catalog: service %q: healthcheck test has an empty argument", service)
+		}
+	}
+	for name, value := range map[string]string{"interval": h.Interval, "timeout": h.Timeout, "startperiod": h.StartPeriod} {
+		if value != "" && !healthDuration.MatchString(value) {
+			return fmt.Errorf("catalog: service %q: healthcheck %s %q is not a duration like 30s", service, name, value)
+		}
+	}
+	if h.Retries < 0 || h.Retries > 100 {
+		return fmt.Errorf("catalog: service %q: healthcheck retries %d out of range", service, h.Retries)
+	}
+	return nil
 }
 
 // Service GPU capabilities.
@@ -170,6 +212,11 @@ func (s Service) Validate(endpoints map[string]bool) error {
 			if !found || repo != baseRepo || baseTag == "" || !strings.HasPrefix(tag, baseTag+"-") {
 				return fmt.Errorf("catalog: service %q: gpuimages %s image %q must be %s with a tag starting %q", s.Name, vendor, image, baseRepo, baseTag+"-")
 			}
+		}
+	}
+	if s.Healthcheck != nil {
+		if err := s.Healthcheck.validate(s.Name); err != nil {
+			return err
 		}
 	}
 	for _, arg := range s.Command {
@@ -1309,6 +1356,19 @@ func (m Manifest) Validate() error {
 			return fmt.Errorf("catalog: duplicate service %q", m.Services[i].Name)
 		}
 		seenServices[m.Services[i].Name] = true
+	}
+	for _, svc := range m.Services {
+		for _, dep := range svc.DependsOn {
+			target := Service{}
+			for _, other := range m.Services {
+				if other.Name == dep {
+					target = other
+				}
+			}
+			if dep == svc.Name || target.Name == "" || target.Healthcheck == nil {
+				return fmt.Errorf("catalog: service %q: dependson %q must name another service of the package that declares a healthcheck", svc.Name, dep)
+			}
+		}
 	}
 	if err := validateCraftServices(m); err != nil {
 		return err

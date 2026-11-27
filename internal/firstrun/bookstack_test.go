@@ -101,3 +101,52 @@ func TestBookStackScriptGuards(t *testing.T) {
 		}
 	}
 }
+
+func TestBookStackFirstRunMigratesWhenSchemaIsMissing(t *testing.T) {
+	old, tries, pause := execIn, Tries, Pause
+	defer func() { execIn, Tries, Pause = old, tries, pause }()
+	Tries, Pause = 5, time.Millisecond
+	var migrations int
+	steps := 0
+	execIn = func(_ context.Context, container, _ string, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "s6-setuidgid" {
+			migrations++
+			want := []string{"s6-setuidgid", "abc", "php", "/app/www/artisan", "migrate", "--force"}
+			if strings.Join(args, " ") != strings.Join(want, " ") || container != "bookstack-bookstack" {
+				t.Fatalf("migrate command %s %v", container, args)
+			}
+			return "", nil
+		}
+		steps++
+		if steps <= 2 && migrations == 0 {
+			return `{"state":"unmigrated","detail":"the database has no BookStack tables"}`, nil
+		}
+		return `{"state":"created"}`, nil
+	}
+	res, err := Run(context.Background(), bookstackManifest(), memSecrets{})
+	if err != nil || res != Created || migrations != 1 {
+		t.Fatalf("res %q migrations %d err %v", res, migrations, err)
+	}
+}
+
+func TestBookStackFirstRunReportsFailedMigration(t *testing.T) {
+	old, tries, pause := execIn, Tries, Pause
+	defer func() { execIn, Tries, Pause = old, tries, pause }()
+	Tries, Pause = 3, time.Millisecond
+	execIn = func(_ context.Context, _, _ string, args ...string) (string, error) {
+		if args[0] == "s6-setuidgid" {
+			return "boom", errors.New("exit 1")
+		}
+		return `{"state":"unmigrated"}`, nil
+	}
+	_, err := Run(context.Background(), bookstackManifest(), memSecrets{})
+	if err == nil || !strings.Contains(err.Error(), "running its migrations failed") || !strings.Contains(err.Error(), `"password"`) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestFirstRunWaitIsGenerous(t *testing.T) {
+	if Tries*int(Pause/time.Second) < 480 {
+		t.Fatalf("wait %d x %v is shorter than 8 minutes", Tries, Pause)
+	}
+}

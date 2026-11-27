@@ -1911,3 +1911,9 @@ Found on VM 2 in the browser run; not fixed in this pass.
   own `pull` step but does not retry registry throttling or trim progress
   from errors, and app moves (`internal/server/appmove.go`) run `up`
   without a pull-first step. Share the catalog retry and trimming helpers.
+
+- S516: other packages with a separate database container (Authentik
+  `postgresql`, Paperless-ngx `db`, Immich `database`) have no start-order
+  healthcheck. Their apps retry the connection at start, so none is known
+  to break; add `healthcheck` (`pg_isready`) and `dependson` per package
+  with its own live check if one ever shows the same race.

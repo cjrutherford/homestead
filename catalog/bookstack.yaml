@@ -55,6 +55,10 @@ services:
     DB_PORT: "3306"
     DB_DATABASE: bookstack
     DB_USERNAME: bookstack
+  # Start order (S516): the image runs `artisan migrate` once, in its init,
+  # and carries on if the database refuses the connection, leaving it
+  # without tables for good. So it starts only once MariaDB is ready.
+  dependson: [db]
   # Image VOLUME: /config (www/.env, www/uploads, www/files, www/images,
   # www/themes, framework cache and sessions, logs, backups). Verified from
   # the image config at 26.09.2: entrypoint /init, root user, 80/tcp.
@@ -76,6 +80,15 @@ services:
     # user, and the owner can reach the server as root over the container's
     # local socket (docker exec).
     MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+  # healthcheck.sh ships in the official image (11.8); --connect needs a
+  # working connection and --innodb_initialized that InnoDB is up. The
+  # long start_period covers first initialisation on slow disks.
+  healthcheck:
+    test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+    interval: 10s
+    timeout: 5s
+    retries: 30
+    startperiod: 60s
   # Image VOLUME: /var/lib/mysql (user mysql, uid 999, 0700).
   data:
   - target: /var/lib/mysql

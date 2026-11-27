@@ -246,6 +246,22 @@ type composeService struct {
 	GroupAdd []string       `yaml:"group_add,omitempty"`
 	Deploy   *composeDeploy `yaml:"deploy,omitempty"`
 	Networks []string       `yaml:"networks,omitempty"`
+	// Healthcheck and DependsOn order startup on a dependency's
+	// readiness (S516).
+	Healthcheck *composeHealthcheck             `yaml:"healthcheck,omitempty"`
+	DependsOn   map[string]composeDependsOnCond `yaml:"depends_on,omitempty"`
+}
+
+type composeHealthcheck struct {
+	Test        []string `yaml:"test"`
+	Interval    string   `yaml:"interval,omitempty"`
+	Timeout     string   `yaml:"timeout,omitempty"`
+	Retries     int      `yaml:"retries,omitempty"`
+	StartPeriod string   `yaml:"start_period,omitempty"`
+}
+
+type composeDependsOnCond struct {
+	Condition string `yaml:"condition"`
 }
 
 type composeDeploy struct {
@@ -407,6 +423,17 @@ func Generate(manifest Manifest, generation Generation) (StackFiles, error) {
 			}
 		}
 		rendered.Environment, rendered.Secrets = serviceSecretWiring(manifest, name)
+		if svc := manifestService(manifest, name); svc.Healthcheck != nil || len(svc.DependsOn) > 0 {
+			if h := svc.Healthcheck; h != nil {
+				rendered.Healthcheck = &composeHealthcheck{Test: h.Test, Interval: h.Interval, Timeout: h.Timeout, Retries: h.Retries, StartPeriod: h.StartPeriod}
+			}
+			if len(svc.DependsOn) > 0 {
+				rendered.DependsOn = map[string]composeDependsOnCond{}
+				for _, dep := range svc.DependsOn {
+					rendered.DependsOn[dep] = composeDependsOnCond{Condition: "service_healthy"}
+				}
+			}
+		}
 		if serviceEntrypoint(manifest, name) != nil {
 			rendered.Entrypoint = []string{EntrypointName}
 			args := append([]string{}, serviceEntrypoint(manifest, name)...)
