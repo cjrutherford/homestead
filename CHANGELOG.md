@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.0.5
+
+- App installs pull images as their own step and retry when a registry
+  throttles (for example the ghcr.io rate limit), with a short error.
+- BookStack waits for its database to be healthy and runs missing
+  migrations once, so a slow first start no longer leaves it broken.
+- Published path apps keep API and sync paths on the local names, so the
+  Nextcloud files link for craft apps and LAN sync clients keep working.
+- The Cloudflare token check names missing permissions, accepts
+  account-owned tokens, and runs before a tunnel plan can be approved.
+- An approved app publish is no longer invalidated when another app
+  publishes first; real conflicts say what changed.
+
 ## 0.0.4
 
 - Give apps the host GPU (ADR-064). NVIDIA works through the Docker
