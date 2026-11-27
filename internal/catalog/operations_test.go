@@ -147,11 +147,11 @@ func TestInstallFlow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InstallDefinition: %v", err)
 	}
-	if def.Type != "catalog.install" || len(def.Steps) != 5 ||
+	if def.Type != "catalog.install" || len(def.Steps) != 6 ||
 		def.Steps[0].Name != "ensure-homestead-edge" ||
 		def.Steps[1].Name != "provision:jellyfin/config" ||
 		def.Steps[2].Name != "provision:jellyfin/media" ||
-		def.Steps[3].Name != "write-stack" || def.Steps[4].Name != "up" {
+		def.Steps[3].Name != "write-stack" || def.Steps[4].Name != "pull" || def.Steps[5].Name != "up" {
 		t.Fatalf("def = %+v", def)
 	}
 	runner := openInstallRunner(t)
@@ -191,7 +191,7 @@ func TestInstallValidates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InstallDefinition: %v", err)
 	}
-	if len(def.Steps) != 5 {
+	if len(def.Steps) != 6 {
 		t.Fatalf("def = %+v", def)
 	}
 	if _, err := InstallDefinition(plan, nil, "", openDriftStore(t), nil); err == nil {

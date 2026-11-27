@@ -1906,3 +1906,8 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S498: the published-path LAN redirect (ADR-062 amendment) is by name only; an API client on the LAN that cannot follow a 307 has no per-client or per-path bypass (Komga OPDS, Paperless API). If the owner wants one, an explicit per-app bypass path in the manifest would be a new rule. The Navidrome and craft gate warnings still say "your local address stays open" in the sign-in plan text; the publish plan is the one that now states the redirect.
 - S500 (closed for removal by S507): Nextcloud admin rights are removed at once when a person is revoked from Nextcloud, demoted to user, disabled or removed in People (S507). A person taken out of the Nextcloud admins group in Authentik directly, outside Homestead, still keeps administrator rights until they sign in again; a session already open keeps its rights; there is no background sync. S507 finds the account by email (or uid), so a person with no email and a hashed uid is not found and keeps rights to their next sign-in. Nextcloud's own groups from user_oidc stay hashed; making them plain would need unique ids off, which renames every account that already signed in.
 - S500: turning Nextcloud sign-in off disables the `homestead_sso` app but leaves its files in `custom_apps/` and leaves any admin rights already given.
+
+- S515: the app update operation (`internal/update/apply.go`) pulls in its
+  own `pull` step but does not retry registry throttling or trim progress
+  from errors, and app moves (`internal/server/appmove.go`) run `up`
+  without a pull-first step. Share the catalog retry and trimming helpers.

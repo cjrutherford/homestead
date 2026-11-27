@@ -61,7 +61,7 @@ var composeRun = func(ctx context.Context, dir, project string, args ...string) 
 	argv := append([]string{"compose", "--project-directory", dir, "--project-name", project}, args...)
 	cmd := exec.CommandContext(ctx, "docker", argv...)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("catalog: compose %s %s: %w: %s", strings.Join(args, " "), project, err, string(out))
+		return fmt.Errorf("catalog: compose %s %s: %w: %s", strings.Join(args, " "), project, err, trimComposeOutput(string(out)))
 	}
 	return nil
 }
@@ -163,6 +163,17 @@ func InstallDefinition(plan InstallPlan, registry *storage.Registry, dir string,
 				return rollbackInstall(ctx, st, plan.Package, dir, false, err)
 			}
 			if err := RecordFingerprints(st, plan.Package, dir); err != nil {
+				return rollbackInstall(ctx, st, plan.Package, dir, false, err)
+			}
+			return nil
+		},
+	})
+	// Pull before up (S515): a registry throttle retries here instead of
+	// failing the install, and the error stays short. Rolls back like up.
+	def.Steps = append(def.Steps, operation.StepDef{
+		Name: "pull",
+		Run: func(ctx context.Context) error {
+			if err := composePull(ctx, dir, plan.Package); err != nil {
 				return rollbackInstall(ctx, st, plan.Package, dir, false, err)
 			}
 			return nil
