@@ -665,6 +665,7 @@ func handleCatalogInstall(s *Server, st *store.Store, catalogDir string, runner 
 				http.Error(w, "the public address plan changed; review it again", http.StatusConflict)
 				return
 			}
+			pub.Basis = publicPlan.basis()
 		}
 		def, err := catalog.InstallDefinition(plan, storage.NewRegistry(st), "", st, secrets)
 		if err != nil {

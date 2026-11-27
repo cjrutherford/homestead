@@ -1924,3 +1924,6 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S518: DNS Edit and Cloudflare Tunnel Edit cannot be proven without writing, so the preflight reads (`dns_records`, `cfd_tunnel`) and says Edit is confirmed at apply. A write-and-delete probe was rejected as too invasive.
 - S518: with the SSL and Certificates Read permission set, the owner saw 403 on `ssl/certificate_packs` and `ssl/universal/settings`. Homestead already degrades that to the "cannot read certificates" warning; why Cloudflare refuses an account token there is unexplained. Check whether the permission group differs for account tokens.
 - S518: the dashboard shows the preflight through the existing credentials `warning` text; a per-check list (ok/missing/unknown) in the Domain step is not drawn. The structured `preflight` is in the API response and the tunnel plan for it.
+
+- S519: the setup's sign-in, people and Nextcloud-link steps were not audited for digests that read other apps' state; only the publish step is proven (live) to go stale on unrelated changes. Check each if a similar stop appears.
+- S519: refusals for digest differences outside the basis (certificate coverage, warnings, app settings, sign-in digest) still say only that the plan changed; the dashboard shows the new plan to compare.

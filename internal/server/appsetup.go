@@ -94,6 +94,10 @@ type setupPublicApproval struct {
 	Hostname string `json:"hostname,omitempty"`
 	Route    string `json:"route"`
 	Digest   string `json:"digest"`
+	// Basis is set by the daemon when it checks the digest at install,
+	// never taken from the client: it lets a stopped publish say what
+	// changed (S519).
+	Basis *publishBasis `json:"basis,omitempty"`
 }
 
 type setupDigest struct {
@@ -638,6 +642,10 @@ func (a *appSetup) runStep(ctx context.Context, app, name, token string) error {
 		state, reason := stepFailed, err.Error()
 		if errors.Is(err, errPlanChanged) {
 			state, reason = stepChanged, "The plan changed since it was approved, so nothing was changed. Review the new plan, then resume or skip."
+			var changed *planChangedError
+			if errors.As(err, &changed) {
+				state, reason = stepChanged, "The plan changed since it was approved: "+changed.detail+". Nothing was changed. Review the new plan, then resume or skip."
+			}
 		}
 		a.update(app, func(r *setupRecord) {
 			s := r.step(name)
@@ -702,7 +710,7 @@ func (a *appSetup) startStep(ctx context.Context, rec setupRecord, name, approve
 			return 0, errors.New("public addresses are not available on this appliance")
 		}
 		on := true
-		id, err := a.s.appPublic.start(ctx, rec.App, appPublicRequest{Enabled: &on, Hostname: rec.Public.Hostname, Route: rec.Public.Route, Digest: approved}, rec.Actor)
+		id, err := a.s.appPublic.start(ctx, rec.App, appPublicRequest{Enabled: &on, Hostname: rec.Public.Hostname, Route: rec.Public.Route, Digest: approved, Basis: rec.Public.Basis}, rec.Actor)
 		return id, planErrorText(err)
 	case setupSignIn:
 		if a.s.appSignIn == nil {
