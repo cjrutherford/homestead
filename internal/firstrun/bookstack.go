@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
+	"time"
 
 	"homestead/internal/catalog"
 )
@@ -73,6 +75,39 @@ func bookstackMigrate(ctx context.Context, container string) error {
 	return nil
 }
 
+// BookStackTries and BookStackPause bound the wait for the image's own
+// first start (database wait plus all migrations, which can take minutes
+// on a slow disk): 120 x 5s, ten minutes (S520).
+var (
+	BookStackTries = 120
+	BookStackPause = 5 * time.Second
+)
+
+// bookstackServing reports whether BookStack's web server answers. The
+// image starts nginx and php-fpm only after its init, including its own
+// migrations, has finished, so a 2xx/3xx on /login means init is over.
+func bookstackServing(ctx context.Context, container string) error {
+	_, err := execIn(ctx, container, "", "curl", "--silent", "--fail", "--max-time", "5", "--output", "/dev/null", "http://127.0.0.1:80/login")
+	return err
+}
+
+// bookstackWaitServing blocks until BookStack serves HTTP, so the
+// recovery migration can never race the image's init.
+func bookstackWaitServing(ctx context.Context, container string) error {
+	var last error
+	for i := 0; i < BookStackTries; i++ {
+		if last = bookstackServing(ctx, container); last == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(BookStackPause):
+		}
+	}
+	return fmt.Errorf("BookStack did not answer in time: waiting for BookStack's first start to finish setting up its database (last: %v)", last)
+}
+
 var errBookStackUnmigrated = errors.New("BookStack's database has no tables")
 
 func bookstackStep(ctx context.Context, container, account, password string) (Result, bool, error) {
@@ -114,6 +149,9 @@ func bookstackFirstRun(ctx context.Context, m catalog.Manifest, secrets Secrets)
 		return "", err
 	}
 	container := m.Name + "-" + f.Service
+	if err := bookstackWaitServing(ctx, container); err != nil {
+		return "", errors.New(err.Error() + " (until this finishes BookStack's seeded administrator " + BookStackSeededAccount + " still opens with the password \"password\": change it in BookStack under My Account)")
+	}
 	migrated := false
 	res, err := waitFor(ctx, m.Title, func() (Result, bool, error) {
 		res, answered, err := bookstackStep(ctx, container, f.Account, password)
