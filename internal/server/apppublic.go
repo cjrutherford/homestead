@@ -14,6 +14,7 @@ import (
 	"homestead/internal/appsso"
 	"homestead/internal/catalog"
 	"homestead/internal/cert"
+	"homestead/internal/craft"
 	"homestead/internal/docker"
 	"homestead/internal/operation"
 	"homestead/internal/router"
@@ -287,6 +288,22 @@ type publishBasis struct {
 	Path     string `json:"path,omitempty"`
 	Route    string `json:"route,omitempty"`
 	DNS      string `json:"dns,omitempty"`
+	// Fields holds a short fingerprint of each other authorized plan
+	// field, so a refusal can name which one moved (S522).
+	Fields map[string]string `json:"fields,omitempty"`
+}
+
+// fieldPrints fingerprints the plan's labelled JSON fields by key.
+func (p appPublicPlan) fieldPrints() map[string]string {
+	var m map[string]json.RawMessage
+	data, _ := json.Marshal(p)
+	_ = json.Unmarshal(data, &m)
+	out := map[string]string{}
+	for _, f := range planFieldLabels {
+		sum := sha256.Sum256(m[f.key])
+		out[f.key] = hex.EncodeToString(sum[:6])
+	}
+	return out
 }
 
 func (p appPublicPlan) basis() *publishBasis {
@@ -295,7 +312,7 @@ func (p appPublicPlan) basis() *publishBasis {
 		dns = append(dns, fmt.Sprintf("%s %s %s", c.Action, c.Type, c.Name))
 	}
 	return &publishBasis{Tunnel: p.Tunnel, TunnelID: p.TunnelID, Zone: p.Zone, Hostname: p.Hostname,
-		Path: p.Path, Route: p.Route, DNS: strings.Join(dns, "; ")}
+		Path: p.Path, Route: p.Route, DNS: strings.Join(dns, "; "), Fields: p.fieldPrints()}
 }
 
 // planChangedError is errPlanChanged with what differs from the approval.
@@ -326,6 +343,21 @@ func (b publishBasis) changeFrom(now publishBasis) string {
 	} {
 		if d.was != d.is {
 			out = append(out, fmt.Sprintf("%s changed from %s to %s", d.label, show(d.was), show(d.is)))
+		}
+	}
+	if len(out) == 0 && b.Fields != nil {
+		// The basis matches: name the other plan fields that moved.
+		var moved []string
+		seen := map[string]bool{}
+		for _, f := range planFieldLabels {
+			if b.Fields[f.key] != now.Fields[f.key] && !seen[f.label] {
+				seen[f.label] = true
+				moved = append(moved, f.label)
+			}
+		}
+		sort.Strings(moved)
+		if len(moved) > 0 {
+			return "the plan changed (" + strings.Join(moved, ", ") + ")"
 		}
 	}
 	return strings.Join(out, "; ")
@@ -783,6 +815,11 @@ func beforeInstall(f *appPublicFacts, req appPublicRequest) error {
 	f.routes = []docker.Route{{Host: docker.Hostname(route)}}
 	if f.manifest.ServedByPath() {
 		f.routes[0].Path = f.manifest.AppPath()
+	}
+	// The install marks a craft package's route with its app (S254); the
+	// plan's local-address warning reads it, so plan with it now (S522).
+	if images := f.manifest.CraftImages(); len(images) > 0 {
+		f.routes[0].CraftApp, _, _ = craft.ParseRef(images[0])
 	}
 	f.reason = ""
 	switch {
@@ -1510,4 +1547,27 @@ func openToInternetWarning(m catalog.Manifest, signIn bool, url, path string) st
 		return msg + ", except the paths it leaves open. " + strings.Join(open, "; ") + "."
 	}
 	return "Anyone on the internet can reach " + m.Title + " at " + url + ". Homestead puts no Authentik check in front of it: the app's own sign-in is what protects it."
+}
+
+// planFieldLabels name the plan fields the digest covers beyond the
+// basis, for the refusal text (S522). connector_* and digest take no part.
+var planFieldLabels = []struct{ key, label string }{
+	{"action", "action"}, {"hostname", "public name"}, {"route", "target route"}, {"path", "path"}, {"url", "address"},
+	{"tunnel", "tunnel"}, {"tunnel_id", "tunnel"}, {"zone", "zone"}, {"dns", "DNS change"},
+	{"sign_in", "sign-in"}, {"sign_in_digest", "sign-in plan"}, {"app_settings", "app settings"},
+	{"coverage", "certificate coverage"}, {"certificate_state", "certificate coverage"}, {"warnings", "warnings"},
+}
+
+// differingPlanFields lists the labelled plan fields whose JSON differs.
+func differingPlanFields(a, b map[string]json.RawMessage) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, f := range planFieldLabels {
+		if string(a[f.key]) != string(b[f.key]) && !seen[f.label] {
+			seen[f.label] = true
+			out = append(out, f.label)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
