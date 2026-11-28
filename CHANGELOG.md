@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.0.6
+
+This is the first published release since 0.0.3, so it also carries the
+0.0.4 and 0.0.5 changes listed below.
+
+- BookStack's first start waits for the image's own database setup to finish
+  before Homestead checks or repairs anything, so a slow host no longer fails
+  the install.
+- The install pull step skips images that are already on the host, so craft
+  apps (PhotoCraft, WordCraft, PDFCraft) install again. A craft image that
+  was never built gets a clear "build it first" error.
+- An app's publish plan approved at install matches the plan after install,
+  so craft apps no longer stop at "The plan changed since it was approved".
+  When a plan does change, the refusal names which part changed.
+
 ## 0.0.5
 
 - App installs pull images as their own step and retry when a registry
