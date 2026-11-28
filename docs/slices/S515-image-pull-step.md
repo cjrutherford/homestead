@@ -19,7 +19,7 @@ None beyond the existing catalog install operation.
 
 - New install step `pull`, between `write-stack` and `up`
   (`internal/catalog/pull.go`, `operations.go`). It runs
-  `docker compose pull --quiet --ignore-buildable` through the injectable
+  `docker compose pull --quiet --policy missing --ignore-buildable` (`--policy missing` added by S521) through the injectable
   `composeRun` seam, so locally built craft images are never pulled.
 - Retry with injectable delays (10s, 30s, 60s, 120s; five attempts) only
   for throttling or transient network output: `toomanyrequests`,

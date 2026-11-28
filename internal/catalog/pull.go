@@ -24,15 +24,18 @@ var pullSleep = func(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// composePull pulls a stack's registry images, retrying throttling and
-// transient network errors. Locally built (craft) images are skipped by
-// --ignore-buildable, and --quiet keeps progress out of the error.
+// composePull pulls a stack's missing registry images, retrying throttling
+// and transient network errors. --policy missing skips images already on
+// the host, as `up` did before S515: craft images are built on the
+// appliance (no compose build: section, so --ignore-buildable alone does
+// not skip them) and must never be fetched from a registry (S521).
+// --quiet keeps progress out of the error.
 // Stubbed in tests.
 var composePull = func(ctx context.Context, dir, project string) error {
 	defer lockProject(project)()
 	var err error
 	for attempt := 0; ; attempt++ {
-		err = composeRun(ctx, dir, project, "pull", "--quiet", "--ignore-buildable")
+		err = composeRun(ctx, dir, project, "pull", "--quiet", "--policy", "missing", "--ignore-buildable")
 		if err == nil || !transientPullError(err.Error()) || attempt >= len(pullDelays) {
 			break
 		}
@@ -64,6 +67,9 @@ func transientPullError(msg string) bool {
 	return false
 }
 
+// craftImagePrefix names images the craft operation builds locally.
+const craftImagePrefix = "homestead/craft-"
+
 var pullImageRe = regexp.MustCompile(`Image (\S+) (?:Error|Pulling)|pull access denied for ([^\s,]+)|manifest for (\S+) not found`)
 
 // explainPullError shortens a failed pull to the image, the last
@@ -87,7 +93,9 @@ func explainPullError(err error) error {
 		what = "pulling " + image + " failed"
 	}
 	hint := "check the image name and registry access"
-	if transientPullError(msg) {
+	if strings.HasPrefix(image, craftImagePrefix) || strings.Contains(msg, craftImagePrefix) {
+		hint = "craft images are built on this appliance, not downloaded; build the craft app first, then install again"
+	} else if transientPullError(msg) {
 		hint = "the registry is rate-limiting or unreachable; try again in a few minutes"
 	}
 	return fmt.Errorf("catalog: %s: %s (%s)", what, clip(last, 300), hint)

@@ -45,7 +45,7 @@ func TestPullRetriesThrottleThenSucceeds(t *testing.T) {
 	if err := composePull(context.Background(), t.TempDir(), "immich"); err != nil {
 		t.Fatalf("pull: %v", err)
 	}
-	if len(*calls) != 2 || strings.Join((*calls)[0], " ") != "pull --quiet --ignore-buildable" {
+	if len(*calls) != 2 || strings.Join((*calls)[0], " ") != "pull --quiet --policy missing --ignore-buildable" {
 		t.Fatalf("calls = %v", *calls)
 	}
 }
@@ -81,7 +81,21 @@ func TestTrimComposeOutput(t *testing.T) {
 func TestPullArgsSkipBuiltImages(t *testing.T) {
 	calls := realPull(t, "")
 	_ = composePull(context.Background(), t.TempDir(), "craft")
-	if !strings.Contains(strings.Join((*calls)[0], " "), "--ignore-buildable") {
-		t.Fatalf("locally built images would be pulled: %v", *calls)
+	args := strings.Join((*calls)[0], " ")
+	if !strings.Contains(args, "--ignore-buildable") || !strings.Contains(args, "--policy missing") {
+		t.Fatalf("local or craft images would be pulled: %v", *calls)
+	}
+}
+
+// S521: a craft image that is not on the host fails once, with guidance to
+// build it, instead of a registry error.
+func TestPullMissingCraftImageExplains(t *testing.T) {
+	calls := realPull(t, "Error response from daemon: pull access denied for homestead/craft-photocraft, repository does not exist or may require 'docker login'")
+	err := composePull(context.Background(), t.TempDir(), "photocraft")
+	if err == nil || len(*calls) != 1 {
+		t.Fatalf("err = %v calls = %d", err, len(*calls))
+	}
+	if !strings.Contains(err.Error(), "homestead/craft-photocraft") || !strings.Contains(err.Error(), "built on this appliance") {
+		t.Fatalf("unclear error: %q", err)
 	}
 }
