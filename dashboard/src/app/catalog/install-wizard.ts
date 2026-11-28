@@ -237,6 +237,8 @@ export class InstallWizard implements OnInit {
   /** The owner's choice on "Also publish at"; null keeps the default. */
   protected readonly publishChoice = signal<boolean | null>(null);
   protected readonly publicName = signal('');
+  /** S513: the owner's host GPU switch; null keeps auto (granted when usable). */
+  protected readonly gpu = signal<'on' | 'off' | null>(null);
   protected readonly publicPlan = signal<AppPublicPlan | null>(null);
   protected readonly publicPlanning = signal(false);
   protected readonly publicPlanProblem = signal<string | null>(null);
@@ -559,6 +561,7 @@ export class InstallWizard implements OnInit {
     this.reach.set(null);
     this.publishChoice.set(null);
     this.publicName.set('');
+    this.gpu.set(null);
     this.publicPlan.set(null);
     this.publicPlanProblem.set(null);
     this.publicApproved.set(null);
@@ -894,6 +897,7 @@ export class InstallWizard implements OnInit {
       networks,
       zone: this.zone().trim(),
       public_ip: this.publicIp().trim(),
+      ...(this.gpu() ? { gpu: this.gpu() } : {}),
       // S313: the sign-in preview's redirect addresses include the public name.
       ...(this.publish() && this.publicHost() ? { public_name: this.publicHost() } : {}),
     };
@@ -976,6 +980,12 @@ export class InstallWizard implements OnInit {
     if (first) {
       this.planPublic(this.hostnameFor(first.endpoint, 0)).subscribe();
     }
+  }
+
+  /** S513: turns the host GPU on or off for the app and plans again, so the preview and digest match. */
+  protected setGpu(on: boolean): void {
+    this.gpu.set(on ? 'on' : 'off');
+    this.replan().subscribe();
   }
 
   protected setPublish(on: boolean): void {

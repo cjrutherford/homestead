@@ -148,3 +148,40 @@ func TestGenerateCommand(t *testing.T) {
 		t.Fatal("empty command argument accepted")
 	}
 }
+
+func TestGenerateHealthcheckAndDependsOn(t *testing.T) {
+	manifest := composeManifest()
+	manifest.Services[1].Healthcheck = &Healthcheck{
+		Test: []string{"CMD", "healthcheck.sh", "--connect"}, Interval: "10s", Timeout: "5s", Retries: 30, StartPeriod: "60s",
+	}
+	manifest.Services[0].DependsOn = []string{"worker"}
+	if err := manifest.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	files, err := Generate(manifest, composeGeneration())
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	for _, want := range []string{
+		"    healthcheck:\n      test:\n        - CMD\n        - healthcheck.sh\n        - --connect\n      interval: 10s\n      timeout: 5s\n      retries: 30\n      start_period: 60s\n",
+		"    depends_on:\n      worker:\n        condition: service_healthy\n",
+	} {
+		if !strings.Contains(files.ComposeYAML, want) {
+			t.Fatalf("missing %q:\n%s", want, files.ComposeYAML)
+		}
+	}
+	for name, mutate := range map[string]func(*Manifest){
+		"must be CMD":       func(m *Manifest) { m.Services[1].Healthcheck.Test = []string{"sh", "-c", "x"} },
+		"not a duration":    func(m *Manifest) { m.Services[1].Healthcheck.Interval = "soon" },
+		"declares a health": func(m *Manifest) { m.Services[1].Healthcheck = nil },
+		"another service":   func(m *Manifest) { m.Services[0].DependsOn = []string{"jellyfin"} },
+	} {
+		broken := composeManifest()
+		broken.Services[1].Healthcheck = &Healthcheck{Test: []string{"CMD", "true"}}
+		broken.Services[0].DependsOn = []string{"worker"}
+		mutate(&broken)
+		if err := broken.Validate(); err == nil || !strings.Contains(err.Error(), strings.Fields(name)[len(strings.Fields(name))-1]) {
+			t.Fatalf("%s: err = %v", name, err)
+		}
+	}
+}

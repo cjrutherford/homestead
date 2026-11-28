@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.0.6
+
+This is the first published release since 0.0.3, so it also carries the
+0.0.4 and 0.0.5 changes listed below.
+
+- BookStack's first start waits for the image's own database setup to finish
+  before Homestead checks or repairs anything, so a slow host no longer fails
+  the install.
+- The install pull step skips images that are already on the host, so craft
+  apps (PhotoCraft, WordCraft, PDFCraft) install again. A craft image that
+  was never built gets a clear "build it first" error.
+- An app's publish plan approved at install matches the plan after install,
+  so craft apps no longer stop at "The plan changed since it was approved".
+  When a plan does change, the refusal names which part changed.
+
+## 0.0.5
+
+- App installs pull images as their own step and retry when a registry
+  throttles (for example the ghcr.io rate limit), with a short error.
+- BookStack waits for its database to be healthy and runs missing
+  migrations once, so a slow first start no longer leaves it broken.
+- Published path apps keep API and sync paths on the local names, so the
+  Nextcloud files link for craft apps and LAN sync clients keep working.
+- The Cloudflare token check names missing permissions, accepts
+  account-owned tokens, and runs before a tunnel plan can be approved.
+- An approved app publish is no longer invalidated when another app
+  publishes first; real conflicts say what changed.
+
+## 0.0.4
+
+- Give apps the host GPU (ADR-064). NVIDIA works through the Docker
+  `nvidia` runtime, and AMD and Intel through their render nodes.
+  Generated stacks stay plain Compose.
+- Jellyfin transcodes on the GPU from first start.
+- Immich transcodes video on the GPU and runs machine learning on the
+  CUDA, ROCm, or OpenVINO image for the host's vendor. Updates keep that
+  variant.
+- An explicit GPU switch at install: `homesteadctl apps plan|install --gpu
+  auto|on|off`, or "Use the host GPU" in the install wizard. The plan
+  shows what is granted before approval.
+
 ## 0.0.3
 
 - Update Debian-managed Homestead installations through the CLI or dashboard

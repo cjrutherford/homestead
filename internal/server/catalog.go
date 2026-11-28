@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"homestead/internal/accel"
 	"net/http"
 	"net/netip"
 	"path/filepath"
@@ -214,6 +215,9 @@ type installBody struct {
 	// install (S313). The install itself ignores it; the plan's sign-in
 	// preview counts it. Managed installs set up sign-in before publishing.
 	PublicName string `json:"public_name,omitempty"`
+	// GPU is the owner's host GPU switch (S513, ADR-064): auto (default),
+	// on, or off. It shapes the plan, so the digest covers it.
+	GPU string `json:"gpu,omitempty"`
 	// Digest, on install, is the reviewed install plan's digest (S313):
 	// a plan that changed since answers 409. Empty installs as planned
 	// now, as before.
@@ -277,9 +281,13 @@ func installRequest(st *store.Store, catalogDir, name string, body installBody) 
 	if publicHostname == "" && body.Setup != nil && body.Setup.Public != nil {
 		publicHostname = strings.ToLower(strings.TrimSpace(body.Setup.Public.Hostname))
 	}
+	gpu, err := catalog.NormalizeGPUChoice(body.GPU)
+	if err != nil {
+		return catalog.InstallRequest{}, err
+	}
 	return catalog.InstallRequest{
-		PublicHostname: publicHostname,
-		Manifest:       manifest, Host: facts, Domain: body.Domain,
+		PublicHostname: publicHostname, GPU: gpu,
+		Manifest: manifest, Host: facts, Domain: body.Domain,
 		Hostnames: body.Hostnames, ContainerPorts: body.ContainerPorts,
 		Storage: mountpoints, Volumes: body.Volumes, Networks: body.Networks,
 		Zone: body.Zone, PublicIP: publicIP, ApplianceNames: applianceNames(st),
@@ -362,6 +370,7 @@ func hostFacts(st *store.Store) (catalog.HostFacts, error) {
 			facts.GPUs = append(facts.GPUs, label)
 		}
 	}
+	facts.Accel = accel.Detect(docker.Runtimes)
 	assignments, err := storage.NewAssignments(st).List()
 	if err != nil {
 		return catalog.HostFacts{}, fmt.Errorf("assignments: %w", err)
@@ -489,6 +498,8 @@ func installDigest(plan catalog.InstallPlan) string {
 	sorted("firewall", anySlice(plan.Firewall))
 	sorted("directories", anySlice(plan.Directories))
 	sorted("mounts", anySlice(plan.Mounts))
+	sorted("gpus", anySlice(plan.GPUs))
+	part("gpu", plan.GPU)
 	sorted("actions", anySlice(plan.Actions))
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -654,6 +665,7 @@ func handleCatalogInstall(s *Server, st *store.Store, catalogDir string, runner 
 				http.Error(w, "the public address plan changed; review it again", http.StatusConflict)
 				return
 			}
+			pub.Basis = publicPlan.basis()
 		}
 		def, err := catalog.InstallDefinition(plan, storage.NewRegistry(st), "", st, secrets)
 		if err != nil {
@@ -666,6 +678,9 @@ func handleCatalogInstall(s *Server, st *store.Store, catalogDir string, runner 
 			}
 			owner := func(ctx context.Context) string { return s.appSignIn.firstRunOwner(ctx, req.Manifest) }
 			def.Steps = append(def.Steps, firstRunStep(req.Manifest, secrets, owner))
+			if step, ok := immichGPUStep(req.Manifest, plan.GPUs); ok {
+				def.Steps = append(def.Steps, step)
+			}
 		}
 		setup := s.appSetup
 		if setup != nil {

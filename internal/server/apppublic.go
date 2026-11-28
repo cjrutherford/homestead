@@ -14,6 +14,7 @@ import (
 	"homestead/internal/appsso"
 	"homestead/internal/catalog"
 	"homestead/internal/cert"
+	"homestead/internal/craft"
 	"homestead/internal/docker"
 	"homestead/internal/operation"
 	"homestead/internal/router"
@@ -269,6 +270,97 @@ type appPublicRequest struct {
 	BeforeInstall bool `json:"before_install,omitempty"`
 	// AnticipateSignIn previews publication after managed install sign-in.
 	AnticipateSignIn bool `json:"anticipate_sign_in,omitempty"`
+	// Basis is what the approver saw (S519). It is never read from a
+	// client: the setup runner sets it so a refused digest can say what
+	// changed. It takes no part in the digest.
+	Basis *publishBasis `json:"-"`
+}
+
+// publishBasis is the content of a public-name plan that the digest
+// authorizes for one app: the name or path, the target route, the tunnel,
+// the zone and the DNS change. The connector's other ingress entries are
+// context, not authorized content, and are left out (S519).
+type publishBasis struct {
+	Tunnel   string `json:"tunnel,omitempty"`
+	TunnelID string `json:"tunnel_id,omitempty"`
+	Zone     string `json:"zone,omitempty"`
+	Hostname string `json:"hostname,omitempty"`
+	Path     string `json:"path,omitempty"`
+	Route    string `json:"route,omitempty"`
+	DNS      string `json:"dns,omitempty"`
+	// Fields holds a short fingerprint of each other authorized plan
+	// field, so a refusal can name which one moved (S522).
+	Fields map[string]string `json:"fields,omitempty"`
+}
+
+// fieldPrints fingerprints the plan's labelled JSON fields by key.
+func (p appPublicPlan) fieldPrints() map[string]string {
+	var m map[string]json.RawMessage
+	data, _ := json.Marshal(p)
+	_ = json.Unmarshal(data, &m)
+	out := map[string]string{}
+	for _, f := range planFieldLabels {
+		sum := sha256.Sum256(m[f.key])
+		out[f.key] = hex.EncodeToString(sum[:6])
+	}
+	return out
+}
+
+func (p appPublicPlan) basis() *publishBasis {
+	var dns []string
+	for _, c := range p.DNS {
+		dns = append(dns, fmt.Sprintf("%s %s %s", c.Action, c.Type, c.Name))
+	}
+	return &publishBasis{Tunnel: p.Tunnel, TunnelID: p.TunnelID, Zone: p.Zone, Hostname: p.Hostname,
+		Path: p.Path, Route: p.Route, DNS: strings.Join(dns, "; "), Fields: p.fieldPrints()}
+}
+
+// planChangedError is errPlanChanged with what differs from the approval.
+type planChangedError struct{ detail string }
+
+func (e *planChangedError) Error() string        { return errPlanChanged.Error() + ": " + e.detail }
+func (e *planChangedError) Is(target error) bool { return target == errPlanChanged }
+
+// changeFrom names what differs between the approved basis and the plan
+// now; "" when nothing the basis records differs.
+func (b publishBasis) changeFrom(now publishBasis) string {
+	var out []string
+	show := func(v string) string {
+		if v == "" {
+			return "none"
+		}
+		return v
+	}
+	if b.TunnelID != now.TunnelID || b.Tunnel != now.Tunnel {
+		out = append(out, fmt.Sprintf("the tunnel changed from %s (%s) to %s (%s)", show(b.Tunnel), show(b.TunnelID), show(now.Tunnel), show(now.TunnelID)))
+	}
+	for _, d := range []struct{ label, was, is string }{
+		{"the Cloudflare zone", b.Zone, now.Zone},
+		{"the public name", b.Hostname, now.Hostname},
+		{"the path", b.Path, now.Path},
+		{"the target route", b.Route, now.Route},
+		{"the DNS change", b.DNS, now.DNS},
+	} {
+		if d.was != d.is {
+			out = append(out, fmt.Sprintf("%s changed from %s to %s", d.label, show(d.was), show(d.is)))
+		}
+	}
+	if len(out) == 0 && b.Fields != nil {
+		// The basis matches: name the other plan fields that moved.
+		var moved []string
+		seen := map[string]bool{}
+		for _, f := range planFieldLabels {
+			if b.Fields[f.key] != now.Fields[f.key] && !seen[f.label] {
+				seen[f.label] = true
+				moved = append(moved, f.label)
+			}
+		}
+		sort.Strings(moved)
+		if len(moved) > 0 {
+			return "the plan changed (" + strings.Join(moved, ", ") + ")"
+		}
+	}
+	return strings.Join(out, "; ")
 }
 
 // appPublicPlan is one public name added to or removed from an app.
@@ -318,6 +410,9 @@ func (p appPublicPlan) digest() string {
 	h := sha256.New()
 	visible := p
 	visible.Digest = ""
+	// The connector's other names are context, not what this approval
+	// authorizes (S519): another app's publish must not stale this digest.
+	visible.Before, visible.After = nil, nil
 	data, _ := json.Marshal(visible)
 	h.Write(data)
 	fmt.Fprintf(h, "\nzone=%s", p.zoneID)
@@ -721,6 +816,11 @@ func beforeInstall(f *appPublicFacts, req appPublicRequest) error {
 	if f.manifest.ServedByPath() {
 		f.routes[0].Path = f.manifest.AppPath()
 	}
+	// The install marks a craft package's route with its app (S254); the
+	// plan's local-address warning reads it, so plan with it now (S522).
+	if images := f.manifest.CraftImages(); len(images) > 0 {
+		f.routes[0].CraftApp, _, _ = craft.ParseRef(images[0])
+	}
 	f.reason = ""
 	switch {
 	case f.tunnelID == "":
@@ -778,6 +878,13 @@ func (p *appPublic) planAdd(ctx context.Context, client *router.TunnelClient, to
 	}
 	for _, h := range plan.Before {
 		if h == hostname {
+			for _, r := range f.all {
+				for _, n := range r.Tunnel {
+					if strings.EqualFold(string(n), hostname) {
+						return refusePlan(http.StatusUnprocessableEntity, "%s is already on the tunnel, delivered to %s, which belongs to another app", hostname, r.Host)
+					}
+				}
+			}
 			return refusePlan(http.StatusUnprocessableEntity, "%s is already on the tunnel", hostname)
 		}
 	}
@@ -863,6 +970,12 @@ func (p *appPublic) planPathAdd(ctx context.Context, client *router.TunnelClient
 	if r.Published {
 		return refusePlan(http.StatusUnprocessableEntity, "%s is already published at %s", f.manifest.Title, docker.PathURL(f.server, r.Path))
 	}
+	for _, other := range f.all {
+		if other.Path != "" && other.Path == r.Path && !strings.EqualFold(string(other.Host), string(r.Host)) {
+			return refusePlan(http.StatusUnprocessableEntity, "%s is already used by another app's route %s, so %s cannot answer there",
+				r.Path, other.Host, f.manifest.Title)
+		}
+	}
 	plan.Hostname, plan.Route, plan.Path = string(f.server), string(r.Host), r.Path
 	plan.URL = docker.PathURL(f.server, r.Path)
 	zoneID, err := router.TunnelZone(p.st, f.tunnelID)
@@ -910,6 +1023,12 @@ func (p *appPublic) planPathRemove(f appPublicFacts, hostname string, plan *appP
 	}
 	if hostname != "" && hostname != string(f.server) {
 		return refusePlan(http.StatusUnprocessableEntity, "%s is not one of %s's public names", hostname, f.manifest.Title)
+	}
+	for _, other := range f.all {
+		if other.Path != "" && other.Path == r.Path && !strings.EqualFold(string(other.Host), string(r.Host)) {
+			return refusePlan(http.StatusUnprocessableEntity, "%s is already used by another app's route %s, so %s cannot answer there",
+				r.Path, other.Host, f.manifest.Title)
+		}
 	}
 	plan.Hostname, plan.Route, plan.Path = string(f.server), string(r.Host), r.Path
 	plan.URL = docker.PathURL(f.server, r.Path)
@@ -1088,6 +1207,11 @@ func (p *appPublic) start(ctx context.Context, name string, req appPublicRequest
 		return 0, err
 	}
 	if plan.Digest != req.Digest {
+		if req.Basis != nil {
+			if detail := req.Basis.changeFrom(*plan.basis()); detail != "" {
+				return 0, &planChangedError{detail: detail}
+			}
+		}
 		return 0, errPlanChanged
 	}
 	token, err := tunnelToken(p.secrets)
@@ -1423,4 +1547,27 @@ func openToInternetWarning(m catalog.Manifest, signIn bool, url, path string) st
 		return msg + ", except the paths it leaves open. " + strings.Join(open, "; ") + "."
 	}
 	return "Anyone on the internet can reach " + m.Title + " at " + url + ". Homestead puts no Authentik check in front of it: the app's own sign-in is what protects it."
+}
+
+// planFieldLabels name the plan fields the digest covers beyond the
+// basis, for the refusal text (S522). connector_* and digest take no part.
+var planFieldLabels = []struct{ key, label string }{
+	{"action", "action"}, {"hostname", "public name"}, {"route", "target route"}, {"path", "path"}, {"url", "address"},
+	{"tunnel", "tunnel"}, {"tunnel_id", "tunnel"}, {"zone", "zone"}, {"dns", "DNS change"},
+	{"sign_in", "sign-in"}, {"sign_in_digest", "sign-in plan"}, {"app_settings", "app settings"},
+	{"coverage", "certificate coverage"}, {"certificate_state", "certificate coverage"}, {"warnings", "warnings"},
+}
+
+// differingPlanFields lists the labelled plan fields whose JSON differs.
+func differingPlanFields(a, b map[string]json.RawMessage) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, f := range planFieldLabels {
+		if string(a[f.key]) != string(b[f.key]) && !seen[f.label] {
+			seen[f.label] = true
+			out = append(out, f.label)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

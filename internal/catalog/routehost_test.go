@@ -131,6 +131,15 @@ func TestServeDeclarationValidation(t *testing.T) {
 		"seed traversal": func(m *Manifest) {
 			m.Seeds = []Seed{{Service: "nextcloud", Target: "/var/www/html/../x", Content: "x"}}
 		},
+		"local path leading slash": func(m *Manifest) { m.LocalPaths = []string{"/remote.php/*"} },
+		"local path traversal":     func(m *Manifest) { m.LocalPaths = []string{"../x"} },
+		"local path on host": func(m *Manifest) {
+			m.Serve = ServeHost
+			m.Path = ""
+			m.StripPrefix = false
+			m.Redirects = nil
+			m.LocalPaths = []string{"a"}
+		},
 		"bad redirect to": func(m *Manifest) { m.Redirects = []docker.PathRedirect{{From: "/.well-known/caldav", To: "/x"}} },
 	} {
 		copyM := m

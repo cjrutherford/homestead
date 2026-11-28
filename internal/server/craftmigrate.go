@@ -39,6 +39,7 @@ func MigrateCraftRoutes(ctx context.Context, st *store.Store, catalogDir string)
 		r.Path = m.AppPath()
 		r.StripPrefix = m.StripPrefix
 		r.Redirects = append([]docker.PathRedirect(nil), m.Redirects...)
+		r.LocalPaths = append([]string(nil), m.LocalPaths...)
 		r.Tunnel = nil
 		r.Published = false
 		if err := r.Validate(); err != nil {
@@ -62,11 +63,56 @@ func MigrateCraftRoutes(ctx context.Context, st *store.Store, catalogDir string)
 	return moved, nil
 }
 
+// RefreshLocalPaths brings the local-path list of every app served at a path
+// up to its package's (S517). Routes are stored, so an appliance installed
+// before a package gained local_paths keeps the old list until this runs;
+// the edge is reconciled only when a list changed. It returns the apps it
+// refreshed.
+func RefreshLocalPaths(ctx context.Context, st *store.Store, catalogDir string) ([]string, error) {
+	entries, err := catalog.Load(catalogDir)
+	if err != nil {
+		return nil, fmt.Errorf("catalog unavailable: %w", err)
+	}
+	set, err := loadEdgeRoutes(st)
+	if err != nil {
+		return nil, err
+	}
+	byPath := map[string][]string{}
+	for _, name := range entries.Names() {
+		if m, err := entries.Get(name); err == nil && m.ServedByPath() {
+			byPath[m.AppPath()] = m.LocalPaths
+		}
+	}
+	var refreshed []string
+	for i, r := range set.Routes {
+		want, known := byPath[r.Path]
+		if !r.IsPath() || !known || r.CraftApp != "" || strings.Join(r.LocalPaths, "\n") == strings.Join(want, "\n") {
+			continue
+		}
+		r.LocalPaths = append([]string(nil), want...)
+		if err := r.Validate(); err != nil {
+			return nil, fmt.Errorf("local paths of %s: %w", r.Path, err)
+		}
+		set.Routes[i] = r
+		refreshed = append(refreshed, r.Path)
+	}
+	if len(refreshed) == 0 {
+		return nil, nil
+	}
+	if err := reconcileEdgeSet(ctx, st, set); err != nil {
+		return nil, err
+	}
+	return refreshed, nil
+}
+
 // RunCraftMigration runs MigrateCraftRoutes at start, retrying while the
 // edge cannot be reconciled (Docker may arrive after the daemon).
 func RunCraftMigration(ctx context.Context, st *store.Store, catalogDir string, retry time.Duration, warn func(error)) {
 	for {
 		_, err := MigrateCraftRoutes(ctx, st, catalogDir)
+		if err == nil {
+			_, err = RefreshLocalPaths(ctx, st, catalogDir)
+		}
 		if err == nil {
 			return
 		}

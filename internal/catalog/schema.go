@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"homestead/internal/accel"
 	"homestead/internal/craft"
 	"homestead/internal/docker"
 	"homestead/internal/exposure"
@@ -69,6 +70,122 @@ type Service struct {
 	// Secret values never belong here (ADR-021): declare them in the
 	// manifest's Secrets list instead.
 	Environment map[string]string
+	// GPU opts the service into host GPU passthrough (ADR-064): GPUVideo
+	// for hardware video encode and decode, GPUCompute for general
+	// compute (machine learning). Services that leave it empty never
+	// receive GPU devices.
+	GPU string `yaml:"gpu,omitempty"`
+	// GPUImages maps a GPU vendor (nvidia, amd, intel) to the full pinned
+	// image a gpu: compute service runs when that vendor's GPU is granted
+	// (S514). It must stay in the same repository and release as Image.
+	GPUImages map[string]string `yaml:"gpuimages,omitempty"`
+	// Healthcheck is the compose healthcheck of a dependency service
+	// (S516), for example a database that must accept connections before
+	// the app starts. It renders as compose `healthcheck`, so plain
+	// `docker compose` honours it without Homestead.
+	Healthcheck *Healthcheck `yaml:"healthcheck,omitempty"`
+	// DependsOn names services that must be healthy before this one
+	// starts (compose `depends_on` with condition service_healthy). Each
+	// named service must declare a Healthcheck.
+	DependsOn []string `yaml:"dependson,omitempty"`
+}
+
+// Healthcheck is a minimal compose healthcheck (S516). Test is the exec
+// form: CMD or CMD-SHELL followed by its arguments. Durations use
+// compose's notation (30s, 2m).
+type Healthcheck struct {
+	Test        []string `yaml:"test"`
+	Interval    string   `yaml:"interval,omitempty"`
+	Timeout     string   `yaml:"timeout,omitempty"`
+	Retries     int      `yaml:"retries,omitempty"`
+	StartPeriod string   `yaml:"startperiod,omitempty"`
+}
+
+var healthDuration = regexp.MustCompile(`^[0-9]+(ms|s|m|h)$`)
+
+func (h Healthcheck) validate(service string) error {
+	if len(h.Test) < 2 || (h.Test[0] != "CMD" && h.Test[0] != "CMD-SHELL") {
+		return fmt.Errorf("catalog: service %q: healthcheck test must be CMD or CMD-SHELL plus a command", service)
+	}
+	for _, arg := range h.Test {
+		if arg == "" {
+			return fmt.Errorf("catalog: service %q: healthcheck test has an empty argument", service)
+		}
+	}
+	for name, value := range map[string]string{"interval": h.Interval, "timeout": h.Timeout, "startperiod": h.StartPeriod} {
+		if value != "" && !healthDuration.MatchString(value) {
+			return fmt.Errorf("catalog: service %q: healthcheck %s %q is not a duration like 30s", service, name, value)
+		}
+	}
+	if h.Retries < 0 || h.Retries > 100 {
+		return fmt.Errorf("catalog: service %q: healthcheck retries %d out of range", service, h.Retries)
+	}
+	return nil
+}
+
+// Service GPU capabilities.
+const (
+	// GPUVideo is hardware video work.
+	GPUVideo = "video"
+	// GPUCompute is general compute (CUDA, ROCm, OpenVINO); the service
+	// may declare image variants per vendor (S514).
+	GPUCompute = "compute"
+)
+
+// GPU vendors a gpuimages map may name.
+const (
+	VendorNVIDIA = "nvidia"
+	VendorAMD    = "amd"
+	VendorIntel  = "intel"
+)
+
+// GPUVendor maps a detected acceleration kind to its GPU vendor; ok is
+// false for none and unknown kinds.
+func GPUVendor(kind accel.Kind) (string, bool) {
+	switch kind {
+	case accel.NVENC:
+		return VendorNVIDIA, true
+	case accel.VAAPI:
+		return VendorAMD, true
+	case accel.QSV:
+		return VendorIntel, true
+	}
+	return "", false
+}
+
+// GPUImageFor returns the image variant for the granted kind. ok is
+// false when the service declares none for that vendor (the base image
+// stays).
+func (s Service) GPUImageFor(kind accel.Kind) (string, bool) {
+	vendor, ok := GPUVendor(kind)
+	if !ok {
+		return "", false
+	}
+	image, ok := s.GPUImages[vendor]
+	return image, ok
+}
+
+// GPUVariantOf reports which vendor's variant a running image is: same
+// repository as Image and a tag carrying that variant's suffix. Updates
+// use it to move a GPU variant to the new release's variant (S514).
+func (s Service) GPUVariantOf(running string) (vendor string, ok bool) {
+	repo, tag, found := strings.Cut(running, ":")
+	baseRepo, baseTag, _ := strings.Cut(s.Image, ":")
+	if !found || repo != baseRepo {
+		return "", false
+	}
+	for _, v := range []string{VendorNVIDIA, VendorAMD, VendorIntel} {
+		variant, has := s.GPUImages[v]
+		if !has {
+			continue
+		}
+		_, variantTag, _ := strings.Cut(variant, ":")
+		suffix := strings.TrimPrefix(variantTag, baseTag)
+		if suffix != "" && strings.HasSuffix(tag, suffix) {
+			return v, true
+		}
+	}
+	return "", false
 }
 
 // Validate checks service shape and endpoint linkage.
@@ -78,6 +195,29 @@ func (s Service) Validate(endpoints map[string]bool) error {
 	}
 	if !validServiceName.MatchString(s.Name) {
 		return fmt.Errorf("catalog: invalid service name %q", s.Name)
+	}
+	if s.GPU != "" && s.GPU != GPUVideo && s.GPU != GPUCompute {
+		return fmt.Errorf("catalog: service %q: gpu %q is not supported (%q or %q)", s.Name, s.GPU, GPUVideo, GPUCompute)
+	}
+	if len(s.GPUImages) > 0 {
+		if s.GPU != GPUCompute {
+			return fmt.Errorf("catalog: service %q: gpuimages needs gpu: %s", s.Name, GPUCompute)
+		}
+		baseRepo, baseTag, _ := strings.Cut(s.Image, ":")
+		for vendor, image := range s.GPUImages {
+			if vendor != VendorNVIDIA && vendor != VendorAMD && vendor != VendorIntel {
+				return fmt.Errorf("catalog: service %q: gpuimages vendor %q is unknown (nvidia, amd, intel)", s.Name, vendor)
+			}
+			repo, tag, found := strings.Cut(image, ":")
+			if !found || repo != baseRepo || baseTag == "" || !strings.HasPrefix(tag, baseTag+"-") {
+				return fmt.Errorf("catalog: service %q: gpuimages %s image %q must be %s with a tag starting %q", s.Name, vendor, image, baseRepo, baseTag+"-")
+			}
+		}
+	}
+	if s.Healthcheck != nil {
+		if err := s.Healthcheck.validate(s.Name); err != nil {
+			return err
+		}
 	}
 	for _, arg := range s.Command {
 		if arg == "" {
@@ -801,6 +941,12 @@ type Manifest struct {
 	// Redirects send fixed /.well-known/ paths on the appliance's names
 	// into the app's path (Nextcloud's CalDAV and CardDAV discovery).
 	Redirects []docker.PathRedirect
+	// LocalPaths are paths under the app's path (no leading slash, an
+	// optional trailing *) that keep answering on the appliance's local
+	// names after the app is published, while its other paths redirect
+	// to the public name (S517): API and sync endpoints that desktop,
+	// mobile and Homestead's own clients reach locally.
+	LocalPaths []string `yaml:"local_paths"`
 	// Seeds are first-start files a package writes into its own data
 	// before the app first starts (Jellyfin's network.xml carrying its
 	// Base URL). A file that exists is never overwritten.
@@ -938,11 +1084,20 @@ func (m Manifest) HeldSecret(name string) bool {
 
 // Seed is one first-start file: Target is a container path inside one
 // of Service's persistent data paths. Content may use RoutePathToken.
+//
+// Requires conditions the seed on host facts: SeedRequiresGPU writes it
+// only when the planner attached a GPU to the service, and then Content
+// may use GPUTypeToken and GPUDeviceToken (ADR-064).
 type Seed struct {
-	Service string
-	Target  string
-	Content string
+	Service  string
+	Target   string
+	Content  string
+	Requires string `yaml:"requires,omitempty"`
 }
+
+// SeedRequiresGPU limits a seed to installs where the service received a
+// GPU.
+const SeedRequiresGPU = "gpu"
 
 // validateSeeds: each seed lands inside a persistent data path of its
 // service, at most once, with bounded content.
@@ -956,6 +1111,9 @@ func (m Manifest) validateSeeds() error {
 			return fmt.Errorf("catalog: duplicate seed %q", seed.Target)
 		}
 		seen[seed.Service+"\x00"+seed.Target] = true
+		if seed.Requires != "" && seed.Requires != SeedRequiresGPU {
+			return fmt.Errorf("catalog: seed %q requires %q, which is not a known condition", seed.Target, seed.Requires)
+		}
 		if _, ok := seedMount(m, seed); !ok {
 			return fmt.Errorf("catalog: seed %q must sit inside a persistent data path of service %q", seed.Target, seed.Service)
 		}
@@ -1124,8 +1282,8 @@ func (m Manifest) AppPath() string {
 func (m Manifest) validateServe() error {
 	switch m.Serve {
 	case "", ServeHost:
-		if m.Path != "" || m.StripPrefix || len(m.Redirects) > 0 {
-			return fmt.Errorf("catalog: path, strip_prefix and redirects need serve: path")
+		if m.Path != "" || m.StripPrefix || len(m.Redirects) > 0 || len(m.LocalPaths) > 0 {
+			return fmt.Errorf("catalog: path, strip_prefix, redirects and local_paths need serve: path")
 		}
 		return nil
 	case ServePath:
@@ -1143,7 +1301,7 @@ func (m Manifest) validateServe() error {
 	}
 	probe := docker.Route{Host: "probe.lan", Target: docker.Target{Host: "probe", Port: 80},
 		Exposure: docker.ExposureLocal, TLS: docker.TLSInternal, Path: m.AppPath(),
-		StripPrefix: m.StripPrefix, Redirects: m.Redirects}
+		StripPrefix: m.StripPrefix, Redirects: m.Redirects, LocalPaths: m.LocalPaths}
 	if err := probe.Validate(); err != nil {
 		return fmt.Errorf("catalog: %w", err)
 	}
@@ -1204,6 +1362,19 @@ func (m Manifest) Validate() error {
 			return fmt.Errorf("catalog: duplicate service %q", m.Services[i].Name)
 		}
 		seenServices[m.Services[i].Name] = true
+	}
+	for _, svc := range m.Services {
+		for _, dep := range svc.DependsOn {
+			target := Service{}
+			for _, other := range m.Services {
+				if other.Name == dep {
+					target = other
+				}
+			}
+			if dep == svc.Name || target.Name == "" || target.Healthcheck == nil {
+				return fmt.Errorf("catalog: service %q: dependson %q must name another service of the package that declares a healthcheck", svc.Name, dep)
+			}
+		}
 	}
 	if err := validateCraftServices(m); err != nil {
 		return err

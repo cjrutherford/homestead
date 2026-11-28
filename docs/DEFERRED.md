@@ -75,9 +75,18 @@
   zone-wide public/overlay accepts, so serving the public internet
   needs an explicit accept-all shape before S227 applies planner
   output.
-- Container device passthrough: S162 detects GPU stacks, but compose
-  generation has no devices/runtime fields, so installs cannot pass
-  GPUs through yet; planning the fragment belongs with generation.
+- Immich GPU grant is not re-applied (S514 follow-up): the transcoding
+  setting is written once, at install, from the approved plan. An Immich
+  installed before S514 (CPU image, no GPU) is not converted, and a later
+  GPU needs a reinstall; there is no stored grant record beyond the
+  stack's `compose.yaml`. Not verified: OpenVINO (Intel) ML and QSV
+  transcoding on real hardware, and ROCm on GPUs outside AMD's official
+  support list (needs an `HSA_OVERRIDE_GFX_VERSION` override).
+- Changing the GPU choice on an installed app (S513 follow-up): the
+  `--gpu`/wizard switch applies at install. Updates and moves edit the
+  existing `compose.yaml` rather than re-planning, so the choice persists
+  and there is no way yet to turn passthrough on or off afterwards, or to
+  pick up a GPU added later, without reinstalling.
 - ARM SoC transcoding: S162 covers Intel, AMD, and NVIDIA only;
   Rockchip and other SoC bindings need per-board validation.
 - Backup restore follow-ups (S275): the runbook
@@ -1897,3 +1906,24 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S498: the published-path LAN redirect (ADR-062 amendment) is by name only; an API client on the LAN that cannot follow a 307 has no per-client or per-path bypass (Komga OPDS, Paperless API). If the owner wants one, an explicit per-app bypass path in the manifest would be a new rule. The Navidrome and craft gate warnings still say "your local address stays open" in the sign-in plan text; the publish plan is the one that now states the redirect.
 - S500 (closed for removal by S507): Nextcloud admin rights are removed at once when a person is revoked from Nextcloud, demoted to user, disabled or removed in People (S507). A person taken out of the Nextcloud admins group in Authentik directly, outside Homestead, still keeps administrator rights until they sign in again; a session already open keeps its rights; there is no background sync. S507 finds the account by email (or uid), so a person with no email and a hashed uid is not found and keeps rights to their next sign-in. Nextcloud's own groups from user_oidc stay hashed; making them plain would need unique ids off, which renames every account that already signed in.
 - S500: turning Nextcloud sign-in off disables the `homestead_sso` app but leaves its files in `custom_apps/` and leaves any admin rights already given.
+
+- S515: the app update operation (`internal/update/apply.go`) pulls in its
+  own `pull` step but does not retry registry throttling or trim progress
+  from errors, and app moves (`internal/server/appmove.go`) run `up`
+  without a pull-first step. Share the catalog retry and trimming helpers.
+
+- S516: other packages with a separate database container (Authentik
+  `postgresql`, Paperless-ngx `db`, Immich `database`) have no start-order
+  healthcheck. Their apps retry the connection at start, so none is known
+  to break; add `healthcheck` (`pg_isready`) and `dependson` per package
+  with its own live check if one ever shows the same race.
+
+- S517: the public name reached through the local edge (SNI `homestead.<domain>`) answers 404 for published path apps other than `/apps/auth/`. Left as is; local names are the supported way to reach a published app's machine paths. Live check of the craft-files link on a published Nextcloud is pending.
+- S517: other packages with API/sync clients behind S498's redirect (Navidrome/Subsonic clients, Komga/Kavita readers, Paperless mobile apps) may want their own `local_paths`; none was reported broken. Add per package with a live check.
+
+- S518: DNS Edit and Cloudflare Tunnel Edit cannot be proven without writing, so the preflight reads (`dns_records`, `cfd_tunnel`) and says Edit is confirmed at apply. A write-and-delete probe was rejected as too invasive.
+- S518: with the SSL and Certificates Read permission set, the owner saw 403 on `ssl/certificate_packs` and `ssl/universal/settings`. Homestead already degrades that to the "cannot read certificates" warning; why Cloudflare refuses an account token there is unexplained. Check whether the permission group differs for account tokens.
+- S518: the dashboard shows the preflight through the existing credentials `warning` text; a per-check list (ok/missing/unknown) in the Domain step is not drawn. The structured `preflight` is in the API response and the tunnel plan for it.
+
+- S519: the setup's sign-in, people and Nextcloud-link steps were not audited for digests that read other apps' state; only the publish step is proven (live) to go stale on unrelated changes. Check each if a similar stop appears.
+- S519: refusals for digest differences outside the basis (certificate coverage, warnings, app settings, sign-in digest) still say only that the plan changed; the dashboard shows the new plan to compare.

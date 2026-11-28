@@ -76,3 +76,56 @@ func TestRenderedRedirectsAreTemporary(t *testing.T) {
 		}
 	}
 }
+
+// S517: a published path app keeps its machine paths on the local names.
+func TestPublishedNextcloudKeepsLocalAPIPaths(t *testing.T) {
+	set := pathSet()
+	set.Routes[1].LocalPaths = []string{"remote.php/*", "ocs/*", "status.php", "index.php/login/v2*"}
+	local, tunnel := renderDashboard(t, set)
+	for _, want := range []string{
+		"handle /apps/nextcloud/remote.php/* {\n",
+		"handle /apps/nextcloud/ocs/* {\n",
+		"handle /apps/nextcloud/status.php {\n",
+		"handle /apps/nextcloud/index.php/login/v2* {\n",
+		"uri strip_prefix /apps/nextcloud\n",
+		"reverse_proxy nextcloud:80",
+		"redir /.well-known/caldav /apps/nextcloud/remote.php/dav/ 301\n",
+		"redir /apps/nextcloud https://homestead.example.com/apps/nextcloud/ 307\n",
+		"handle /apps/nextcloud/* {\n\t\t\tredir https://homestead.example.com{uri} 307\n\t\t}\n",
+	} {
+		if !strings.Contains(local, want) {
+			t.Errorf("local lacks %q:\n%s", want, local)
+		}
+	}
+	// The tunnel entry is unchanged by local paths: it serves the whole app.
+	if strings.Contains(tunnel, "redir https://") {
+		t.Errorf("tunnel redirects:\n%s", tunnel)
+	}
+}
+
+func TestLocalPathsOnlyMatterWhenPublished(t *testing.T) {
+	set := pathSet()
+	set.Routes[1].Published = false
+	withLocal := RouteSet{Routes: append([]Route(nil), set.Routes...)}
+	withLocal.Routes[1].LocalPaths = []string{"remote.php/*"}
+	a, _ := renderDashboard(t, set)
+	b, _ := renderDashboard(t, withLocal)
+	if a != b {
+		t.Errorf("unpublished output changed by local paths:\n%s\n---\n%s", a, b)
+	}
+}
+
+func TestLocalPathsValidated(t *testing.T) {
+	r := Route{Host: "nextcloud.lan", Target: Target{Host: "nextcloud", Port: 80}, Exposure: ExposureLocal, TLS: TLSInternal,
+		Path: "/apps/nextcloud/", StripPrefix: true}
+	for _, bad := range []string{"/x", "../x", "a b", "a{b}", ""} {
+		r.LocalPaths = []string{bad}
+		if r.Validate() == nil {
+			t.Errorf("local path %q accepted", bad)
+		}
+	}
+	r.LocalPaths = []string{"remote.php/*"}
+	if err := r.Validate(); err != nil {
+		t.Error(err)
+	}
+}

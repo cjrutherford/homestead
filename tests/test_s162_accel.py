@@ -5,8 +5,9 @@ device and its usable node with half stacks falling to software,
 discrete NVIDIA preferred over integrated Intel over AMD, devices
 passed through with runtimes and environment where the stack needs
 them, group additions deliberately absent, and ARM SoC paths out of
-scope. Behavior is covered by Go tests in internal/jellyfin
-against fixture hardware.
+scope. Behavior is covered by Go tests in internal/accel against fixture
+hardware. S512 moved detection from internal/jellyfin to internal/accel and
+NVIDIA passthrough to a Compose device reservation (driver "nvidia").
 """
 
 import unittest
@@ -21,12 +22,12 @@ def read(rel: str) -> str:
 
 class TestAccelContract(unittest.TestCase):
     def test_accel_shapes(self):
-        src = read("internal/jellyfin/accel.go")
-        for symbol in ("func DetectAcceleration(", "type Acceleration",
-                       '"qsv"', '"vaapi"', '"nvenc"', '"none"',
-                       "NVIDIA_VISIBLE_DEVICES"):
+        src = read("internal/accel/accel.go")
+        for symbol in ("func Detect(", "type Acceleration",
+                       '"qsv"', '"vaapi"', '"nvenc"', '"none"'):
             with self.subTest(symbol=symbol):
                 self.assertIn(symbol, src)
+        self.assertIn('Driver: "nvidia"', read("internal/catalog/compose.go"))
 
 
 if __name__ == "__main__":

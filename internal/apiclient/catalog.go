@@ -110,6 +110,21 @@ type InstallPlanReport struct {
 		ReadOnly  bool   `json:"ReadOnly"`
 		Declared  bool   `json:"Declared"`
 	} `json:"Mounts"`
+	// GPUs lists services granted host GPU passthrough (ADR-064).
+	GPUs []struct {
+		Service string   `json:"Service"`
+		Kind    string   `json:"Kind"`
+		Devices []string `json:"Devices"`
+		Use     string   `json:"Use"`
+		Image   string   `json:"Image"`
+	} `json:"GPUs"`
+	// GPU is the GPU decision for a package with a gpu service (S513).
+	GPU *struct {
+		Available string `json:"Available"`
+		Choice    string `json:"Choice"`
+		Granted   bool   `json:"Granted"`
+		Note      string `json:"Note"`
+	} `json:"GPU"`
 	BrowserAdvisories []BrowserAdvisory `json:"BrowserAdvisories"`
 	Notes             []string          `json:"Notes"`
 	Actions           []string          `json:"Actions"`

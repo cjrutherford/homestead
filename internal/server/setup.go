@@ -259,6 +259,22 @@ func (s *Server) MountSetup(c SetupConfig) *setup.Service {
 		}
 		return ""
 	}
+	s.domainPreflight = func(ctx context.Context) *router.Preflight {
+		status, err := svc.Status()
+		if err != nil || status.Choices.Domain == "" || c.Secrets == nil {
+			return nil
+		}
+		token, err := tunnelToken(c.Secrets)
+		if err != nil {
+			return nil
+		}
+		client, err := tunnelClient()
+		if err != nil {
+			return nil
+		}
+		pf := client.TokenPreflight(ctx, token, status.Choices.Domain)
+		return &pf
+	}
 	return svc
 }
 

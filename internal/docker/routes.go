@@ -213,6 +213,23 @@ func renderPathHandles(paths []Route, tunnel bool, dash Route) string {
 			// one (ADR-062 amendment, S498). This block serves only the local
 			// names (the tunnel entry is a site of its own, so a tunnelled
 			// request never reaches it and cannot loop).
+			// Machine paths (S517) and the fixed .well-known redirects stay
+			// local: clients that cannot follow a redirect to the internet
+			// (sync, CalDAV, Homestead's own files link) reach the app here.
+			// Browser pages are the redirect's reason (one origin for
+			// cookies and sign-in), and machine paths carry no browser session.
+			for _, rd := range p.Redirects {
+				fmt.Fprintf(&b, "\tredir %s %s%s 301\n", rd.From, p.Path, rd.To)
+			}
+			for _, lp := range p.LocalPaths {
+				fmt.Fprintf(&b, "\thandle %s%s {\n", p.Path, lp)
+				b.WriteString(sharedOriginHeaders(p))
+				if p.StripPrefix {
+					fmt.Fprintf(&b, "\t\turi strip_prefix %s\n", bare)
+				}
+				b.WriteString(indent(pathUpstream(p, false)))
+				b.WriteString("\t}\n")
+			}
 			fmt.Fprintf(&b, "\t# Published: the local names redirect to the public name (S498).\n\tredir %s https://%s%s 307\n\thandle %s* {\n\t\tredir https://%s{uri} 307\n\t}\n",
 				bare, dash.Tunnel[0], p.Path, p.Path, dash.Tunnel[0])
 			continue

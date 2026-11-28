@@ -170,6 +170,12 @@ type Route struct {
 	// Redirects send fixed root paths on the appliance's names into the
 	// app's path (Nextcloud's /.well-known/caldav and carddav).
 	Redirects []PathRedirect `json:",omitempty"`
+	// LocalPaths are paths under Path (no leading slash, an optional
+	// trailing *) that stay proxied on the local names while the app is
+	// published and the rest of its path redirects to the public name
+	// (S517): the API and sync paths of apps whose clients are not
+	// browsers (Nextcloud's WebDAV, OCS and login flow).
+	LocalPaths []string `json:",omitempty"`
 	// Published makes the path also answer on the dashboard route's
 	// tunnel names (ADR-044 §3). Until then the public names answer 404
 	// for it. Set and cleared only by the approved public-address plan.
@@ -201,6 +207,7 @@ const AppsPrefix = "/apps/"
 var (
 	validAppPath      = regexp.MustCompile(`^/apps/[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?/$`)
 	validRedirectFrom = regexp.MustCompile(`^/\.well-known/[a-z0-9-]+$`)
+	validLocalPath    = regexp.MustCompile(`^[A-Za-z0-9._~/-]+\*?$`)
 	validRedirectTo   = regexp.MustCompile(`^[A-Za-z0-9._~/-]*$`)
 )
 
@@ -405,6 +412,11 @@ func (r Route) validatePath() error {
 		if !validRedirectFrom.MatchString(rd.From) || !validRedirectTo.MatchString(rd.To) ||
 			strings.HasPrefix(rd.To, "/") || strings.Contains(rd.To, "..") {
 			return fmt.Errorf("route.redirects: %q must be a /.well-known/ path into the app's path", rd.From)
+		}
+	}
+	for _, lp := range r.LocalPaths {
+		if !validLocalPath.MatchString(lp) || strings.HasPrefix(lp, "/") || strings.Contains(lp, "..") {
+			return fmt.Errorf("route.local_paths: %q must be a path under the app's path, without a leading slash (a trailing * matches the rest)", lp)
 		}
 	}
 	return nil

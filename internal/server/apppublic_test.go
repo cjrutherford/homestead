@@ -611,7 +611,7 @@ func TestAppPublicAnticipatedSignIn(t *testing.T) {
 			req.BeforeInstall = false
 			switch change {
 			case "tunnel":
-				if err := router.RecordRoute(st, router.TunnelRoute{Hostname: "other.example.com", TunnelID: "tid", Service: tunnelEntryService}, "homestead"); err != nil {
+				if _, err := st.DB().Exec(`UPDATE tunnel_routes SET tunnel_id = 'tid2', tunnel_name = 'replaced'`); err != nil {
 					t.Fatal(err)
 				}
 			case "dns":

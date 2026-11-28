@@ -43,9 +43,10 @@ const (
 )
 
 // Tries and Pause bound the wait for the app to answer after start: an
-// app migrating its database on first start takes a minute or two.
+// app migrating its database on first start takes a minute or two, and
+// longer on slow disks such as a USB drive (S516): ten minutes in all.
 var (
-	Tries = 60
+	Tries = 120
 	Pause = 5 * time.Second
 )
 

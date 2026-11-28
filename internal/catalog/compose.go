@@ -5,9 +5,11 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
+	"homestead/internal/accel"
 	"homestead/internal/docker"
 )
 
@@ -54,6 +56,9 @@ type ServiceGeneration struct {
 	Service string
 	Ports   []PortMapping
 	Volumes []VolumeMapping
+	// GPU is the host acceleration granted to this service (ADR-064);
+	// the zero value and accel.None grant nothing.
+	GPU accel.Acceleration
 }
 
 // Generation scopes one render: service wiring plus network
@@ -235,7 +240,79 @@ type composeService struct {
 	Secrets     []composeSecretRef `yaml:"secrets,omitempty"`
 	Ports       []string           `yaml:"ports,omitempty"`
 	Volumes     []composeVolume    `yaml:"volumes,omitempty"`
-	Networks    []string           `yaml:"networks,omitempty"`
+	// Devices and GroupAdd carry VAAPI/QSV render nodes and their numeric
+	// host groups; Deploy carries the NVIDIA reservation (ADR-064).
+	Devices  []string       `yaml:"devices,omitempty"`
+	GroupAdd []string       `yaml:"group_add,omitempty"`
+	Deploy   *composeDeploy `yaml:"deploy,omitempty"`
+	Networks []string       `yaml:"networks,omitempty"`
+	// Healthcheck and DependsOn order startup on a dependency's
+	// readiness (S516).
+	Healthcheck *composeHealthcheck             `yaml:"healthcheck,omitempty"`
+	DependsOn   map[string]composeDependsOnCond `yaml:"depends_on,omitempty"`
+}
+
+type composeHealthcheck struct {
+	Test        []string `yaml:"test"`
+	Interval    string   `yaml:"interval,omitempty"`
+	Timeout     string   `yaml:"timeout,omitempty"`
+	Retries     int      `yaml:"retries,omitempty"`
+	StartPeriod string   `yaml:"start_period,omitempty"`
+}
+
+type composeDependsOnCond struct {
+	Condition string `yaml:"condition"`
+}
+
+type composeDeploy struct {
+	Resources composeResources `yaml:"resources"`
+}
+
+type composeResources struct {
+	Reservations composeReservations `yaml:"reservations"`
+}
+
+type composeReservations struct {
+	Devices []composeDeviceReservation `yaml:"devices"`
+}
+
+type composeDeviceReservation struct {
+	Driver       string   `yaml:"driver"`
+	Count        string   `yaml:"count"`
+	Capabilities []string `yaml:"capabilities"`
+}
+
+// applyGPU wires acceleration into a compose service: render nodes plus
+// numeric groups for VAAPI/QSV, a device reservation for NVIDIA.
+// compute services on AMD also get /dev/kfd and its group (S514).
+func applyGPU(rendered *composeService, gpu accel.Acceleration, use string) {
+	switch gpu.Kind {
+	case accel.NVENC:
+		rendered.Deploy = &composeDeploy{Resources: composeResources{Reservations: composeReservations{
+			Devices: []composeDeviceReservation{{
+				Driver: "nvidia", Count: "all",
+				Capabilities: []string{"gpu", "video", "compute", "utility"},
+			}},
+		}}}
+	case accel.VAAPI, accel.QSV:
+		devices := append([]string(nil), gpu.Devices...)
+		sort.Strings(devices)
+		gids := append([]uint32(nil), gpu.GIDs...)
+		if use == GPUCompute && gpu.Kind == accel.VAAPI && gpu.KFD != "" {
+			devices = append(devices, gpu.KFD)
+			gids = append(gids, gpu.KFDGID)
+		}
+		for _, device := range devices {
+			rendered.Devices = append(rendered.Devices, device+":"+device)
+		}
+		sort.Slice(gids, func(i, j int) bool { return gids[i] < gids[j] })
+		for i, gid := range gids {
+			if i > 0 && gid == gids[i-1] {
+				continue
+			}
+			rendered.GroupAdd = append(rendered.GroupAdd, strconv.FormatUint(uint64(gid), 10))
+		}
+	}
 }
 
 // composeNetwork renders one top-level network: external Homestead
@@ -287,8 +364,10 @@ func Generate(manifest Manifest, generation Generation) (StackFiles, error) {
 		return StackFiles{}, err
 	}
 	images := map[string]string{}
+	gpuServices := map[string]string{}
 	for _, service := range manifest.Services {
 		images[service.Name] = service.Image
+		gpuServices[service.Name] = service.GPU
 	}
 	byService := map[string]ServiceGeneration{}
 	for _, spec := range generation.Services {
@@ -331,8 +410,30 @@ func Generate(manifest Manifest, generation Generation) (StackFiles, error) {
 				}
 				rendered.Volumes = append(rendered.Volumes, entry)
 			}
+			switch gpuServices[name] {
+			case GPUVideo:
+				applyGPU(&rendered, spec.GPU, GPUVideo)
+			case GPUCompute:
+				// A compute service runs the vendor's image variant (S514);
+				// a vendor without one keeps the base image and gets nothing.
+				if variant, ok := manifestService(manifest, name).GPUImageFor(spec.GPU.Kind); ok {
+					rendered.Image = variant
+					applyGPU(&rendered, spec.GPU, GPUCompute)
+				}
+			}
 		}
 		rendered.Environment, rendered.Secrets = serviceSecretWiring(manifest, name)
+		if svc := manifestService(manifest, name); svc.Healthcheck != nil || len(svc.DependsOn) > 0 {
+			if h := svc.Healthcheck; h != nil {
+				rendered.Healthcheck = &composeHealthcheck{Test: h.Test, Interval: h.Interval, Timeout: h.Timeout, Retries: h.Retries, StartPeriod: h.StartPeriod}
+			}
+			if len(svc.DependsOn) > 0 {
+				rendered.DependsOn = map[string]composeDependsOnCond{}
+				for _, dep := range svc.DependsOn {
+					rendered.DependsOn[dep] = composeDependsOnCond{Condition: "service_healthy"}
+				}
+			}
+		}
 		if serviceEntrypoint(manifest, name) != nil {
 			rendered.Entrypoint = []string{EntrypointName}
 			args := append([]string{}, serviceEntrypoint(manifest, name)...)
@@ -498,4 +599,14 @@ func stackImages(manifest Manifest) []string {
 		images = append(images, service.Image)
 	}
 	return images
+}
+
+// manifestService returns the named service (zero value when absent).
+func manifestService(manifest Manifest, name string) Service {
+	for _, service := range manifest.Services {
+		if service.Name == name {
+			return service
+		}
+	}
+	return Service{}
 }

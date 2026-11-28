@@ -260,6 +260,9 @@ func (s *Server) handleTunnelStatus(st *store.Store, secrets *secret.Store) http
 // Cloudflare change, what is left out and why, and a digest that covers
 // them and the hidden zone, account and record IDs they act on.
 type tunnelPlan struct {
+	// Preflight is the token's capability report (S518), shown with the
+	// plan; it is not part of the approved digest.
+	Preflight         *router.Preflight  `json:"preflight,omitempty"`
 	Name              string             `json:"name"`
 	DashboardHostname string             `json:"dashboard_hostname"`
 	AuthHostname      string             `json:"auth_hostname"`
@@ -651,6 +654,18 @@ func buildTunnelPlan(ctx context.Context, st *store.Store, secrets *secret.Store
 	if err != nil {
 		return tunnelPlan{}, err
 	}
+	// Catch a token missing a permission now, before approval, with the
+	// exact permission to add (S518).
+	pf := client.TokenPreflight(ctx, token, dashName)
+	plan.Preflight = &pf
+	if blocking := pf.Blocking(); len(blocking) > 0 {
+		parts := make([]string, 0, len(blocking))
+		for _, b := range blocking {
+			parts = append(parts, fmt.Sprintf("%s (add %s)", b.Detail, b.Permission))
+		}
+		return tunnelPlan{}, refusePlan(http.StatusUnprocessableEntity,
+			"the Cloudflare token is not ready for a tunnel: %s. Edit the token in Cloudflare, then plan again", strings.Join(parts, "; "))
+	}
 	for _, in := range plan.Ingress {
 		zone, err := client.ZoneFor(ctx, token, in.Hostname)
 		if errors.Is(err, router.ErrNoZone) {
@@ -887,6 +902,7 @@ func (p tunnelPlan) digest() string {
 	h := sha256.New()
 	visible := p
 	visible.Digest = ""
+	visible.Preflight = nil
 	data, _ := json.Marshal(visible)
 	h.Write(data)
 	fmt.Fprintf(h, "\nzone=%s\naccount=%s", p.zoneID, p.accountID)

@@ -547,6 +547,7 @@ func appMoveDefinition(st *store.Store, secrets *secret.Store, plan appMovePlan)
 				set.Routes[i].Path = plan.Path
 				set.Routes[i].StripPrefix = mf.StripPrefix
 				set.Routes[i].Redirects = append([]docker.PathRedirect(nil), mf.Redirects...)
+				set.Routes[i].LocalPaths = append([]string(nil), mf.LocalPaths...)
 				set.Routes[i].Tunnel = nil
 				// Authentik stays published when a fresh tunnel plan would
 				// publish its path (S395).

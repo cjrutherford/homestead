@@ -28,6 +28,26 @@ Authentik) change; where a menu path is given, it was correct on that date.
 - **For public access:** a domain whose DNS is on Cloudflare (free plan is
   fine) and a Cloudflare account. Without this, Homestead works on your home
   network only.
+- **A GPU** (optional): Jellyfin and Immich use the host GPU when one is
+  usable (ADR-064). Immich transcodes video on it, and its machine
+  learning runs the matching image variant of the same release
+  (`-cuda` on NVIDIA, `-rocm` on AMD, `-openvino` on Intel). ROCm needs
+  `/dev/kfd` (the `amdgpu` driver with compute enabled) and an
+  officially supported AMD GPU, or an `HSA_OVERRIDE_GFX_VERSION`
+  override in the stack. Homestead installs no
+  drivers; the plan preview shows the passthrough before you approve it.
+  - NVIDIA: the proprietary driver (`/dev/nvidia*` present),
+    `nvidia-container-toolkit`, and then
+    `sudo nvidia-ctk runtime configure --runtime=docker` followed by
+    `sudo systemctl restart docker`. Without the Docker `nvidia` runtime
+    the plan notes it and falls back to software transcoding.
+  - AMD and Intel: the kernel driver (`amdgpu`, `i915` or `xe`) loaded, so
+    `/dev/dri/renderD*` exists. Nothing else to install.
+  The choice is made at install and kept by later updates and moves, so
+  install after the GPU works. `homesteadctl apps install jellyfin -f FILE
+  --gpu off` (or the wizard's "Use the host GPU for hardware video"
+  switch) turns it off; `--gpu on` fails the plan when no GPU is usable.
+  `apps plan` prints a `gpu:` line with the choice and the outcome.
 - **A build machine** (optional): any computer with Node.js 24, to build the
   dashboard if you'd rather not put Node on the appliance.
 
@@ -326,6 +346,8 @@ Outside Homestead, in Cloudflare:
    - Zone → DNS → Edit
    - Account → Cloudflare Tunnel → Edit
    - Zone → SSL and Certificates → Read (recommended)
+
+   Either a user token or an account-owned token works. When you save the token, and again when you plan the tunnel, Homestead checks each permission with read calls and names any that are missing (Cloudflare shows only "Authentication error"). It can confirm DNS and Tunnel Edit only when the tunnel is applied. A missing SSL and Certificates Read is a warning, never a block.
 
    Under Account Resources, include your account; under Zone Resources,
    include your domain's zone. This one token covers

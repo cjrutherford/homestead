@@ -125,6 +125,11 @@ func planUpdate(manifest catalog.Manifest, running map[string]string, registry m
 			continue
 		}
 		target := images[service.Name]
+		// A service running a GPU image variant (S514) moves to the new
+		// release's variant of the same vendor, never to the base image.
+		if vendor, ok := service.GPUVariantOf(current); ok {
+			target = service.GPUImages[vendor]
+		}
 		source := SourceManifest
 		if newer := NewerTags(tagOf(target), registry[service.Name]); len(newer) > 0 {
 			target = imageWithTag(target, newer[0])

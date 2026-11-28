@@ -788,6 +788,39 @@
                   </ul>
                 }
 
+                @if (plan()?.GPU; as gpuPlan) {
+                  <h3>Hardware video</h3>
+                  <label class="plan-gpu-switch">
+                    <input
+                      type="checkbox"
+                      name="gpu"
+                      [checked]="gpuPlan.Granted"
+                      [disabled]="gpuPlan.Available === 'none' || planning()"
+                      (change)="setGpu($any($event.target).checked)"
+                    />
+                    Use the host GPU for hardware video
+                    @if (gpuPlan.Available !== 'none') {
+                      ({{ gpuPlan.Available }})
+                    }
+                  </label>
+                  <p class="plan-gpu-note">{{ gpuPlan.Note }}</p>
+                }
+                @if (plan()?.GPUs?.length) {
+                  <ul class="plan-gpus">
+                    @for (gpu of plan()!.GPUs!; track gpu.Service) {
+                      <li>
+                        {{ gpu.Service }} uses the host GPU ({{ gpu.Kind }}{{ gpu.Use ? ', ' + gpu.Use : '' }})
+                        @if (gpu.Image) {
+                          with <code>{{ gpu.Image }}</code>
+                        }
+                        @if (gpu.Devices?.length) {
+                          through <code>{{ gpu.Devices!.join(', ') }}</code>
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+
                 <app-browser-advisories [advisories]="plan()?.BrowserAdvisories" />
 
                 @for (note of planNotes(); track note) {

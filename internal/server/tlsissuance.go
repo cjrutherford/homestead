@@ -174,7 +174,15 @@ func (s *Server) MountTLSIssuance(st *store.Store, issuing *cert.Issuing) {
 		out := map[string]any{"provider": body.Provider, "stored": fields}
 		// A Cloudflare token that cannot see the setup domain's zone is
 		// stored anyway; the owner is told now, not at the tunnel plan.
-		if body.Provider == "cloudflare" && s.domainZoneWarning != nil {
+		if body.Provider == "cloudflare" && s.domainPreflight != nil {
+			if pf := s.domainPreflight(r.Context()); pf != nil {
+				out["preflight"] = pf
+				if warnings := pf.Warnings(); len(warnings) > 0 {
+					out["warning"] = strings.Join(warnings, " ")
+				}
+			}
+		}
+		if _, set := out["warning"]; !set && body.Provider == "cloudflare" && s.domainZoneWarning != nil {
 			if warning := s.domainZoneWarning(r.Context()); warning != "" {
 				out["warning"] = warning
 			}

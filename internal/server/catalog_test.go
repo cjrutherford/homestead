@@ -427,3 +427,35 @@ func TestCatalogInstallDigest(t *testing.T) {
 		t.Fatalf("approved install: %d %s", recorder.Code, recorder.Body.String())
 	}
 }
+
+// S513: the GPU switch is parsed from the plan body, an unknown value is
+// a 400, "on" for an app with no gpu service is a 422 naming the reason,
+// and the choice is part of the install digest.
+func TestCatalogPlanGPUSwitch(t *testing.T) {
+	srv, _ := catalogTestServer(t)
+	plan := func(gpu string) *httptest.ResponseRecorder {
+		body := installTestBody()
+		if gpu != "" {
+			body["gpu"] = gpu
+		}
+		return serveRequest(t, srv, http.MethodPost, "/api/v1/catalog/demo/plan", body)
+	}
+	for _, gpu := range []string{"", "auto", "off"} {
+		if r := plan(gpu); r.Code != http.StatusOK {
+			t.Fatalf("gpu %q: %d %s", gpu, r.Code, r.Body.String())
+		}
+	}
+	if r := plan("maybe"); r.Code != http.StatusBadRequest || !strings.Contains(r.Body.String(), "auto, on, or off") {
+		t.Fatalf("bad gpu: %d %s", r.Code, r.Body.String())
+	}
+	if r := plan("on"); r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body.String(), "cannot use a GPU") {
+		t.Fatalf("on without gpu service: %d %s", r.Code, r.Body.String())
+	}
+	base := catalog.InstallPlan{Package: "jellyfin", GPUs: []catalog.PlannedGPU{}}
+	granted, off := base, base
+	granted.GPU = &catalog.GPUSummary{Available: "nvenc", Choice: "auto", Granted: true}
+	off.GPU = &catalog.GPUSummary{Available: "nvenc", Choice: "off"}
+	if installDigest(granted) == installDigest(off) || installDigest(base) == installDigest(off) {
+		t.Fatal("the GPU choice did not change the install digest")
+	}
+}
