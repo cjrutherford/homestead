@@ -20,16 +20,21 @@ if (!chrome) { console.log('SKIP: no Chrome/Chromium on PATH (set CHROME to run 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const port = await new Promise((res, rej) => { const s = net.createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); }); });
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'acceptance-form-'));
-const proc = spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+const proc = spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+// Keep the tail of Chrome's stderr so a start failure says why (CI runners).
+let chromeErr = '', chromeExit = null;
+proc.stderr.on('data', (d) => { chromeErr = (chromeErr + d).slice(-2000); });
+proc.on('exit', (code, sig) => { chromeExit = `exit ${code ?? sig}`; });
 let ws, id = 0; const pending = new Map();
 const cleanup = () => { try { ws?.close(); } catch {} proc.kill('SIGKILL'); fs.rmSync(profile, { recursive: true, force: true }); };
 try {
   let target;
-  for (let i = 0; i < 60 && !target; i++) {
+  // Up to 60 s: a cold Chrome on a shared CI runner can take well over 15 s.
+  for (let i = 0; i < 240 && !target && chromeExit === null; i++) {
     try { const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); target = list.find((t) => t.type === 'page'); } catch {}
     if (!target) await sleep(250);
   }
-  assert.ok(target, 'Chrome did not start');
+  assert.ok(target, `Chrome did not start (${chromeExit ?? 'no DevTools page after 60 s'}): ${chromeErr.trim().split('\n').slice(-5).join(' | ')}`);
   ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
   ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } };
