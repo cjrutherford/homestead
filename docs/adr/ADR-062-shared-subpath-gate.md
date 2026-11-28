@@ -117,6 +117,8 @@ craft route without its gate answers 404 on the tunnel, so publishing first and
 gating second never opens the app. The gate is planned only once the app is
 published, because the shared provider's external host is the public name.
 
+_Amended by S523: an install that approves public publishing plans the craft gate with the publish, against the route the install will store, and runs the sign-in step after the publish step. Without a kept Authentik token or an approved gate, the setup records the sign-in step as skipped with the 404 warning instead of ending quietly done._
+
 ### 7. Plan preview and audit
 Publishing and gating stay planned, previewed, approved and audited
 (AGENTS.md). The sign-in plan (`app.sign-in`, digest-bound) lists: the shared

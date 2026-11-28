@@ -1927,3 +1927,6 @@ Found on VM 2 in the browser run; not fixed in this pass.
 
 - S519: the setup's sign-in, people and Nextcloud-link steps were not audited for digests that read other apps' state; only the publish step is proven (live) to go stale on unrelated changes. Check each if a similar stop appears.
 - S519: refusals for digest differences outside the basis (certificate coverage, warnings, app settings, sign-in digest) still say only that the plan changed; the dashboard shows the new plan to compare.
+
+- S523: the craft gate's digest reads the other gated apps' bypass paths (`provider_bypass`, `other_apps`), so gating or ungating another craft app between plan and run stops the sign-in step for a new review (the existing plan-changed stop). Not narrowed; if it recurs, take other apps out of the approved digest and recompute at apply.
+- S523: a craft install whose gate cannot be planned (no linked owner, Authentik absent) records a generic skipped sign-in reason; the plan's own reason (preview `reason`) is not carried into the setup record.

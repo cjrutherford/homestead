@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.7
+
+- Installing a craft app with public publishing now sets up its Authentik
+  sign-in with the publish, so its public address works right after the
+  install instead of answering 404. When sign-in cannot be set up at install,
+  the setup shows the sign-in step as skipped, says the app answers 404 on
+  the internet until sign-in is on, and names the fix.
+
 ## 0.0.6
 
 This is the first published release since 0.0.3, so it also carries the
