@@ -368,6 +368,13 @@ func (a *appSetup) validatePeople(ids []int64) error {
 	return nil
 }
 
+// craftGateSkipReason is the skipped sign-in step's reason for a published
+// craft app (S523): the app answers 404 on the internet until the gate is on.
+func craftGateSkipReason(m catalog.Manifest, why string) string {
+	return why + ", so " + m.Title + " answers 404 on the internet until sign-in is on (its local address stays open). " +
+		"Turn it on under Manage on the catalog page, or run homesteadctl apps sign-in plan " + m.Name + " then homesteadctl apps sign-in apply " + m.Name + "."
+}
+
 // prepare builds the setup record for an install from the owner's
 // approvals and the reviewed install plan. Its steps are the approved
 // ones only. A sign-in approval needs the kept Authentik API token (a
@@ -414,6 +421,9 @@ func (a *appSetup) prepare(manifest catalog.Manifest, plan catalog.InstallPlan, 
 		if !kept {
 			step.State = stepSkipped
 			step.Reason = "Homestead keeps no Authentik API token, so sign-in was not set up with the install. Set it up under Manage on the catalog page, or homesteadctl apps sign-in apply " + manifest.Name + "."
+			if rec.Public != nil && accountlessInstallApps[manifest.Name] {
+				step.Reason = craftGateSkipReason(manifest, "Homestead keeps no Authentik API token")
+			}
 		}
 		rec.Steps = append(rec.Steps, step)
 		if len(approval.People) > 0 {
@@ -441,6 +451,13 @@ func (a *appSetup) prepare(manifest catalog.Manifest, plan catalog.InstallPlan, 
 			}
 			rec.Steps = append(rec.Steps, setupStep{Name: setupPeople, State: stepWaiting, Digest: p.Digest})
 		}
+	}
+	if approval.SignIn == nil && rec.Public != nil && accountlessInstallApps[manifest.Name] && manifest.SSO.ForwardAuth != nil {
+		// A craft app is published with its Authentik gate or not at all
+		// (ADR-062 section 6, S523): without the gate its public path
+		// answers 404, so the setup says so instead of ending quietly done.
+		rec.Steps = append(rec.Steps, setupStep{Name: setupSignIn, State: stepSkipped,
+			Reason: craftGateSkipReason(manifest, "the Authentik gate was not planned or approved with the install")})
 	}
 	if fl := approval.FilesLink; fl != nil {
 		step, apps, err := a.approveFilesLink(manifest, fl.Digest)
