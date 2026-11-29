@@ -65,6 +65,7 @@ const GROUND: [string, string][] = [
   ['app-craft-images', 'a sub-page with its own masthead and fields (checked below)'],
   ['app-state-message:not([kind="empty"])', 'page-level errors and notices are messages, not sections'],
   ['p', 'one line of page prose under the masthead'],
+  ['ng-template', 'a template renders inside a field where it is used'],
 ];
 
 /** Wrappers that are not boxes of their own: their children are on the ground. */

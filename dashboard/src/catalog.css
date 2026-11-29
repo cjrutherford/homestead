@@ -520,3 +520,56 @@
   margin-bottom: var(--spacing-md);
 }
 
+
+/* S527: the short "Get" step. */
+.app-hero h1:focus,
+.app-hero h1:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.get-panel,
+.get-review,
+.get-install {
+  max-width: 44rem;
+}
+
+.get-panel h2 {
+  margin: var(--spacing-lg) 0 var(--spacing-sm);
+  font-size: var(--font-size-lg);
+}
+
+.get-panel h2:first-child {
+  margin-top: 0;
+}
+
+.get-review > summary {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.get-review > summary::before {
+  content: '';
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-inline-end: var(--spacing-sm);
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.get-review[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.get-review[open] > summary {
+  margin-bottom: var(--spacing-md);
+}
+
+.get-summary {
+  margin: 0;
+  color: var(--muted);
+}

@@ -13,6 +13,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -32,6 +33,7 @@ import {
   DockerHealth,
   EdgeRoute,
   InstallPlan,
+  PackageSummary,
   InstallSetupApproval,
   OperationState,
   StorageMount,
@@ -40,6 +42,7 @@ import { registerPackageTitles } from '../core/operation-labels';
 import { isTerminal } from '../core/operation-view';
 import { ToastService } from '../core/toast.service';
 import { StateMessage } from '../state/state-message';
+import { AppIcon } from '../ui/app-icon';
 import { Dialog } from '../ui/dialog';
 import { Loading } from '../ui/loading';
 import { OperationProgress } from '../ui/operation-progress';
@@ -137,6 +140,8 @@ function helpFor(id: StepId, title: string, byPath = false): string {
     OperationProgress,
     UninstallApp,
     Dialog,
+    AppIcon,
+    NgTemplateOutlet,
   ],
   selector: 'app-install-wizard',
   templateUrl: './install-wizard.html',
@@ -156,6 +161,8 @@ export class InstallWizard implements OnInit {
   readonly closed = output<void>();
   /** Opened from the setup walkthrough (S287): offer the way back. */
   protected readonly fromSetup = this.route.snapshot?.queryParamMap?.get('from') === 'setup';
+  /** `?steps=full` opens the full steps instead of the short Get step (S527). */
+  private readonly fullSteps = this.route.snapshot?.queryParamMap?.get('steps') === 'full';
   private readonly drafts = inject(InstallDrafts);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
@@ -163,6 +170,7 @@ export class InstallWizard implements OnInit {
   private readonly sessions = inject(SessionService);
 
   private readonly heading = viewChild<ElementRef<HTMLElement>>('stepHeading');
+  private readonly quickHeading = viewChild<ElementRef<HTMLElement>>('quickHeading');
 
   protected readonly name = signal('');
   protected readonly loading = signal(true);
@@ -170,6 +178,11 @@ export class InstallWizard implements OnInit {
   protected readonly manifest = signal<CatalogManifest | null>(null);
   protected readonly installed = signal(false);
   protected readonly stepIndex = signal(0);
+  /** S527: the short "Get" step shows first; the full steps are one click away. */
+  protected readonly quick = signal(false);
+  /** Storage classes that had no default mount when the page opened: the short step asks about them. */
+  protected readonly askStorage = signal<string[]>([]);
+  protected readonly pkg = signal<PackageSummary | null>(null);
 
   protected readonly domain = signal('lan');
   protected readonly hostnames = signal<Record<string, string>>({});
@@ -345,6 +358,49 @@ export class InstallWizard implements OnInit {
     return step ? `Step ${this.stepIndex() + 1} of ${steps.length}: ${step.label}.` : '';
   });
   protected readonly title = computed(() => this.manifest()?.Title ?? this.name());
+  protected readonly showQuick = computed(
+    () => this.quick() && this.current() === 'about' && !this.embedded() && !this.installed(),
+  );
+  /** What stops the short step's Install button, in words (the same checks the full steps make). */
+  protected readonly quickBlocker = computed<string | null>(() => {
+    if (this.planning()) {
+      return null;
+    }
+    if (this.classes().length > 0) {
+      const storage = this.problemFor('storage');
+      if (storage) {
+        return storage;
+      }
+    }
+    return this.problemFor('preflight') ?? this.problemFor('address');
+  });
+  /** Where the app will answer on the local network, for the one-line summary. */
+  protected readonly reachableAt = computed(() => {
+    const first = this.appPath() ? this.pathAddresses()[0]?.replace('https://', '') : undefined;
+    if (first) {
+      return first;
+    }
+    const endpoint = this.endpoints()[0];
+    if (!endpoint) {
+      return '';
+    }
+    const host = this.hostnameFor(endpoint.endpoint, 0);
+    return localAlias(host) ?? host;
+  });
+  protected readonly quickSummary = computed(() => {
+    const m = this.manifest();
+    if (!m) {
+      return '';
+    }
+    const parts = [`Installs ${m.Services.length === 1 ? '1 service' : `${m.Services.length} services`}`];
+    if (m.Requirements?.MemoryMB > 0) {
+      parts.push(`${memory(m.Requirements.MemoryMB)} memory`);
+    }
+    if (this.reachableAt()) {
+      parts.push(`reachable at ${this.reachableAt()}`);
+    }
+    return parts.join(' \u00b7 ');
+  });
   protected readonly craft = computed(() => {
     const manifest = this.manifest();
     return manifest !== null && isCraft(manifest);
@@ -500,6 +556,7 @@ export class InstallWizard implements OnInit {
     forkJoin([this.api.catalogPackage(name), this.api.catalogPackages()]).subscribe({
       next: ([manifest, packages]) => {
         registerPackageTitles(packages);
+        this.pkg.set(packages.find((p) => p.name === name) ?? null);
         this.manifest.set(manifest);
         this.installed.set(packages.some((pkg) => pkg.name === name && pkg.installed === true));
         this.seedChoices(manifest);
@@ -512,8 +569,12 @@ export class InstallWizard implements OnInit {
         if (!resumed && this.installed()) {
           this.stepIndex.set(this.steps().length - 1);
         }
+        this.quick.set(!resumed && !this.fullSteps && !this.installed() && !this.embedded() && this.stepIndex() === 0);
         this.loading.set(false);
         this.enter(this.current(), false);
+        if (this.showQuick()) {
+          afterNextRender(() => this.quickHeading()?.nativeElement.focus(), { injector: this.injector });
+        }
       },
       error: (failure: HttpErrorResponse) => {
         this.loading.set(false);
@@ -677,6 +738,10 @@ export class InstallWizard implements OnInit {
             }
           }
           this.mountpoints.set(chosen);
+          this.askStorage.set(storageClasses(manifest).filter((className) => !chosen[className]));
+          if (this.showQuick()) {
+            this.replan().subscribe();
+          }
         },
         error: (failure: HttpErrorResponse) =>
           this.storageError.set(
@@ -722,7 +787,9 @@ export class InstallWizard implements OnInit {
   private enter(id: StepId, moveFocus: boolean): void {
     this.stepProblem.set(null);
     this.attempted.set(false);
-    if (id === 'preflight') {
+    if (id === 'about' && this.showQuick()) {
+      this.replan().subscribe();
+    } else if (id === 'preflight') {
       this.replan().subscribe();
     } else if (id === 'review') {
       this.replan().subscribe();
@@ -930,7 +997,7 @@ export class InstallWizard implements OnInit {
         this.updateAccessRoster(plan);
         this.plan.set(plan);
         // The review shows the public address permit beside the install's.
-        if (this.current() !== 'review') {
+        if (this.current() !== 'review' && !this.showQuick()) {
           return of(true);
         }
         const route = (plan.Routes ?? []).find((entry) => entry.Exposure !== 'public')?.Host ?? '';
@@ -994,7 +1061,9 @@ export class InstallWizard implements OnInit {
     this.publishChoice.set(on);
     this.publicPlan.set(null);
     this.publicPlanProblem.set(null);
-    if (on) {
+    if (this.showQuick()) {
+      this.replan().subscribe();
+    } else if (on) {
       this.checkPublicName();
     }
   }
@@ -1034,6 +1103,35 @@ export class InstallWizard implements OnInit {
 
   protected setMount(className: string, value: string): void {
     this.mountpoints.update((map) => ({ ...map, [className]: value }));
+    if (this.showQuick()) {
+      this.replan().subscribe();
+    }
+  }
+
+  /** The short step's way into the full steps; nothing the steps offer is lost. */
+  protected openSteps(): void {
+    this.quick.set(false);
+    this.go(this.stepIndex());
+  }
+
+  /** The short step's Install button: the same start the Review step makes. */
+  protected quickInstall(): void {
+    if (this.craft() && this.craftBuilt() !== true) {
+      this.startBuild();
+    } else {
+      this.startInstall();
+    }
+  }
+
+  protected quickDisabled(): boolean {
+    if (this.starting() || this.planning() || this.planProblem() !== null || this.plan() === null || this.quickBlocker() !== null) {
+      return true;
+    }
+    if (this.craft() && this.craftBuilt() !== true) {
+      return false;
+    }
+    return this.accessUnavailable() || !this.accessSelectionComplete() || !this.managedSignInReady() ||
+      (this.publish() && (this.publicPlan() === null || this.publicPlanning()));
   }
 
   protected addFolder(): void {

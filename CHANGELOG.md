@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Installing an app is now one short "Get" step at the same address: the few choices that matter (where to keep files, who can use it, sign-in with Authentik, publishing to the internet), a one-line summary and an Install button, with the full plan under "Review everything that will change" and the old step-by-step flow behind "Advanced options".
+
 - Every catalog app now has its own page with a hero, facts and Overview, Access, Settings, Secrets and Advanced tabs; the catalog cards link to it and the old inline Manage panel is gone.
 
 - The admin Catalog now browses like an app store: search, an Installed filter, category chips (Craft office, Media, System and more), a Collections shelf for the curated bundles and a grid of app cards with Get or Manage. Solitaire and Sudoku are filed under Games, and the craft apps under Craft office.
