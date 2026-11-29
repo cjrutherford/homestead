@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.8
 
 - Homestead now shows and links the `.local` names (`homestead.local`, `<app>.local`) everywhere, because they work on your network with no router setup. The `.lan` names are still served as an optional alias, listed on the Names page with the resolver that needs router DNS.
 
