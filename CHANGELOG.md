@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Every catalog app now has its own page with a hero, facts and Overview, Access, Settings, Secrets and Advanced tabs; the catalog cards link to it and the old inline Manage panel is gone.
+
 - The admin Catalog now browses like an app store: search, an Installed filter, category chips (Craft office, Media, System and more), a Collections shelf for the curated bundles and a grid of app cards with Get or Manage. Solitaire and Sudoku are filed under Games, and the craft apps under Craft office.
 
 ## 0.0.8

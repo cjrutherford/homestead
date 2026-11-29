@@ -1,0 +1,311 @@
+<section aria-label="Catalog app">
+  <p class="app-back"><a routerLink="/admin/catalog">← Catalog</a></p>
+
+  <app-loading [loading]="loading()" shape="list">
+    @if (error() && !manifest()) {
+      <header class="masthead">
+        <h1>App not found</h1>
+        <p class="masthead-fact">{{ error() }}</p>
+      </header>
+    }
+
+    @if (manifest(); as m) {
+      <header class="masthead app-hero">
+        <hs-app-icon class="app-icon app-icon-hero" [icon]="summary()?.icon" [name]="m.Name" [title]="m.Title" />
+        <div class="app-hero-text">
+          <h1>{{ m.Title }}</h1>
+          <p class="masthead-fact">{{ m.Blurb }}</p>
+          <p class="app-hero-tags">
+            <span class="catalog-card-category">{{ category() }}</span>
+            @if (settingUp() || summary()?.setup === 'running') {
+              <span class="badge badge-pending">Setting up</span>
+            } @else if (summary()?.setup === 'stopped') {
+              <span class="badge badge-warn">Setup stopped</span>
+            } @else if (installed()) {
+              <span class="badge badge-ok">Installed</span>
+            }
+          </p>
+        </div>
+        <div class="app-hero-actions">
+          @if (settingUp()) {
+            <a class="button primary" [routerLink]="['/admin/catalog', m.Name, 'install']">Continue<span class="visually-hidden"> setting up {{ m.Title }}</span></a>
+          } @else if (installed()) {
+            @if (openName(); as host) {
+              <a class="button primary" [href]="'https://' + host" target="_blank" rel="noopener">Open<span class="visually-hidden"> {{ m.Title }}</span></a>
+            }
+            <app-uninstall-app [name]="m.Name" [title]="m.Title" (uninstalled)="onUninstalled()" />
+          } @else {
+            <a class="button primary" [routerLink]="['/admin/catalog', m.Name, 'install']">Get<span class="visually-hidden"> {{ m.Title }}</span></a>
+          }
+        </div>
+      </header>
+
+      @if (error()) {
+        <app-state-message kind="error" [headline]="error()" />
+      }
+
+      @if (installed() && summary()?.setup && !settingUp()) {
+        <section class="field-panel" aria-label="Setup">
+          <app-app-setup [name]="m.Name" [title]="m.Title" (settled)="onSetupSettled($event.status)" />
+        </section>
+      }
+
+      @if (operationId(); as id) {
+        <app-operation-progress [id]="id" />
+      }
+
+      <section class="field-panel app-facts-panel" aria-label="Facts">
+        <dl class="app-facts">
+          @for (fact of facts(); track fact.label) {
+            <div>
+              <dt>{{ fact.label }}</dt>
+              <dd>{{ fact.value }}</dd>
+            </div>
+          }
+        </dl>
+      </section>
+
+      <section class="field-panel" aria-label="About">
+        <h2>About</h2>
+        <p class="app-about">{{ description().lead || m.Blurb }}</p>
+        @if (description().more) {
+          <details class="app-more">
+            <summary>More</summary>
+            <p class="app-about">{{ description().more }}</p>
+          </details>
+        }
+        @if (!installed()) {
+          <h3>What gets installed</h3>
+          <ul class="app-services">
+            @for (service of m.Services; track service.Name) {
+              <li><strong>{{ service.Name }}</strong> <span class="hint mono">{{ service.Image }}</span></li>
+            }
+          </ul>
+        }
+      </section>
+
+      @if (installed()) {
+        <section class="field-panel app-tabs-panel" [attr.aria-label]="'Manage ' + m.Title">
+          <div class="app-tabs" role="tablist" [attr.aria-label]="'Manage ' + m.Title" (keydown)="onTabKey($event)">
+            @for (t of tabs; track t.id) {
+              <button
+                type="button"
+                role="tab"
+                class="app-tab"
+                [id]="'tab-' + t.id"
+                [attr.aria-selected]="tab() === t.id"
+                [attr.aria-controls]="'panel-' + t.id"
+                [attr.tabindex]="tab() === t.id ? 0 : -1"
+                (click)="selectTab(t.id)"
+              >{{ t.label }}</button>
+            }
+          </div>
+
+          @if (tab() === 'overview') {
+            <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" class="app-tabpanel">
+              @if (m.Works?.length) {
+                <h3>Works with</h3>
+                @for (group of worksByLevel(m.Works); track group.level) {
+                  <h4>{{ group.level }}</h4>
+                  <ul>
+                    @for (work of group.works; track work.Kind + work.Target) {
+                      <li>
+                        {{ work.Kind }}:
+                        <a [routerLink]="['/admin/catalog', work.Target]">{{ work.Title || work.Target }}</a>
+                        — {{ work.Note }}
+                      </li>
+                    }
+                  </ul>
+                }
+              }
+              @if (localNames().length > 0) {
+                <h3>Local names</h3>
+                <p>
+                  On your network, {{ m.Title }} answers at
+                  @for (name of localNames(); track name; let last = $last) {
+                    <a class="mono" [href]="'https://' + name" target="_blank" rel="noopener">{{ name }}</a>{{ last ? '.' : ', ' }}
+                  }
+                  <a routerLink="/admin/names">About names</a>
+                </p>
+              }
+              <h3>What is installed</h3>
+              <ul class="app-services">
+                @for (service of m.Services; track service.Name) {
+                  <li><strong>{{ service.Name }}</strong> <span class="hint mono">{{ service.Image }}</span></li>
+                }
+              </ul>
+            </div>
+          }
+
+          @if (tab() === 'access') {
+            <div role="tabpanel" id="panel-access" aria-labelledby="tab-access" class="app-tabpanel">
+              <app-read-links [name]="m.Name" [title]="m.Title" />
+              @if (m.Name !== 'authentik') {
+                <h3>Public address</h3>
+                <app-app-public [name]="m.Name" [title]="m.Title" [refresh]="moves()" />
+              }
+              @if (m.SSO?.oidc) {
+                <h3>Sign-in with Authentik</h3>
+                <app-app-sign-in [name]="m.Name" [title]="m.Title" />
+              }
+            </div>
+          }
+
+          @if (tab() === 'settings') {
+            <div role="tabpanel" id="panel-settings" aria-labelledby="tab-settings" class="app-tabpanel">
+              <app-app-move [name]="m.Name" [title]="m.Title" (moved)="onMoved()" />
+              @if (m.BackupPaths?.length) {
+                <h3>Backed up</h3>
+                <p class="hint">These folders are included when Homestead backs up {{ m.Title }}.</p>
+                <ul class="app-services">
+                  @for (path of m.BackupPaths; track path) {
+                    <li class="mono">{{ path }}</li>
+                  }
+                </ul>
+                <p><a routerLink="/admin/backups">Backups</a></p>
+              }
+            </div>
+          }
+
+          @if (tab() === 'secrets') {
+            <div role="tabpanel" id="panel-secrets" aria-labelledby="tab-secrets" class="app-tabpanel">
+              @if (appSecrets().length === 0) {
+                <p class="hint">Homestead keeps no passwords for {{ m.Title }}.</p>
+              } @else {
+                <p class="plan-note">
+                  Secret-backed variables reach containers as owner-only files, never environment values.
+                  Registering an existing password adopts it without regenerating the stack.
+                </p>
+                <ul>
+                  @for (secret of appSecrets(); track secret.name) {
+                    <li>
+                      <strong>{{ secret.name }}</strong>
+                      {{ secret.present ? 'present' : 'missing' }} ({{ secret.services?.length ? secret.services.join(', ') : 'kept by Homestead' }})
+                      @if (secret.note) {
+                        <span class="hint">{{ secret.note }}</span>
+                      }
+                      @if (secret.reveal && secret.present) {
+                        <button type="button" (click)="askReveal(secret.name)" [disabled]="busy()">Reveal</button>
+                      }
+                      @if (revealed(); as shown) {
+                        @if (shown.name === secret.name) {
+                          <span class="revealed-secret">
+                            <code class="mono" [attr.aria-label]="'Value of ' + secret.name">{{ shown.value }}</code>
+                            <button type="button" class="quiet" (click)="hideRevealed()">Hide</button>
+                          </span>
+                        }
+                      }
+                      <input
+                        type="password"
+                        autocomplete="off"
+                        [attr.aria-label]="'Existing value for ' + secret.name"
+                        [value]="secretValues()[secret.name] ?? ''"
+                        (input)="patchSecretValue(secret.name, $any($event.target).value)"
+                      />
+                      <button type="button" (click)="registerSecret(secret.name)" [disabled]="busy()">
+                        Register existing value
+                      </button>
+                      @if (!secret.immutable && secret.present && secret.wired) {
+                        <button type="button" (click)="rotateSecret(secret.name)" [disabled]="busy()">
+                          Rotate
+                        </button>
+                      }
+                    </li>
+                  }
+                </ul>
+                <label>
+                  <input
+                    type="checkbox"
+                    [checked]="skipVerify()"
+                    (change)="skipVerify.set($any($event.target).checked)"
+                  />
+                  Skip verification against the running database
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    [checked]="force()"
+                    (change)="force.set($any($event.target).checked)"
+                  />
+                  Overwrite an existing value without verification
+                </label>
+                @if (canAdopt()) {
+                  <p class="plan-note">
+                    This stack was installed before secret-backed variables. Register each secret's existing
+                    value first, then adopt: only the secret wiring is regenerated, never your data or
+                    passwords.
+                  </p>
+                  <button type="button" (click)="adoptSecrets()" [disabled]="busy()">Adopt secrets</button>
+                }
+                @if (secretNotice() !== null) {
+                  <p>{{ secretNotice() }}</p>
+                }
+                @if (confirmingReveal(); as pending) {
+                  <app-dialog heading="Show this password?" (dismissed)="cancelReveal()">
+                    <p>
+                      Homestead shows <strong>{{ pending }}</strong> on this screen once. The reveal is
+                      recorded in the audit log (without the value). Make sure no one is reading over your
+                      shoulder.
+                    </p>
+                    <div class="dialog-actions">
+                      <button type="button" class="primary" (click)="confirmReveal()" [disabled]="busy()">Show it</button>
+                      <button type="button" class="quiet" (click)="cancelReveal()" [disabled]="busy()">Cancel</button>
+                    </div>
+                  </app-dialog>
+                }
+              }
+            </div>
+          }
+
+          @if (tab() === 'advanced') {
+            <div role="tabpanel" id="panel-advanced" aria-labelledby="tab-advanced" class="app-tabpanel">
+              <h3>Settings</h3>
+              <p class="hint">Variables the app's containers start with. Applying them restarts the app.</p>
+              <ul>
+                @for (row of configRows(); track $index) {
+                  <li>
+                    <input
+                      aria-label="Service"
+                      [value]="row.service"
+                      (input)="patchConfigRow($index, { service: $any($event.target).value })"
+                    />
+                    <input
+                      aria-label="Key"
+                      [value]="row.key"
+                      (input)="patchConfigRow($index, { key: $any($event.target).value })"
+                    />
+                    <input
+                      aria-label="Value"
+                      [value]="row.value"
+                      (input)="patchConfigRow($index, { value: $any($event.target).value })"
+                    />
+                  </li>
+                }
+              </ul>
+              <button type="button" (click)="addConfigRow(false)">Add a setting</button>
+              <h4>Settings to remove</h4>
+              <ul>
+                @for (row of unsetRows(); track $index) {
+                  <li>
+                    <input
+                      aria-label="Service"
+                      [value]="row.service"
+                      (input)="patchUnsetRow($index, { service: $any($event.target).value })"
+                    />
+                    <input
+                      aria-label="Key"
+                      [value]="row.key"
+                      (input)="patchUnsetRow($index, { key: $any($event.target).value })"
+                    />
+                  </li>
+                }
+              </ul>
+              <button type="button" (click)="addConfigRow(true)">Add a setting to remove</button>
+              <button type="button" class="primary" (click)="applyConfig()" [disabled]="busy()">Apply configuration</button>
+            </div>
+          }
+        </section>
+      }
+    }
+  </app-loading>
+</section>

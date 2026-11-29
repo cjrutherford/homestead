@@ -28,6 +28,11 @@ const adminRoutes: Routes = [
     path: 'catalog/:name/install',
     loadComponent: () => import('./catalog/install-wizard').then((m) => m.InstallWizard),
   },
+  {
+    // The app page: the hero, facts and management tabs for one catalog app (S526).
+    path: 'catalog/:name',
+    loadComponent: () => import('./catalog/app-page/app-page').then((m) => m.AppPage),
+  },
   { path: 'updates', loadComponent: () => import('./updates/updates').then((m) => m.Updates) },
   { path: 'data', loadComponent: () => import('./data/data-migration').then((m) => m.DataMigration) },
   { path: 'advanced', loadComponent: () => import('./advanced/advanced').then((m) => m.Advanced) },

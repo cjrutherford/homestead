@@ -1935,4 +1935,5 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S524: `docs/DEVELOPMENT.md`, review checklists, architecture docs and the acceptance form still say `.lan` in places; they are maintainer-facing and were left.
 
 - S525: the catalog has no Updates filter or Update ready badge. `GET /api/v1/updates` plans every package and returns an error for the whole list if one plan fails, so it is not a cheap read for the browse page. Add a light "updates available" summary (a count per installed app) to the catalog API, then wire the segment.
-- S525: the Manage panel still sits below the grid (S526 moves it to its own page); the install sheet and the detail hero from the mockup are separate slices. The app card has no memory or storage fact.
+- S525: the install sheet from the mockup is a separate slice (the Manage panel and detail hero moved to the app page in S526). The app card has no memory or storage fact.
+- S526: the app page has no Update ready fact or Updates filter (`GET /api/v1/updates` is too costly for one page); the Sign-in fact is omitted for forward-auth apps (no source field); there is no public/internet fact (needs the extra appPublic call); the Overview tab has no toggles or Who can use it row; the install sheet is still the separate wizard page.

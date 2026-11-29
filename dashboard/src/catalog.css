@@ -165,11 +165,11 @@
   display: flex;
 }
 
-.catalog-stack .app-icon-sm + .app-icon-sm {
+.catalog-stack .app-icon-sm + .app-icon.app-icon-sm {
   margin-inline-start: calc(var(--spacing-sm) * -1);
 }
 
-.app-icon-sm {
+.app-icon.app-icon-sm {
   width: 2.125rem;
   height: 2.125rem;
   border: 2px solid var(--surface);
@@ -177,7 +177,7 @@
   font-size: var(--font-size-xs);
 }
 
-.app-icon-lg {
+.app-icon.app-icon-lg {
   grid-row: span 2;
   width: 3.25rem;
   height: 3.25rem;
@@ -240,19 +240,170 @@
   align-self: end;
 }
 
-/* The Manage panel opens full width below the grid, so the settings keep
-   room; S526 moves it to its own page. */
-.catalog-manage {
-  margin-top: var(--spacing-lg);
-  padding: var(--spacing-md);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  scroll-margin-top: var(--spacing-md);
+/* The whole card opens the app page: the title link stretches over it, and the
+   controls that sit on the card keep their own click targets above it. */
+.catalog-card {
+  position: relative;
 }
 
-.catalog-manage h2 {
-  margin-top: 0;
+.catalog-card-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.catalog-card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-panel);
+}
+
+.catalog-card-link:hover {
+  text-decoration: underline;
+}
+
+.catalog-card-link:focus-visible {
+  outline: none;
+}
+
+.catalog-card-link:focus-visible::after {
+  outline: 2px solid var(--focus-ring, var(--primary));
+  outline-offset: 2px;
+}
+
+.catalog-card-foot,
+.catalog-card-setup {
+  position: relative;
+}
+
+/* The app page (S526): hero, facts row and tabs. */
+.app-back {
+  margin: 0 0 var(--spacing-sm);
+}
+
+.app-hero {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--spacing-lg);
+  align-items: center;
+}
+
+.app-icon.app-icon-hero {
+  width: 6rem;
+  height: 6rem;
+  border-radius: var(--radius-panel);
+  font-size: var(--font-size-xl, 2rem);
+}
+
+.app-hero-text h1 {
+  margin: 0;
+}
+
+.app-hero-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  align-items: center;
+  margin: var(--spacing-xs) 0 0;
+}
+
+.app-hero-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  align-items: stretch;
+  min-width: 10rem;
+}
+
+.app-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--spacing-md);
+  margin: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.app-facts > div,
+.app-facts > div + div {
+  display: block;
+  padding: 0;
+  border: 0;
+}
+
+.app-facts dt,
+.app-facts > div > dt {
+  padding: 0;
+  text-align: start;
+  border: 0;
+  font-size: var(--font-size-xs);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.app-facts dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.app-about {
+  max-width: 70ch;
+  color: var(--muted-strong);
+}
+
+.app-more summary {
+  cursor: pointer;
+  color: var(--primary);
+}
+
+.app-services {
+  padding-inline-start: var(--spacing-lg);
+}
+
+.app-services .hint {
+  margin-inline-start: var(--spacing-sm);
+}
+
+.app-tabs {
+  display: flex;
+  gap: var(--spacing-xs);
+  margin-bottom: var(--spacing-md);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.app-tab {
+  flex: none;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  box-shadow: none;
+  margin-bottom: -1px;
+  color: var(--muted-strong);
+}
+
+.app-tab[aria-selected='true'] {
+  color: var(--foreground);
+  font-weight: 700;
+  border-bottom-color: var(--primary);
+}
+
+@media (max-width: 40rem) {
+  .app-hero {
+    grid-template-columns: auto 1fr;
+  }
+
+  .app-hero-actions {
+    grid-column: 1 / -1;
+  }
+
+  .app-facts {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 /* Wizard steps: a numbered row. Done steps are filled, the current one is outlined heavier. */

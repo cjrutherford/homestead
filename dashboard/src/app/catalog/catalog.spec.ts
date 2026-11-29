@@ -29,23 +29,6 @@ const PACKAGES = [
   },
 ];
 
-const MANIFEST = {
-  Name: 'jellyfin',
-  Version: '12.2',
-  Title: 'Jellyfin',
-  Blurb: 'Media server you control.',
-  Description: 'Streams media.',
-  Category: 'media',
-  Services: [{ Name: 'jellyfin', Image: 'jellyfin/jellyfin:12.2', Exposes: 'web' }],
-  Requirements: {
-    MemoryMB: 2048,
-    Storage: [{ Class: 'bulk', MinBytes: 1 }],
-    Ports: [8096],
-  },
-  Exposure: { Package: 'jellyfin', Endpoints: [] },
-  BackupPaths: ['config'],
-};
-
 describe('Catalog', () => {
   let fixture: ComponentFixture<Catalog>;
   let http: HttpTestingController;
@@ -200,47 +183,22 @@ describe('Catalog', () => {
     expect(text()).not.toContain('Review plan');
   });
 
-  it('offers Manage, not Get, for an installed app, and Uninstall in its panel', () => {
+  it('offers Manage, not Get, for an installed app, as a link to its page (S526)', () => {
     load();
     expect(root().querySelector('a[href="/admin/catalog/gridcraft/install"]')).toBeNull();
     expect(text()).toContain('Installed');
-    expect(text()).toContain('Manage GridCraft');
+    const manage = root().querySelector('a[href="/admin/catalog/gridcraft"].button');
+    expect(manage?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Manage GridCraft');
     expect(text()).not.toContain('Uninstall GridCraft');
-    openManage('GridCraft', 'gridcraft');
-    expect(root().querySelector('#manage-gridcraft')?.textContent).toContain('Uninstall GridCraft');
+    expect(root().querySelector('.catalog-manage')).toBeNull();
   });
 
-  function openManage(title: string, name: string): HTMLButtonElement {
-    const button = pressable(`Manage ${title}`) as HTMLButtonElement;
-    button.click();
-    http.expectOne(`/api/v1/catalog/${name}`).flush({ ...MANIFEST, Name: name, Title: title });
-    http.expectOne('/api/v1/edge/routes').flush({ routes: [] });
-    http.expectOne('/api/v1/names').flush({ resolver: { enabled: false, running: false, listening: [], names: [], router_hint: '' }, apps: [] });
-    fixture.detectChanges();
-    http.match(`/api/v1/catalog/${name}/public`);
-    http.match(`/api/v1/catalog/${name}/move`);
-    return button;
-  }
-
-  it('opens the Manage panel full width below the grid and closes it again', () => {
+  it('links every card title to the app page, with no nested controls', () => {
     load();
-    const button = openManage('GridCraft', 'gridcraft');
-    expect(button.getAttribute('aria-expanded')).toBe('true');
-    const panel = root().querySelector('#manage-gridcraft')!;
-    expect(root().querySelector('.catalog-grid')!.contains(panel)).toBe(false);
-    expect(root().querySelectorAll('.catalog-manage').length).toBe(1);
-    button.click();
-    fixture.detectChanges();
-    expect(root().querySelector('#manage-gridcraft')).toBeNull();
-    expect(button.getAttribute('aria-expanded')).toBe('false');
-    pressable('Manage GridCraft').click();
-    http.expectOne('/api/v1/catalog/gridcraft').flush({ ...MANIFEST, Name: 'gridcraft', Title: 'GridCraft' });
-    http.expectOne('/api/v1/edge/routes').flush({ routes: [] });
-    http.expectOne('/api/v1/names').flush({ resolver: { enabled: false, running: false, listening: [], names: [], router_hint: '' }, apps: [] });
-    fixture.detectChanges();
-    pressable('Close').click();
-    fixture.detectChanges();
-    expect(root().querySelector('#manage-gridcraft')).toBeNull();
+    const link = root().querySelector('.catalog-card h3 a');
+    expect(link?.getAttribute('href')).toBe('/admin/catalog/jellyfin');
+    expect(root().querySelector('.catalog-card h3 a')?.textContent).toBe('Jellyfin');
+    expect(root().querySelectorAll('.catalog-card a a, .catalog-card a button, .catalog-card button button').length).toBe(0);
   });
 
   it('marks an app whose setup stopped and shows the setup in its card (S324)', () => {
@@ -285,139 +243,5 @@ describe('Catalog', () => {
     http.expectOne('/api/v1/catalog').error(new ProgressEvent('error'), { status: 0 });
     fixture.detectChanges();
     expect(text()).toContain('Cannot reach the appliance. Check that homestead-server is running');
-  });
-
-  it('shows declared integrations as works with links (S341)', () => {
-    load();
-    fixture.componentInstance['select']('jellyfin');
-    http.expectOne('/api/v1/catalog/jellyfin').flush({
-      ...MANIFEST,
-      Works: [
-        {
-          Kind: 'identity',
-          Level: 'L2',
-          Target: 'authentik',
-          Title: 'Authentik',
-          Note: 'Sign in through Authentik.',
-        },
-      ],
-    });
-    http.match('/api/v1/edge/routes');
-    http.match('/api/v1/names');
-    fixture.detectChanges();
-    expect(text()).toContain('Works with');
-    expect(text()).toContain('Sign in through Authentik.');
-  });
-
-  it('applies configuration variables to an installed package', () => {
-    load();
-    fixture.componentInstance['select']('jellyfin');
-    http.expectOne('/api/v1/catalog/jellyfin').flush(MANIFEST);
-    http.expectOne('/api/v1/edge/routes').flush({
-      routes: [{ Host: 'jellyfin.lan', Target: { Host: MANIFEST.Services[0].Name, Port: 8096 }, Exposure: 'local', TLS: 'internal' }],
-    });
-    http.expectOne('/api/v1/names').flush({
-      resolver: { enabled: false, running: false, listening: [], names: [], router_hint: '' },
-      apps: [{ host: 'jellyfin.lan', names: ['jellyfin.lan', 'jellyfin.local'] }],
-    });
-    fixture.detectChanges();
-    expect(text()).toContain('Manage Jellyfin');
-    expect(text()).toContain('answers at jellyfin.lan, jellyfin.local.');
-    fixture.componentInstance['applyConfig']();
-    http.expectOne('/api/v1/catalog/jellyfin/configure').flush({ id: 8 });
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('app-operation-progress a[href="/admin/operations/8"]')).not.toBeNull();
-  });
-
-  it('registers and rotates secret-backed variables without showing values', () => {
-    load();
-    fixture.componentInstance['select']('jellyfin');
-    http
-      .expectOne('/api/v1/catalog/jellyfin')
-      .flush({ ...MANIFEST, Secrets: [{ Name: 'db_password', Immutable: false }] });
-    http.expectOne('/api/v1/edge/routes').flush({ routes: [] });
-    http.expectOne('/api/v1/names').flush({ resolver: { enabled: false, running: false, listening: [], names: [], router_hint: '' }, apps: [] });
-    const listed = {
-      name: 'db_password',
-      store_name: 'app_jellyfin_db_password',
-      present: false,
-      immutable: false,
-      services: ['db'],
-      database_password: true,
-      wired: false,
-      installed: true,
-    };
-    http.expectOne('/api/v1/catalog/jellyfin/secrets').flush([listed]);
-    fixture.detectChanges();
-    expect(text()).toContain('db_password');
-    expect(text()).toContain('missing');
-
-    fixture.componentInstance['patchSecretValue']('db_password', 'old-pass');
-    fixture.componentInstance['registerSecret']('db_password');
-    const register = http.expectOne('/api/v1/catalog/jellyfin/secrets/db_password');
-    expect(register.request.body).toEqual({ value: 'old-pass', skip_verify: false, force: false });
-    register.flush({ store_name: 'app_jellyfin_db_password' });
-    http
-      .expectOne('/api/v1/catalog/jellyfin/secrets')
-      .flush([{ ...listed, present: true }]);
-    fixture.detectChanges();
-    expect(text()).toContain('present');
-    expect(text()).not.toContain('old-pass');
-
-    // Not wired: adoption is offered and rotation is not.
-    expect(text()).toContain('Adopt secrets');
-    fixture.componentInstance['adoptSecrets']();
-    const adopt = http.expectOne('/api/v1/catalog/jellyfin/configure');
-    expect(adopt.request.body).toEqual({ changes: [], adopt_secrets: true });
-    adopt.flush({ id: 13 });
-
-    fixture.componentInstance['rotateSecret']('db_password');
-    const rotate = http.expectOne('/api/v1/catalog/jellyfin/configure');
-    expect(rotate.request.body).toEqual({ changes: [], rotate_secrets: ['db_password'] });
-    rotate.flush({ id: 12 });
-  });
-
-  it('reveals a credential meant for the owner after a confirmation (S312)', () => {
-    load();
-    fixture.componentInstance['select']('jellyfin');
-    http
-      .expectOne('/api/v1/catalog/jellyfin')
-      .flush({ ...MANIFEST, Secrets: [{ Name: 'admin_password', Immutable: true }] });
-    http.expectOne('/api/v1/edge/routes').flush({ routes: [] });
-    http.expectOne('/api/v1/names').flush({ resolver: { enabled: false, running: false, listening: [], names: [], router_hint: '' }, apps: [] });
-    http.expectOne('/api/v1/catalog/jellyfin/secrets').flush([
-      {
-        name: 'admin_password',
-        store_name: 'app_jellyfin_admin_password',
-        present: true,
-        immutable: true,
-        services: ['jellyfin'],
-        database_password: false,
-        wired: true,
-        installed: true,
-        reveal: true,
-        note: 'Password for the administrator account "admin".',
-      },
-    ]);
-    fixture.detectChanges();
-    expect(text()).toContain('Password for the administrator account');
-    const reveal = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>).find(
-      (b) => b.textContent?.trim() === 'Reveal',
-    );
-    expect(reveal).toBeDefined();
-    reveal!.click();
-    fixture.detectChanges();
-    expect(text()).toContain('Show this password?');
-    http.expectNone('/api/v1/catalog/jellyfin/secrets/admin_password/reveal');
-    fixture.componentInstance['confirmReveal']();
-    const req = http.expectOne('/api/v1/catalog/jellyfin/secrets/admin_password/reveal');
-    expect(req.request.body).toEqual({ confirm: true });
-    req.flush({ name: 'admin_password', value: 'shown-once-pw', note: '' });
-    fixture.detectChanges();
-    expect(text()).toContain('shown-once-pw');
-    expect(text()).not.toContain('Show this password?');
-    fixture.componentInstance['hideRevealed']();
-    fixture.detectChanges();
-    expect(text()).not.toContain('shown-once-pw');
   });
 });

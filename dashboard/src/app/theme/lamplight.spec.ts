@@ -24,6 +24,7 @@ const PAGES: Record<string, string> = {
   firewall: 'firewall/firewall.html',
   catalog: 'catalog/catalog.html',
   'catalog/:name/install': 'catalog/install-wizard.html',
+  'catalog/:name': 'catalog/app-page/app-page.html',
   updates: 'updates/updates.html',
   data: 'data/data-migration.html',
   advanced: 'advanced/advanced.html',
@@ -112,13 +113,13 @@ function flat(root: Element): string[] {
   return out;
 }
 
-/** h2s that do not open a field of their own (a catalog card's Manage panel counts, S321). */
+/** h2s that do not open a field of their own . */
 function looseHeadings(root: Element): string[] {
   return Array.from(root.querySelectorAll('h2'))
     .filter((h2) => !h2.closest(OWN_HEADINGS))
     .filter((h2) => {
       const parent = h2.parentElement!;
-      const opens = parent.matches('.field-panel, .catalog-manage') && parent.firstElementChild === h2;
+      const opens = parent.matches('.field-panel') && parent.firstElementChild === h2;
       return !opens && !h2.closest('.gate');
     })
     .map((h2) => h2.textContent!.trim().replace(/\s+/g, ' '));
