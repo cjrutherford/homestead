@@ -254,7 +254,7 @@ export class InstallWizard implements OnInit {
   protected readonly reachFailed = signal(false);
   protected readonly tunnelReady = computed(() => !!this.publicStatus()?.tunnel_id);
   /** The appliance's local names, the dashboard route's (S315): a path app answers under them. */
-  protected readonly applianceNames = signal<string[]>(['homestead.lan', 'homestead.local']);
+  protected readonly applianceNames = signal<string[]>(['homestead.local', 'homestead.lan']);
   /** The path an app served by path answers at (ADR-044), or null for an app with a name of its own. */
   protected readonly appPath = computed(() => {
     const m = this.manifest();
@@ -625,7 +625,9 @@ export class InstallWizard implements OnInit {
         .subscribe((table) => {
           const dash = (table?.routes ?? []).find((route) => route.Dashboard);
           if (dash) {
-            this.applianceNames.set([dash.Host, ...(dash.Aliases ?? [])]);
+            const names = [dash.Host, ...(dash.Aliases ?? [])];
+            // S524: .local first; it works with no router setup.
+            this.applianceNames.set([...names.filter((n) => n.endsWith('.local')), ...names.filter((n) => !n.endsWith('.local'))]);
           }
         });
     }
@@ -1544,7 +1546,8 @@ export class InstallWizard implements OnInit {
       // S315: a path app answers under the appliance's name.
       return `https://${this.applianceNames()[0]}${route.Path}`;
     }
-    return `${route.TLS === 'off' ? 'http' : 'https'}://${route.Host}`;
+    // S524: open the .local name, which works without router setup.
+    return `${route.TLS === 'off' ? 'http' : 'https'}://${localAlias(route.Host) ?? route.Host}`;
   }
 
   protected readonly plannedRoutes = computed(() => this.routesToAdd());

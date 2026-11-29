@@ -255,7 +255,7 @@ unclaimed is put on the internet.
 If `homestead.local` does not resolve:
 
 - **Some Android devices and corporate networks** do not do mDNS. Use
-  `https://homestead.lan` after adding a router DNS entry or a hosts entry
+  `https://homestead.lan` (optional alias) after adding a router DNS entry or a hosts entry
   for it (see `docs/architecture/LOCAL_DASHBOARD.md`).
 - **Headless or remote machine:** forward the port over SSH and claim at
   `http://localhost:8080`:
@@ -411,11 +411,10 @@ does not have it, so name a new tunnel.
    wizard asks for its storage, then shows both of its addresses. Nextcloud,
    Jellyfin and Authentik answer under the appliance's name, by path
    (ADR-044); Immich and the craft apps keep a name of their own:
-   - **On your network:** `https://homestead.lan/apps/jellyfin/` and
-     `https://homestead.local/apps/jellyfin/` (for Immich, `immich.lan` and
-     `immich.local`). When the appliance resolver is off, the step says
-     `homestead.lan` needs the resolver (on the **Names** page) or a DNS
-     entry on your router; the `.local` address works without setup.
+   - **On your network:** `https://homestead.local/apps/jellyfin/` (for
+     Immich, `immich.local`), which works without setup. The edge also
+     serves `homestead.lan` and `immich.lan` as an optional alias; those need
+     the resolver (on the **Names** page) or a DNS entry on your router.
    - **On the internet:** with a tunnel set up (D4), **Also publish at**
      shows `https://homestead.<domain>/apps/jellyfin/`, under the
      dashboard's public name with no DNS record; it needs the dashboard

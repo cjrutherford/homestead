@@ -73,10 +73,10 @@ func TestReachRoute(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(asked, "|") != "local immich.lan/ true|local immich.local/ true|public immich.homestead.example.com/" {
+	if strings.Join(asked, "|") != "local immich.local/ true|local immich.lan/ true|public immich.homestead.example.com/" {
 		t.Fatalf("asked = %v", asked)
 	}
-	if out.Resolver || len(out.Addresses) != 3 || !out.Addresses[0].Answers || !strings.Contains(out.Addresses[0].Fix, "resolver") ||
+	if out.Resolver || len(out.Addresses) != 3 || !out.Addresses[1].Answers || !strings.Contains(out.Addresses[1].Fix, "resolver") ||
 		out.Addresses[2].Answers || out.Addresses[2].Kind != "public" || !strings.Contains(out.Addresses[2].Reason, "Advanced Certificate Manager") {
 		t.Fatalf("reach = %+v", out)
 	}
@@ -116,11 +116,11 @@ func TestReachPathApp(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
 	}
-	want := "local " + dashLAN + "/apps/nextcloud/|local homestead.local/apps/nextcloud/|public homestead.example.com/apps/nextcloud/"
+	want := "local homestead.local/apps/nextcloud/|local " + dashLAN + "/apps/nextcloud/|public homestead.example.com/apps/nextcloud/"
 	if strings.Join(asked, "|") != want {
 		t.Fatalf("asked = %v", asked)
 	}
-	if len(out.Addresses) != 3 || out.Addresses[0].Address != "https://"+dashLAN+"/apps/nextcloud/" || !out.Addresses[0].Answers ||
+	if len(out.Addresses) != 3 || out.Addresses[0].Address != "https://homestead.local/apps/nextcloud/" || !out.Addresses[0].Answers ||
 		out.Addresses[2].Address != "https://homestead.example.com/apps/nextcloud/" || out.Addresses[2].Answers ||
 		!strings.Contains(out.Addresses[2].Reason, "not yet at /apps/nextcloud/") {
 		t.Fatalf("reach = %+v", out)

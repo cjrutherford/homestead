@@ -5,8 +5,8 @@ Homestead is local first. Everything works on your home network. Public access i
 ## Local names
 
 - The dashboard answers at `homestead.local` (mDNS, works on most devices) and at `homestead.lan`.
-- Each app has `<app>.lan` and `<app>.local`. Apps that are served under the dashboard's name also answer at `/apps/<app>/`, for example `/apps/auth/` for Authentik.
-- `.lan` names need DNS. Homestead can run a small resolver for them. Turn it on from the **Names** page or with `homesteadctl names resolver plan --on` and then `apply`. Otherwise add the names to your router or to each device's hosts file.
+- Each app has `<app>.local` (use this one; it needs no setup) and an optional `<app>.lan` alias. Apps that are served under the dashboard's name also answer at `/apps/<app>/`, for example `/apps/auth/` for Authentik.
+- `.lan` names are optional and need DNS (router access). Homestead can run a small resolver for them. Turn it on from the **Names** page or with `homesteadctl names resolver plan --on` and then `apply`. Otherwise add the names to your router or to each device's hosts file.
 - You can rename the dashboard's local name (`homesteadctl dashboard address`).
 
 See what each app answers to with `homesteadctl names` or `homesteadctl apps names`.
@@ -55,7 +55,7 @@ Uptime Kuma is never published.
 
 ### Local requests redirect once an app is published
 
-When an app at a path is published, its local address (`https://homestead.lan/apps/<app>/`) answers a redirect (307) to the public address, keeping the path and query, so the app has one address. The Craft apps are the exception: they stay open on the local network. Apps that are not published keep being served locally. The plan tells you before you approve it. Apps and devices on your network that do not follow redirects, for example a reader app using Komga's OPDS feed, must be given the public address, or you can unpublish the app to bring the local address back.
+When an app at a path is published, its local address (`https://homestead.local/apps/<app>/`) answers a redirect (307) to the public address, keeping the path and query, so the app has one address. The Craft apps are the exception: they stay open on the local network. Apps that are not published keep being served locally. The plan tells you before you approve it. Apps and devices on your network that do not follow redirects, for example a reader app using Komga's OPDS feed, must be given the public address, or you can unpublish the app to bring the local address back.
 
 ### The shared gate
 

@@ -272,7 +272,7 @@ func TestAppNamesOfPathApp(t *testing.T) {
 	}}
 	got := appNamesOf(set)
 	if len(got) != 2 || got[1].Path != "/apps/nextcloud/" ||
-		strings.Join(got[1].Names, ",") != "homestead.lan/apps/nextcloud/,homestead.local/apps/nextcloud/" {
+		strings.Join(got[1].Names, ",") != "homestead.local/apps/nextcloud/,homestead.lan/apps/nextcloud/" {
 		t.Fatalf("names = %+v", got)
 	}
 }

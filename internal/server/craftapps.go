@@ -89,9 +89,9 @@ func classifyCraftApp(m catalog.Manifest, routes []docker.Route) CraftApp {
 	app.Host = string(route.Host)
 	app.TLS = string(route.TLS)
 	app.Exposure = string(route.Exposure)
-	app.URL = fmt.Sprintf("%s://%s/", scheme, route.Host)
+	app.URL = fmt.Sprintf("%s://%s/", scheme, route.DisplayHost())
 	if route.IsPath() {
-		app.URL = docker.PathURL(route.Host, route.Path)
+		app.URL = docker.PathURL(route.DisplayHost(), route.Path)
 	}
 	return app
 }

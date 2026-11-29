@@ -453,8 +453,12 @@ func installAddresses(req catalog.InstallRequest, plan catalog.InstallPlan) []st
 		if len(names) == 0 {
 			names = catalog.DefaultApplianceNames
 		}
+		hosts := make([]docker.Hostname, 0, len(names))
 		for _, n := range names {
-			out = append(out, docker.PathURL(docker.Hostname(n), req.Manifest.AppPath()))
+			hosts = append(hosts, docker.Hostname(n))
+		}
+		for _, n := range docker.LocalFirst(hosts) {
+			out = append(out, docker.PathURL(n, req.Manifest.AppPath()))
 		}
 		return out
 	}
@@ -462,7 +466,7 @@ func installAddresses(req catalog.InstallRequest, plan catalog.InstallPlan) []st
 		if r.Exposure == docker.ExposurePublic {
 			continue
 		}
-		for _, n := range r.Names() {
+		for _, n := range docker.LocalFirst(r.Names()) {
 			out = append(out, "https://"+string(n)+"/")
 		}
 	}

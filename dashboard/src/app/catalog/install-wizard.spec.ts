@@ -733,8 +733,8 @@ describe('InstallWizard', () => {
       expect(text()).toContain('GridCraft is set up');
       doneReads([other, GRIDCRAFT_ROUTE]);
       expect(text()).toContain('GridCraft installed');
-      expect((fixture.nativeElement as HTMLElement).querySelector('a[href="https://gridcraft.lan"]')?.textContent).toContain('Open GridCraft');
-      expect(text()).toContain('https://gridcraft.lan');
+      expect((fixture.nativeElement as HTMLElement).querySelector('a[href="https://gridcraft.local"]')?.textContent).toContain('Open GridCraft');
+      expect(text()).toContain('https://gridcraft.local');
       expect(text()).toContain('There is no account to create.');
       expect(text()).toContain('GridCraft keeps nothing on the appliance');
       expect(c().reach()).toBe('checking');
@@ -975,7 +975,7 @@ describe('InstallWizard', () => {
       start(CRAFT, { installed: ['gridcraft'] });
       doneReads([{ Host: 'gridcraft.lan', Target: { Host: 'gridcraft', Port: 8080 }, Exposure: 'local', TLS: 'internal', CraftApp: 'gridcraft' }]);
       expect(c().current()).toBe('done');
-      const open = (fixture.nativeElement as HTMLElement).querySelector('a[href="https://gridcraft.lan"]');
+      const open = (fixture.nativeElement as HTMLElement).querySelector('a[href="https://gridcraft.local"]');
       expect(open?.textContent).toContain('Open GridCraft');
     });
 
@@ -1063,14 +1063,15 @@ describe('InstallWizard', () => {
     }
     const el = () => fixture.nativeElement as HTMLElement;
 
-    it('shows both local names, and says .lan needs the resolver when it is off', () => {
+    it('leads with the .local name, and calls .lan optional (S524)', () => {
       start(CRAFT, { resolver: false });
       to('address');
-      expect(text()).toContain('https://gridcraft.lan');
-      expect(text()).toContain('https://gridcraft.local');
-      expect(el().querySelector('[data-resolver-off]')).not.toBeNull();
-      expect(el().querySelector('a[href="/admin/names"]')).not.toBeNull();
-      expect(text()).toContain('Until then, use https://gridcraft.local');
+      const list = el().querySelector('ul[aria-label="Local addresses"]')?.textContent ?? '';
+      expect(list.indexOf('https://gridcraft.local')).toBeGreaterThanOrEqual(0);
+      expect(list.indexOf('https://gridcraft.local')).toBeLessThan(list.indexOf('https://gridcraft.lan'));
+      expect(list).toContain('optional');
+      // The shown address already works without setup, so no resolver warning.
+      expect(el().querySelector('[data-resolver-off]')).toBeNull();
     });
 
     it('shows a host app its own name, not a path under the appliance (S315)', () => {
@@ -1099,12 +1100,19 @@ describe('InstallWizard', () => {
         expect(el().querySelector('[data-resolver-off]')).toBeNull();
       });
 
-      it('says homestead.lan needs the resolver when it is off', () => {
+      it('leads with homestead.local, so the resolver-off warning does not fire (S524)', () => {
         start(PATH_APP, { edgeRoutes: DASH, resolver: false });
+        to('address');
+        const local = el().querySelector('ul[aria-label="Local addresses"]')?.textContent ?? '';
+        expect(local.indexOf('homestead.local')).toBeLessThan(local.indexOf('homestead.lan'));
+        expect(el().querySelector('[data-resolver-off]')).toBeNull();
+      });
+
+      it('says homestead.lan needs the resolver when it is the only name and the resolver is off', () => {
+        start(PATH_APP, { edgeRoutes: [{ ...DASH[0], Aliases: [] }], resolver: false });
         to('address');
         const note = el().querySelector('[data-resolver-off]')?.textContent ?? '';
         expect(note).toContain('homestead.lan');
-        expect(note).toContain('Until then, use https://homestead.local/apps/nextcloud/');
       });
 
       it('offers publishing at its path under the dashboard\'s public name, with no name to type', () => {

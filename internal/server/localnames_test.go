@@ -75,7 +75,7 @@ func TestNamesStatusListsLocalNames(t *testing.T) {
 	if strings.Join(got.Resolver.Names, ",") != "homestead.lan,immich.lan" {
 		t.Fatalf("resolver names %v", got.Resolver.Names)
 	}
-	if len(got.Apps) != 2 || got.Apps[1].Host != "immich.lan" || strings.Join(got.Apps[1].Names, ",") != "immich.lan,immich.local" {
+	if len(got.Apps) != 2 || got.Apps[1].Host != "immich.lan" || strings.Join(got.Apps[1].Names, ",") != "immich.local,immich.lan" {
 		t.Fatalf("apps %+v", got.Apps)
 	}
 	if !strings.Contains(got.Resolver.RouterHint, "conditional forward") {

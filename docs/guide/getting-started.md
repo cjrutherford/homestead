@@ -43,7 +43,7 @@ Claiming happens on your own network or on the machine itself. Nothing unclaimed
 2. On a computer on the same network, open `https://homestead.local`. Your browser warns about the certificate. That is expected, because the appliance has its own certificate authority.
 3. Choose **Claim this appliance**, paste the token and create the owner account with a password from your password manager.
 
-If `homestead.local` does not resolve (some Android devices and office networks do not do mDNS), use `https://homestead.lan` with a router DNS entry or a hosts entry, or forward the port over SSH and claim at `http://localhost:8080`.
+If `homestead.local` does not resolve (some Android devices and office networks do not do mDNS), use the optional `https://homestead.lan` alias with a router DNS entry or a hosts entry, or forward the port over SSH and claim at `http://localhost:8080`.
 
 On each device you use, download the root certificate from the **Trust** page, check its fingerprint against the one on the page and install it. Homestead never installs it for you. After that, local names open without warnings.
 

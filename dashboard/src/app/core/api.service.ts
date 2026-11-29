@@ -1587,7 +1587,7 @@ export interface AppReach {
 export interface AppNames {
   host: string;
   names: string[];
-  /** S315 (ADR-044): set for an app served by path; names are then `homestead.lan/apps/<name>/`. */
+  /** S315 (ADR-044): set for an app served by path; names are then `homestead.local/apps/<name>/`. */
   path?: string;
 }
 

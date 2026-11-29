@@ -832,7 +832,7 @@ func (a *appSetup) reviewAddress(rec setupRecord) (stepReview, error) {
 	hosts := map[docker.Hostname]bool{}
 	for _, r := range rec.Routes {
 		hosts[r.Host] = true
-		out.Addresses = append(out.Addresses, string(r.Host))
+		out.Addresses = append(out.Addresses, string(r.DisplayHost()))
 	}
 	have := func(r docker.Route) {
 		out.Addresses = nil

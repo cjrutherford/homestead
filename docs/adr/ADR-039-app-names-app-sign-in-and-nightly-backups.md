@@ -116,3 +116,18 @@ interval schedules that setup never offers, so a fresh appliance has none.
   manage and no single place to change the time. Rejected.
 - **Leaving Jellyfin without sign-in:** rejected by the owner; the plugin
   exception is recorded instead.
+
+## Amendments
+
+_Amended by S524 (owner decision 2026-11-29): `.local` first._ `.lan` names
+only work when the LAN's router forwards `.lan` to the appliance, and the
+owner often has no router access. Every `<app>.local` and `homestead.local`
+works over mDNS with no setup. Homestead therefore shows and links the
+`.local` names everywhere (links, apps page, install wizard, Done step, help
+text, CLI output, "open this app" addresses). The `.lan` names stay served by
+the edge as an optional alias (routes, certificates, the `.lan` resolver and
+its plan and apply are unchanged) and are presented only on the Names page,
+with the resolver, as an optional extra that needs router DNS. `.lan` is
+never shown as required or primary. Storage is unchanged: the route host
+stays `<app>.lan` and the `.local` alias is derived (`docker.LocalAlias`);
+only what is displayed and linked changed.
