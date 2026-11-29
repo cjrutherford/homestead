@@ -1933,3 +1933,6 @@ Found on VM 2 in the browser run; not fixed in this pass.
 
 - S524: the Nextcloud craft-files link base URL (`craftlink.go`), the move plan's craft-files target (`appmove.go`), the Dockge open link, app-sign-in redirect URIs and the trust host lists still use the `.lan` host, because they feed stored configuration or sign-in allow-lists. Switch them to the `.local` name only with a check that Authentik and Nextcloud accept it.
 - S524: `docs/DEVELOPMENT.md`, review checklists, architecture docs and the acceptance form still say `.lan` in places; they are maintainer-facing and were left.
+
+- S525: the catalog has no Updates filter or Update ready badge. `GET /api/v1/updates` plans every package and returns an error for the whole list if one plan fails, so it is not a cheap read for the browse page. Add a light "updates available" summary (a count per installed app) to the catalog API, then wire the segment.
+- S525: the Manage panel still sits below the grid (S526 moves it to its own page); the install sheet and the detail hero from the mockup are separate slices. The app card has no memory or storage fact.

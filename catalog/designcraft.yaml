@@ -10,7 +10,7 @@ version: 0.8.0
 title: DesignCraft
 blurb: Page layout and publishing tool that runs in your browser.
 description: DesignCraft is a page layout and publishing application for magazines, brochures and similar documents, with threaded text frames, typography, images and PDF export. It runs entirely in the browser from a small web server on your appliance, so there is nothing to install on your devices. Your documents stay in your browser and export to your device; the app keeps nothing on the appliance, and only its preferences are remembered by the browser. It works best in a recent browser with WebGPU or WebGL2; the appliance cannot check this, so Homestead lists browser needs as advisories only. It is served over your local network.
-category: productivity
+category: craft
 icon: mdi:page-layout-body
 services:
 - name: designcraft

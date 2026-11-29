@@ -10,7 +10,7 @@ version: 0.12.0
 title: VectorCraft
 blurb: Vector illustration editor that runs in your browser.
 description: VectorCraft is a vector illustration app for drawing paths and shapes, editing text, working in layers and importing and exporting SVG and PDF. It runs entirely in the browser from a small web server on your appliance, so there is nothing to install on your devices. Artwork stays in your browser and downloads to your device; the app keeps nothing on the appliance. It needs a modern browser with WebGPU or WebGL2 and a secure context, which your Homestead internal CA certificate provides once your device trusts the root; without WebGPU it falls back to WebGL2 on its own. It is served over your local network.
-category: productivity
+category: craft
 icon: mdi:vector-curve
 services:
 - name: vectorcraft

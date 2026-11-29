@@ -17,7 +17,7 @@ description: WordCraft is a word processor with a ribbon, styles, tables,
   browser and download to your device; the app keeps nothing on the
   appliance. It is served over your local network with a certificate from
   your Homestead internal CA.
-category: productivity
+category: craft
 icon: mdi:file-word-outline
 services:
 - name: wordcraft

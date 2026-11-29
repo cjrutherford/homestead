@@ -11,6 +11,8 @@ import {
   RevealedSecret,
   WorksWith,
 } from '../core/api.service';
+import { categoryChips, categoryGroup } from './categories';
+import { size } from './wizard-model';
 import { registerPackageTitles } from '../core/operation-labels';
 import { StateMessage } from '../state/state-message';
 import { AppIcon } from '../ui/app-icon';
@@ -33,7 +35,8 @@ interface ConfigRow {
 }
 
 /**
- * The catalog (S167, S285): browse first-party packages. A package that is
+ * The catalog (S167, S285, S525): browse first-party packages like an app
+ * store, with search, an Installed filter, category chips, collections and cards. A package that is
  * not installed starts the install wizard; one that is installed can be
  * managed here (variables and secrets) or uninstalled. Installing itself
  * lives in the wizard (`install-wizard.ts`), not on this page.
@@ -57,22 +60,82 @@ export class Catalog implements OnInit {
   protected readonly selected = signal<CatalogManifest | null>(null);
   /** Counts finished moves, so the Public address section reads the new route. */
   protected readonly moves = signal(0);
+  /** Browse state (S525): search text, installed-only filter, one category chip, one collection. */
+  protected readonly query = signal('');
+  protected readonly view = signal<'all' | 'installed'>('all');
+  protected readonly category = signal('all');
+  protected readonly collection = signal<string | null>(null);
+
   /** The masthead sentence: how many apps are installed, from the list the page reads. */
   protected readonly fact = computed(() => {
-    const all = this.packages();
-    if (!all.length) {
-      return 'Apps you can install on this appliance.';
-    }
-    const installed = all.filter((p) => p.installed);
-    const lead =
-      installed.length === 0
-        ? 'No apps are installed yet.'
-        : installed.length === 1
-          ? `${installed[0].title} is installed.`
-          : `${installed.length} apps are installed.`;
-    const left = all.length - installed.length;
-    return left ? `${lead} ${left === 1 ? '1 more is' : `${left} more are`} ready to install.` : lead;
+    const all = this.packages().length;
+    return all ? `${this.installedCount()} of ${all} apps installed.` : 'Apps you can install on this appliance.';
   });
+  protected readonly installedCount = computed(() => this.packages().filter((p) => p.installed).length);
+  protected readonly chips = computed(() => categoryChips(this.packages()));
+  protected readonly collections = computed(() =>
+    this.bundles().map((bundle) => {
+      const members = (bundle.Members ?? []).filter((m) => m.Available);
+      const storage = (bundle.Storage ?? []).reduce((sum, s) => sum + s.Needed, 0);
+      const parts = [
+        `${members.length} ${members.length === 1 ? 'app' : 'apps'}`,
+        bundle.Passed ? 'fits this appliance' : 'needs more room',
+      ];
+      if (storage > 0) {
+        parts.push(size(storage));
+      }
+      return {
+        id: bundle.Bundle,
+        title: bundle.Title,
+        detail: bundle.Detail,
+        fact: parts.join(' · '),
+        names: members.map((m) => m.Name),
+        icons: members
+          .map((m) => this.packages().find((p) => p.name === m.Name))
+          .filter((p): p is PackageSummary => p !== undefined)
+          .slice(0, 4),
+      };
+    }),
+  );
+  protected readonly activeCollection = computed(() => this.collections().find((c) => c.id === this.collection()) ?? null);
+  /** The collections shelf only shows on the unfiltered front page. */
+  protected readonly showShelf = computed(
+    () => this.collections().length > 0 && this.view() === 'all' && this.category() === 'all' && this.query().trim() === '',
+  );
+  protected readonly visible = computed(() => {
+    const q = this.query().trim().toLowerCase();
+    const members = this.activeCollection()?.names;
+    return this.packages().filter(
+      (p) =>
+        (this.view() === 'all' || p.installed) &&
+        (this.category() === 'all' || categoryGroup(p.category).id === this.category()) &&
+        (!members || members.includes(p.name)) &&
+        (q === '' || `${p.title} ${p.blurb}`.toLowerCase().includes(q)),
+    );
+  });
+  protected readonly resultsText = computed(() => {
+    const n = this.visible().length;
+    return `${n} ${n === 1 ? 'app' : 'apps'} shown`;
+  });
+  protected readonly filtered = computed(
+    () => this.view() !== 'all' || this.category() !== 'all' || this.collection() !== null || this.query().trim() !== '',
+  );
+
+  protected categoryLabel(category: string): string {
+    return categoryGroup(category).label;
+  }
+
+  protected pickCollection(id: string): void {
+    this.collection.set(this.collection() === id ? null : id);
+  }
+
+  protected clearFilters(): void {
+    this.query.set('');
+    this.view.set('all');
+    this.category.set('all');
+    this.collection.set(null);
+  }
+
   protected readonly operationId = signal<number | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -152,6 +215,8 @@ export class Catalog implements OnInit {
         this.confirmingReveal.set(null);
         this.secretNotice.set(null);
         this.localNames.set([]);
+        // The panel sits below the grid: bring it into view once it renders.
+        setTimeout(() => document.getElementById(`manage-${manifest.Name}`)?.scrollIntoView?.({ block: 'start' }));
         // Names are a convenience here: a failed read leaves them out.
         forkJoin([this.api.edgeRoutes(), this.api.names()]).subscribe({
           next: ([table, names]) => {

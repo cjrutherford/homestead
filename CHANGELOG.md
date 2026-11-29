@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The admin Catalog now browses like an app store: search, an Installed filter, category chips (Craft office, Media, System and more), a Collections shelf for the curated bundles and a grid of app cards with Get or Manage. Solitaire and Sudoku are filed under Games, and the craft apps under Craft office.
+
 ## 0.0.8
 
 - Homestead now shows and links the `.local` names (`homestead.local`, `<app>.local`) everywhere, because they work on your network with no router setup. The `.lan` names are still served as an optional alias, listed on the Names page with the resolver that needs router DNS.

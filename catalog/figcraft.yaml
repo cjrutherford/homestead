@@ -10,7 +10,7 @@ version: 0.6.0
 title: FigCraft
 blurb: Interface design tool that runs in your browser.
 description: FigCraft is an interface design tool for laying out screens, components and prototypes on an infinite canvas. It runs entirely in the browser from a small web server on your appliance, so there is nothing to install on your devices. Designs stay in your browser and download to your device; the app keeps nothing on the appliance. It needs a modern browser with WebGPU or WebGL2 and a secure context, which your Homestead internal CA certificate provides once your device trusts the root; without WebGPU it falls back to WebGL2 on its own. It is served over your local network.
-category: productivity
+category: craft
 icon: mdi:view-dashboard-outline
 services:
 - name: figcraft
