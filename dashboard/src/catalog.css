@@ -307,6 +307,19 @@
   margin: var(--spacing-xs) 0 0;
 }
 
+.app-update-note {
+  margin: 0 0 var(--spacing-md);
+  padding: var(--spacing-sm) var(--spacing-md);
+  border-radius: var(--radius-md, 0.5rem);
+  color: var(--warn-text);
+  background: var(--warn-bg);
+}
+
+.app-update-note a {
+  color: inherit;
+  font-weight: 600;
+}
+
 .app-hero-actions {
   display: flex;
   flex-direction: column;

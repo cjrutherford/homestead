@@ -23,7 +23,7 @@ func appsStub(t *testing.T) string {
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/catalog/nextcloud/secrets":
 			_, _ = w.Write([]byte(`[{"name":"admin_password","store_name":"app_nextcloud_admin_password","present":true,"immutable":true,"services":["nextcloud"],"reveal":true,"note":"Password for the Nextcloud administrator account \"admin\"."}]`))
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/catalog":
-			_, _ = w.Write([]byte(`[{"name":"jellyfin","version":"12.2","title":"Jellyfin","blurb":"Media.","category":"media","icon":"mdi:plex"}]`))
+			_, _ = w.Write([]byte(`[{"name":"jellyfin","version":"12.2","title":"Jellyfin","blurb":"Media.","category":"media","icon":"mdi:plex","update":{"version":"12.3","checked_at":"2026-11-29T10:00:00Z"}}]`))
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/plan"):
 			_, _ = w.Write([]byte(`{"Package":"jellyfin","access":{"mode":"open"},"Requirements":{"Passed":true},"Routes":[{"Host":"jellyfin.lan","Exposure":"local"}],"DNS":[],"TLS":[],"Firewall":[],"Directories":[],"Mounts":[{"Service":"jellyfin","Target":"/config","Source":"/mnt/app/jellyfin/config","Class":"application","Declared":true},{"Service":"cache","Target":"/data","Ephemeral":true,"Declared":true}],"BrowserAdvisories":[{"Capability":"webcodecs","Label":"Video codecs (WebCodecs)","Reason":"Hardware video decoding."}],"Notes":["owner volume ignored"],"Actions":["provision","up"]}`))
 		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/secrets"):
@@ -78,7 +78,7 @@ func TestAppsList(t *testing.T) {
 	if code != exitOK {
 		t.Fatalf("exit = %d", code)
 	}
-	if !strings.Contains(stdout, "jellyfin 12.2 — Jellyfin") {
+	if !strings.Contains(stdout, "jellyfin 12.2 — Jellyfin [update ready: 12.3]") {
 		t.Fatalf("stdout = %q", stdout)
 	}
 }

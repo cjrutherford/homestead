@@ -107,6 +107,8 @@ export class AppPage {
   protected readonly revealed = signal<RevealedSecret | null>(null);
 
   protected readonly installed = computed(() => this.summary()?.installed === true);
+  /** S529: the last recorded update check found a newer version of this installed app. */
+  protected readonly update = computed(() => (this.installed() ? (this.summary()?.update ?? null) : null));
   /** The owner started an install here and has not finished with its wizard. */
   protected readonly settingUp = computed(() => this.drafts.get(this.name())?.installOperation != null);
   protected readonly category = computed(() => categoryGroup(this.manifest()?.Category ?? '').label);
@@ -144,6 +146,10 @@ export class AppPage {
             ? 'Public'
             : 'Your network';
     const facts = [{ label: 'Version', value: m.Version }];
+    const ready = this.update();
+    if (ready) {
+      facts.push({ label: 'Update', value: ready.version ? `Update ready (${ready.version})` : 'Update ready' });
+    }
     if (need.length > 0) {
       facts.push({ label: 'Needs', value: need.join(' · ') });
     }

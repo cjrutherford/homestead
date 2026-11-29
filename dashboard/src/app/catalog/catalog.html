@@ -22,6 +22,11 @@
         <button type="button" [attr.aria-pressed]="view() === 'installed'" (click)="view.set('installed')">
           Installed · {{ installedCount() }}
         </button>
+        @if (updateCount() > 0) {
+          <button type="button" [attr.aria-pressed]="view() === 'updates'" (click)="view.set('updates')">
+            Updates · {{ updateCount() }}
+          </button>
+        }
       </div>
     </div>
     @if (chips().length > 1) {
@@ -111,6 +116,8 @@
                   <span class="badge badge-pending">Setting up</span>
                 } @else if (pkg.setup === 'stopped') {
                   <span class="badge badge-warn">Setup stopped</span>
+                } @else if (pkg.installed && pkg.update) {
+                  <span class="badge badge-warn">Update ready</span>
                 } @else if (pkg.installed) {
                   <span class="badge badge-ok">Installed</span>
                 } @else {

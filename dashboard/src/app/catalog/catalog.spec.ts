@@ -55,9 +55,9 @@ describe('Catalog', () => {
     return (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
   }
 
-  function load(): void {
+  function load(packages: unknown[] = PACKAGES): void {
     fixture.detectChanges();
-    http.expectOne('/api/v1/catalog').flush(PACKAGES);
+    http.expectOne('/api/v1/catalog').flush(packages);
     fixture.detectChanges();
   }
 
@@ -166,6 +166,22 @@ describe('Catalog', () => {
     fixture.detectChanges();
     expect(titles()).toEqual(['GridCraft']);
     expect(pressable('Installed · 1').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('shows Updates only when a recorded update exists, filters to it and marks the card (S529)', () => {
+    load([{ ...PACKAGES[1], update: { version: '0.8.0', checked_at: '2026-11-29T10:00:00Z' } }, PACKAGES[0]]);
+    expect(text()).toContain('Updates · 1');
+    expect(root().querySelector('.catalog-card .badge-warn')?.textContent).toBe('Update ready');
+    pressable('Updates · 1').click();
+    fixture.detectChanges();
+    expect(titles()).toEqual(['GridCraft']);
+    expect(pressable('Updates · 1').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('shows no Updates segment when no check recorded an update (S529)', () => {
+    load();
+    expect(text()).not.toContain('Updates ·');
+    expect(root().querySelector('.catalog-card .badge-warn')).toBeNull();
   });
 
   it('hides the collections shelf once a filter or search is active', () => {

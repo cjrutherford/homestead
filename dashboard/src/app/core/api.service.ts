@@ -196,6 +196,8 @@ export interface PackageSummary {
   installed?: boolean;
   /** S324: the setup approved with the install is running or stopped. */
   setup?: 'running' | 'stopped';
+  /** S529: the last recorded update check found a newer version; absent when none ran. */
+  update?: { version?: string; checked_at: string };
 }
 
 /** S324 (ADR-048): the steps the owner approved with an install. */

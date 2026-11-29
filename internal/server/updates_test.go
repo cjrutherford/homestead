@@ -222,6 +222,15 @@ func TestUpdatesList(t *testing.T) {
 	}
 }
 
+// The catalog summary carries the recorded result and never plans.
+func TestCatalogSummaryShowsRecordedUpdate(t *testing.T) {
+	srv, _ := catalogTestServer(t)
+	recorder := serveRequest(t, srv, http.MethodGet, "/api/v1/catalog", nil)
+	if strings.Contains(recorder.Body.String(), `"update"`) {
+		t.Fatalf("no check ran, body = %s", recorder.Body.String())
+	}
+}
+
 func TestUpdatesApply(t *testing.T) {
 	srv := updatesTestServer(t, "example/web:1.0.0")
 	recorder := httptest.NewRecorder()

@@ -40,7 +40,7 @@ export class Catalog implements OnInit {
   protected readonly bundles = signal<BundleReport[]>([]);
   /** Browse state (S525): search text, installed-only filter, one category chip, one collection. */
   protected readonly query = signal('');
-  protected readonly view = signal<'all' | 'installed'>('all');
+  protected readonly view = signal<'all' | 'installed' | 'updates'>('all');
   protected readonly category = signal('all');
   protected readonly collection = signal<string | null>(null);
 
@@ -50,6 +50,8 @@ export class Catalog implements OnInit {
     return all ? `${this.installedCount()} of ${all} apps installed.` : 'Apps you can install on this appliance.';
   });
   protected readonly installedCount = computed(() => this.packages().filter((p) => p.installed).length);
+  /** S529: installed apps whose last recorded update check found a newer version. */
+  protected readonly updateCount = computed(() => this.packages().filter((p) => p.installed && p.update).length);
   protected readonly chips = computed(() => categoryChips(this.packages()));
   protected readonly collections = computed(() =>
     this.bundles().map((bundle) => {
@@ -85,7 +87,7 @@ export class Catalog implements OnInit {
     const members = this.activeCollection()?.names;
     return this.packages().filter(
       (p) =>
-        (this.view() === 'all' || p.installed) &&
+        (this.view() === 'all' || (this.view() === 'installed' ? p.installed : p.installed && !!p.update)) &&
         (this.category() === 'all' || categoryGroup(p.category).id === this.category()) &&
         (!members || members.includes(p.name)) &&
         (q === '' || `${p.title} ${p.blurb}`.toLowerCase().includes(q)),

@@ -21,6 +21,8 @@
               <span class="badge badge-pending">Setting up</span>
             } @else if (summary()?.setup === 'stopped') {
               <span class="badge badge-warn">Setup stopped</span>
+            } @else if (update()) {
+              <span class="badge badge-warn">Update ready</span>
             } @else if (installed()) {
               <span class="badge badge-ok">Installed</span>
             }
@@ -52,6 +54,13 @@
 
       @if (operationId(); as id) {
         <app-operation-progress [id]="id" />
+      }
+
+      @if (update(); as ready) {
+        <p class="app-update-note" role="status">
+          An update is ready{{ ready.version ? ' (' + ready.version + ')' : '' }}.
+          <a routerLink="/admin/updates">Review it on the Updates page</a>
+        </p>
       }
 
       <section class="field-panel app-facts-panel" aria-label="Facts">

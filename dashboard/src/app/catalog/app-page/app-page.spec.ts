@@ -56,11 +56,11 @@ describe('AppPage', () => {
   const tab = (id: string) => root().querySelector(`#tab-${id}`) as HTMLButtonElement;
 
   /** Loads the page; an installed one reads names (and secrets when declared). */
-  function load(name: string, manifest: object, installed: boolean, opts: { names?: unknown; routes?: unknown[]; secrets?: unknown[] } = {}): void {
+  function load(name: string, manifest: object, installed: boolean, opts: { names?: unknown; routes?: unknown[]; secrets?: unknown[]; update?: { version?: string; checked_at: string } } = {}): void {
     setup(name);
     fixture.detectChanges();
     http.expectOne(`/api/v1/catalog/${name}`).flush(manifest);
-    http.expectOne('/api/v1/catalog').flush(PACKAGES.map((p) => (p.name === name ? { ...p, installed } : p)).concat(PACKAGES.filter((p) => p.name !== name)));
+    http.expectOne('/api/v1/catalog').flush(PACKAGES.map((p) => (p.name === name ? { ...p, installed, update: opts.update } : p)).concat(PACKAGES.filter((p) => p.name !== name)));
     if (installed) {
       http.expectOne('/api/v1/edge/routes').flush({ routes: opts.routes ?? [] });
       http.expectOne('/api/v1/names').flush(opts.names ?? NO_NAMES);
@@ -148,6 +148,24 @@ describe('AppPage', () => {
       expect(split.more.startsWith('Another')).toBe(true);
       expect(splitDescription('Short one.')).toEqual({ lead: 'Short one.', more: '' });
       expect(splitDescription('A.\n\nB.')).toEqual({ lead: 'A.', more: 'B.' });
+    });
+
+    it('shows an Update ready fact, pill and link to Updates only for an installed app with a recorded update (S529)', () => {
+      load('jellyfin', MANIFEST, true, { update: { version: '12.3', checked_at: '2026-11-29T10:00:00Z' } });
+      expect(factsText()).toContain('Update Update ready (12.3)');
+      expect(root().querySelector('.app-hero-tags .badge-warn')?.textContent).toBe('Update ready');
+      expect(root().querySelector('.app-update-note a[href="/admin/updates"]')).not.toBeNull();
+    });
+
+    it('shows no update notice when no check recorded one (S529)', () => {
+      load('jellyfin', MANIFEST, true);
+      expect(factsText()).not.toContain('Update');
+      expect(root().querySelector('.app-update-note')).toBeNull();
+    });
+
+    it('ignores a stale update on an app that is not installed (S529)', () => {
+      load('jellyfin', MANIFEST, false, { update: { checked_at: 'x' } });
+      expect(root().querySelector('.app-update-note')).toBeNull();
     });
 
     it('shows a More disclosure only when there is more', () => {
