@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Craft apps page now shows its apps as the same cards as the catalog, with Open (or Add an address) on each card and a link to the app page.
 - The catalog now shows which apps have an update ready: an Updates segment next to Installed, an Update ready pill on the app card and an Update ready fact with a link to Updates on the app page, all from the last update check (nothing is checked until the Updates page runs one); `homesteadctl apps list` marks them too.
 - Installing an app now gives every person No access by default (the owner always has full access); you can grant roles in the install step or later on People, and Install is no longer blocked until each person is chosen.
 - Installing an app is now one short "Get" step at the same address: the few choices that matter (where to keep files, who can use it, sign-in with Authentik, publishing to the internet), a one-line summary and an Install button, with the full plan under "Review everything that will change" and the old step-by-step flow behind "Advanced options".

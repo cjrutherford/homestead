@@ -1,14 +1,8 @@
 <section aria-label="Craft apps">
   <header class="masthead">
     <h1>Craft apps</h1>
-    <p class="masthead-fact">The craft apps on this appliance and where each one is served.</p>
+    <p class="masthead-fact">Craft apps installed here and the local address each one is served at.</p>
   </header>
-  <p>
-    The craft apps installed on this appliance and the local address each one is served at. The
-    list comes from your own catalog and edge routes; nothing is fetched from the internet. Install
-    or remove an app on the Catalog page and it shows here the next time you open this page.
-  </p>
-
   @if (error()) {
     <app-state-message kind="error" [headline]="error()" actionLabel="Try again" (action)="load()" />
   }
@@ -25,33 +19,34 @@
           actionLink="/admin/catalog"
         />
       } @else {
-        <ul class="catalog-list">
+        <ul class="catalog-grid">
           @for (app of apps(); track app.name) {
-            <li class="catalog-item" data-testid="craft-app">
-              <span class="app-icon" aria-hidden="true">{{ app.title.charAt(0) }}</span>
-              <div class="catalog-text">
-                <strong>{{ app.title }}</strong>
+            <li data-testid="craft-app">
+              <article class="catalog-card catalog-card-spread" [attr.aria-labelledby]="'craft-title-' + app.name">
+                <hs-app-icon class="app-icon app-icon-lg" [icon]="icons()[app.name]" [name]="app.name" [title]="app.title" />
+                <h3 [id]="'craft-title-' + app.name"><a class="catalog-card-link" [routerLink]="['/admin/catalog', app.name]">{{ app.title }}</a></h3>
+                <span class="catalog-card-category">Version {{ app.version }}</span>
                 @if (app.blurb) {
-                  <span class="hint" data-testid="craft-blurb">{{ app.blurb }}</span>
+                  <p class="catalog-card-blurb" data-testid="craft-blurb">{{ app.blurb }}</p>
                 }
-                <span class="hint">Version {{ app.version }}</span>
-                <span class="badge" [class]="badgeFor(app.status)">{{ app.status }}</span>
                 @if (app.url) {
-                  <p><code>{{ app.url }}</code></p>
+                  <p class="catalog-card-address"><code [title]="app.url">{{ app.url }}</code></p>
                 } @else {
-                  <p data-testid="no-url">
-                    No address yet. {{ app.url_reason }}
-                    <a routerLink="/admin/edge">Add one on the Edge page</a>
-                  </p>
+                  <p class="catalog-card-address" data-testid="no-url">{{ app.url_reason || 'No address yet.' }}</p>
                 }
-              </div>
-              @if (app.url) {
-                <div class="catalog-actions">
-                  <a class="button primary" [href]="app.url" target="_blank" rel="noopener noreferrer">
-                    Open {{ app.title }}
-                  </a>
+                <div class="catalog-card-foot">
+                  <span class="badge" [class]="badgeFor(app.status)">{{ app.status }}</span>
+                  @if (app.url) {
+                    <a class="button primary" [href]="app.url" target="_blank" rel="noopener noreferrer">
+                      Open<span class="visually-hidden"> {{ app.title }}</span>
+                    </a>
+                  } @else {
+                    <a class="button" routerLink="/admin/edge">
+                      Add an address<span class="visually-hidden"> for {{ app.title }} on the Edge page</span>
+                    </a>
+                  }
                 </div>
-              }
+              </article>
             </li>
           }
         </ul>

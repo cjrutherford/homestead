@@ -4,49 +4,6 @@
  * carry it). Rules in docs/architecture/DASHBOARD_DESIGN.md.
  */
 
-/* Catalog list: one row per app, actions on the right, stacked on a phone. */
-.catalog-list {
-  margin: 0 0 var(--spacing-lg);
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: var(--spacing-sm);
-}
-
-.catalog-item {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-sm) var(--spacing-lg);
-  align-items: center;
-  justify-content: space-between;
-  margin: 0;
-  padding: var(--spacing-md);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--elevation-plate);
-}
-
-.catalog-text {
-  flex: 1 1 18rem;
-  min-width: 0;
-}
-
-.catalog-text p {
-  margin: var(--spacing-xs) 0 0;
-}
-
-.catalog-text .hint {
-  margin-inline: var(--spacing-xs);
-}
-
-.catalog-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-sm);
-  align-items: center;
-}
-
 /* Catalog browse (S525): search and filters on top, collections, then a grid of app cards. */
 .catalog-toolbar {
   display: grid;
@@ -227,6 +184,21 @@
   overflow: hidden;
 }
 
+.catalog-card-address {
+  grid-column: 1 / -1;
+  margin: 0 0 var(--spacing-sm);
+  font-size: var(--font-size-sm);
+  color: var(--muted-strong);
+  min-width: 0;
+}
+
+.catalog-card-address code {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .catalog-card-setup {
   grid-column: 1 / -1;
 }
@@ -238,6 +210,16 @@
   align-items: center;
   justify-content: space-between;
   align-self: end;
+  margin-top: auto;
+}
+
+/* Cards that fill a fixed set of rows keep their footer on the bottom edge of the row. */
+.catalog-card-spread {
+  grid-template-rows: repeat(4, auto) 1fr;
+}
+
+.catalog-card-spread .catalog-card-foot {
+  grid-row: 5;
 }
 
 /* The whole card opens the app page: the title link stretches over it, and the

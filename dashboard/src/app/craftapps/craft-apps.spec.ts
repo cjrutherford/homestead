@@ -32,6 +32,7 @@ describe('CraftApps', () => {
 
   const text = () => fixture.nativeElement.textContent as string;
   const load = (apps: CraftApp[]) => {
+    http.expectOne('/api/v1/catalog').flush([{ name: 'gridcraft', icon: 'mdi:table' }]);
     http.expectOne('/api/v1/craft/apps').flush({ apps });
     fixture.detectChanges();
   };
@@ -49,7 +50,9 @@ describe('CraftApps', () => {
 
   it('links each app in a new tab with rel=noopener', () => {
     load([app(), app({ name: 'pdfcraft', title: 'PdfCraft', url: 'https://pdfcraft.lan/' })]);
-    const links = Array.from(fixture.nativeElement.querySelectorAll('a')) as HTMLAnchorElement[];
+    const links = Array.from(
+      fixture.nativeElement.querySelectorAll('a[target="_blank"]'),
+    ) as HTMLAnchorElement[];
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
       'https://gridcraft.lan/',
       'https://pdfcraft.lan/',
@@ -59,6 +62,22 @@ describe('CraftApps', () => {
       expect(a.getAttribute('rel')).toContain('noopener');
     }
     expect(text()).toContain('Version 0.7.0');
+  });
+
+  it('is a card grid: one article per app, title heading linking to its app page, no nested controls', () => {
+    load([app(), app({ name: 'pdfcraft', title: 'PdfCraft' })]);
+    const cards = fixture.nativeElement.querySelectorAll('article.catalog-card');
+    expect(cards.length).toBe(2);
+    const title = cards[0].querySelector('h3 a.catalog-card-link') as HTMLAnchorElement;
+    expect(title.getAttribute('href')).toBe('/admin/catalog/gridcraft');
+    expect(cards[0].querySelectorAll('a a, button a, a button').length).toBe(0);
+    expect(fixture.nativeElement.querySelector('.catalog-list')).toBeNull();
+  });
+
+  it('offers the Edge page when an app has no address', () => {
+    load([app({ url: '', url_reason: 'No edge route serves this app yet.' })]);
+    const edge = fixture.nativeElement.querySelector('a[href="/admin/edge"]') as HTMLAnchorElement;
+    expect(edge.textContent).toContain('Add an address');
   });
 
   it('lists an app without a route with no link and the reason', () => {
@@ -71,6 +90,7 @@ describe('CraftApps', () => {
   });
 
   it('shows an error with retry when the load fails', () => {
+    http.expectOne('/api/v1/catalog').flush([]);
     http.expectOne('/api/v1/craft/apps').flush('boom', { status: 500, statusText: 'x' });
     fixture.detectChanges();
     expect(text()).toContain('boom');
