@@ -214,7 +214,7 @@ export class InstallWizard implements OnInit {
   protected readonly signInPreview = computed(() => this.plan()?.sign_in ?? null);
   /** S326: the craft apps the install's setup links to Nextcloud for files. */
   protected readonly filesLink = computed(() => this.plan()?.files_link ?? null);
-  /** S390: each managed person must have an explicit access choice. */
+  /** S390/S528: roles the owner changed; every other active person defaults to No access. */
   protected readonly accessRoles = signal<Record<number, AppAccessRole>>({});
   private readonly accessRosterKey = signal<string | null>(null);
   protected readonly accessPlan = computed(() => this.plan()?.access ?? null);
@@ -224,16 +224,13 @@ export class InstallWizard implements OnInit {
           if (person.state !== 'active') {
             return [{ person_id: person.id, role: 'none' as const }];
           }
-          const role = this.accessRoles()[person.id];
-          return role ? [{ person_id: person.id, role }] : [];
+          return [{ person_id: person.id, role: this.accessRoles()[person.id] ?? ('none' as const) }];
         })
       : [],
   );
   protected readonly accessSelectionComplete = computed(() => {
     const access = this.accessPlan();
-    return access !== null && access.mode !== 'unavailable' && (access.mode !== 'managed' || access.people.every(
-      (person) => person.state !== 'active' || Object.hasOwn(this.accessRoles(), person.id),
-    ));
+    return access !== null && access.mode !== 'unavailable';
   });
   protected readonly accessUnavailable = computed(() => this.accessPlan()?.mode === 'unavailable');
   protected readonly managedAccess = computed(() => this.accessPlan()?.mode === 'managed');

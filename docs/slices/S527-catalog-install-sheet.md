@@ -19,7 +19,7 @@ S525, S526, S285, S324, ADR-043.
 
 ## Not done
 
-See `docs/DEFERRED.md` (S527): no side sheet; advanced fields only in the full steps.
+See `docs/DEFERRED.md` (S527): owner 2026-11-29: no side sheet; advanced fields only in the full steps.
 
 ## Results
 

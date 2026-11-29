@@ -42,15 +42,14 @@
                     }
                     @switch (access.mode) {
                       @case ('managed') {
-                        <p>Choose a role for every managed person. “No access” is an explicit choice. The owner always has full access.</p>
+                        <p>Everyone starts with No access. The owner always has full access.</p>
                         @if (access.people.length > 0) {
                           <fieldset aria-label="Access for managed people">
                             <legend>Who can use {{ m.Title }}</legend>
                             @for (person of access.people; track person.id) {
                               <label>
                                 {{ person.display_name }} ({{ person.username }})
-                                <select [name]="'access-' + person.id" [value]="person.state === 'active' ? (accessRoles()[person.id] ?? '') : 'none'" [disabled]="person.state !== 'active'" (change)="setAccessRole(person.id, $any($event.target).value)">
-                                  <option value="" disabled>Choose a role</option>
+                                <select [name]="'access-' + person.id" [value]="person.state === 'active' ? (accessRoles()[person.id] ?? 'none') : 'none'" [disabled]="person.state !== 'active'" (change)="setAccessRole(person.id, $any($event.target).value)">
                                   <option value="none">No access</option>
                                   <option value="user">User</option>
                                   @if (access.admin_supported) {
@@ -61,9 +60,6 @@
                               </label>
                             }
                           </fieldset>
-                          @if (!accessSelectionComplete()) {
-                            <p class="hint" role="status">Choose a role, including “No access”, for each active person before installing.</p>
-                          }
                         } @else {
                           <p class="hint">There are no managed people yet. The owner will have full access.</p>
                         }

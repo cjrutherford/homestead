@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Installing an app now gives every person No access by default (the owner always has full access); you can grant roles in the install step or later on People, and Install is no longer blocked until each person is chosen.
 - Installing an app is now one short "Get" step at the same address: the few choices that matter (where to keep files, who can use it, sign-in with Authentik, publishing to the internet), a one-line summary and an Install button, with the full plan under "Review everything that will change" and the old step-by-step flow behind "Advanced options".
 
 - Every catalog app now has its own page with a hero, facts and Overview, Access, Settings, Secrets and Advanced tabs; the catalog cards link to it and the old inline Manage panel is gone.

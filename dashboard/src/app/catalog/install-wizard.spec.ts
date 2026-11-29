@@ -748,7 +748,7 @@ describe('InstallWizard', () => {
       expect(c().reach()).toBe('checking');
     });
 
-    it('requires explicit choices, pins disabled people to none, and uses the admin install route', () => {
+    it('defaults everyone to No access, pins disabled people to none, and uses the admin install route', () => {
       start(CRAFT, { craft: { images: [{ app: 'gridcraft', version: '0.7.0', present: true, match: true }], verdicts: [] }, accessApi: true });
       to('review');
       http.expectOne('/api/v1/catalog/gridcraft/plan').flush(plan('gridcraft', { access: {
@@ -764,20 +764,18 @@ describe('InstallWizard', () => {
       } } }));
       fixture.detectChanges();
       const el = fixture.nativeElement as HTMLElement;
-      expect(text()).toContain('Choose a role for every managed person');
+      expect(text()).toContain('Everyone starts with No access');
       expect(text()).toContain('Sam Lee (sam)');
       const signIn = el.querySelector('input[name="sign-in-wanted"]') as HTMLInputElement;
       expect(signIn.checked).toBe(true);
       expect(signIn.disabled).toBe(true);
-      expect(button('Install GridCraft')!.disabled).toBe(true);
       const sam = el.querySelector('select[name="access-4"]') as HTMLSelectElement;
+      const alex = el.querySelector('select[name="access-6"]') as HTMLSelectElement;
+      expect(sam.value).toBe('none');
+      expect(alex.value).toBe('none');
+      expect(button('Install GridCraft')!.disabled).toBe(false);
       sam.value = 'admin';
       sam.dispatchEvent(new Event('change'));
-      fixture.detectChanges();
-      expect(button('Install GridCraft')!.disabled).toBe(true);
-      const alex = el.querySelector('select[name="access-6"]') as HTMLSelectElement;
-      alex.value = 'none';
-      alex.dispatchEvent(new Event('change'));
       fixture.detectChanges();
       const disabled = el.querySelector('select[name="access-5"]') as HTMLSelectElement;
       expect(disabled.disabled).toBe(true);
@@ -866,8 +864,8 @@ describe('InstallWizard', () => {
         ],
       }, sign_in: signIn }));
       fixture.detectChanges();
-      expect(((fixture.nativeElement as HTMLElement).querySelector('select[name="access-4"]') as HTMLSelectElement).value).toBe('');
-      expect(button('Install GridCraft')!.disabled).toBe(true);
+      expect(((fixture.nativeElement as HTMLElement).querySelector('select[name="access-4"]') as HTMLSelectElement).value).toBe('none');
+      expect(button('Install GridCraft')!.disabled).toBe(false);
     });
 
     it('lists the Nextcloud link in the review and approves it with the install (S326)', () => {
@@ -1582,8 +1580,9 @@ describe('InstallWizard', () => {
       expect(el().querySelectorAll('select[name="access-4"]')).toHaveLength(1);
       expect(el().querySelectorAll('input[name="sign-in-wanted"]')).toHaveLength(1);
       expect(el().querySelector('details.get-review')?.textContent).toContain('What sign-in with Authentik creates'.length ? 'Signing in' : '');
-      expect(button('Install GridCraft')!.disabled).toBe(true);
       const sam = el().querySelector('select[name="access-4"]') as HTMLSelectElement;
+      expect(sam.value).toBe('none');
+      expect(button('Install GridCraft')!.disabled).toBe(false);
       sam.value = 'user';
       sam.dispatchEvent(new Event('change'));
       fixture.detectChanges();
