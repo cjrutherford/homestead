@@ -122,7 +122,7 @@
           <form (submit)="$event.preventDefault(); review()">
             <div class="field">
               <label for="sso-url">Authentik address</label>
-              <input id="sso-url" name="authentik-url" [value]="authentikUrl" placeholder="https://authentik.lan" (input)="authentikUrl = $any($event.target).value" />
+              <input id="sso-url" name="authentik-url" [value]="authentikUrl" placeholder="https://authentik.local" (input)="authentikUrl = $any($event.target).value" />
             </div>
             <div class="field">
               <label for="sso-origins">Addresses you open this dashboard at, one per line</label>

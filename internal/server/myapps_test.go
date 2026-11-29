@@ -14,7 +14,7 @@ import (
 
 func myAppsRoutes() []docker.Route {
 	return []docker.Route{
-		{Host: "homestead.lan", Dashboard: true, Tunnel: []docker.Hostname{"home.example.com"}},
+		{Host: "homestead.lan", Aliases: []docker.Hostname{"homestead.local"}, Dashboard: true, Tunnel: []docker.Hostname{"home.example.com"}},
 		{Host: "nextcloud.lan", Path: "/apps/nextcloud/", Published: true, Target: docker.Target{Host: "nextcloud"}},
 		{Host: "jellyfin", Path: "/apps/jellyfin/", Target: docker.Target{Host: "jellyfin"}},
 	}
@@ -39,7 +39,7 @@ func TestMyAppsOwnerListsInstalledAppsWithAddresses(t *testing.T) {
 	if len(apps) != 1 || apps[0].Name != "nextcloud" || apps[0].Role != "owner" || apps[0].Icon == "" || apps[0].Title == "" {
 		t.Fatalf("apps: %+v", apps)
 	}
-	if apps[0].URL != "https://homestead.lan/apps/nextcloud/" {
+	if apps[0].URL != "https://homestead.local/apps/nextcloud/" {
 		t.Fatalf("url: %q", apps[0].URL)
 	}
 }
@@ -48,12 +48,12 @@ func TestMyAppsCarryBothAddresses(t *testing.T) {
 	src := mySource(t, map[string]bool{"nextcloud": true}, myAppsRoutes())
 	// Asked from the local network, the app still carries its public link.
 	apps, _ := src.list(false, nil)
-	if apps[0].LocalURL != "https://homestead.lan/apps/nextcloud/" || apps[0].PublicURL != "https://home.example.com/apps/nextcloud/" {
+	if apps[0].LocalURL != "https://homestead.local/apps/nextcloud/" || apps[0].PublicURL != "https://home.example.com/apps/nextcloud/" {
 		t.Fatalf("local request: %+v", apps[0])
 	}
 	// Asked from the public name, the local link is still there.
 	apps, _ = src.list(true, nil)
-	if apps[0].URL != apps[0].PublicURL || apps[0].LocalURL != "https://homestead.lan/apps/nextcloud/" {
+	if apps[0].URL != apps[0].PublicURL || apps[0].LocalURL != "https://homestead.local/apps/nextcloud/" {
 		t.Fatalf("public request: %+v", apps[0])
 	}
 	// Unpublished: no public link, and the local one remains.
@@ -77,7 +77,7 @@ func TestMyAppsPublicVersusLocalURL(t *testing.T) {
 	routes[1].Published = false
 	src = mySource(t, map[string]bool{"nextcloud": true}, routes)
 	pub, _ = src.list(true, nil)
-	if pub[0].URL != "https://homestead.lan/apps/nextcloud/" {
+	if pub[0].URL != "https://homestead.local/apps/nextcloud/" {
 		t.Fatalf("unpublished: %+v", pub)
 	}
 }
@@ -168,5 +168,29 @@ func TestMyAppsHandlerShape(t *testing.T) {
 	}
 	if code, apps := get("7"); code != 200 || len(apps) != 0 {
 		t.Fatalf("disabled: %d %+v", code, apps)
+	}
+}
+
+// S524: the local address shown and linked is the .local name (it works
+// with no router setup) for a host route and for a path route; routing
+// still keys on the .lan host.
+func TestAppAddressesLocalURLIsDotLocal(t *testing.T) {
+	routes := []docker.Route{
+		{Host: "homestead.lan", Aliases: []docker.Hostname{"homestead.local"}, Dashboard: true},
+		{Host: "jellyfin.lan", Target: docker.Target{Host: "jellyfin", Port: 8096}, Exposure: docker.ExposureLocal, TLS: docker.TLSInternal},
+		{Host: "nextcloud.lan", Path: "/apps/nextcloud/", Target: docker.Target{Host: "nextcloud"}},
+	}
+	local, _, ok := appAddresses(catalog.Manifest{Name: "jellyfin"}, routes)
+	if !ok || local != "https://jellyfin.local/" {
+		t.Fatalf("host route: %q ok=%v", local, ok)
+	}
+	local, _, ok = appAddresses(catalog.Manifest{Name: "nextcloud"}, routes)
+	if !ok || local != "https://homestead.local/apps/nextcloud/" {
+		t.Fatalf("path route: %q ok=%v", local, ok)
+	}
+	// A route with no .local alias keeps its own host.
+	local, _, _ = appAddresses(catalog.Manifest{Name: "nextcloud"}, []docker.Route{{Host: "homestead.lan", Dashboard: true}, routes[2]})
+	if local != "https://homestead.lan/apps/nextcloud/" {
+		t.Fatalf("no alias: %q", local)
 	}
 }

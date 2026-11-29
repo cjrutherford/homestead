@@ -796,7 +796,7 @@ func printInstallAddresses(w io.Writer, addresses []string) {
 		lan = lan || strings.Contains(a, ".lan/")
 	}
 	if lan {
-		fmt.Fprintln(w, "note: .lan names answer on devices that use the appliance's name resolver (homesteadctl names) or a router entry; .local works on most devices without one")
+		fmt.Fprintln(w, "note: the .local address works on most devices with no setup; the .lan address is optional and needs the appliance's name resolver (homesteadctl names) or a router entry")
 	}
 }
 

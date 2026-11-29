@@ -23,7 +23,7 @@ There is no first run for you to do by hand. Homestead creates each app's first 
 
 ## Where an app lives
 
-Every app gets local names on your network: `<app>.lan` and `<app>.local`. Some apps are also served under the dashboard's own name at `/apps/<app>/`, for example `https://homestead.local/apps/jellyfin/`. See [Names, tunnel and public access](exposure.md).
+Every app gets a local name on your network, `<app>.local`, which works with no setup. The edge also serves an optional `<app>.lan` alias that needs router DNS or the Names resolver. Some apps are also served under the dashboard's own name at `/apps/<app>/`, for example `https://homestead.local/apps/jellyfin/`. See [Names, tunnel and public access](exposure.md).
 
 ## Signing in to apps
 

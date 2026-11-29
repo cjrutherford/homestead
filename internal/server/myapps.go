@@ -74,9 +74,9 @@ func appAddresses(m catalog.Manifest, all []docker.Route) (local, public string,
 	}
 	if route.IsPath() {
 		route = docker.ServedRoutes(all, []docker.Route{route})[0]
-		return docker.PathURL(route.Host, route.Path), public, true
+		return docker.PathURL(route.DisplayHost(), route.Path), public, true
 	}
-	return fmt.Sprintf("%s://%s/", scheme, route.Host), public, true
+	return fmt.Sprintf("%s://%s/", scheme, route.DisplayHost()), public, true
 }
 
 // appURL is the address of an app for one request. public says the request

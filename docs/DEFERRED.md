@@ -1930,3 +1930,6 @@ Found on VM 2 in the browser run; not fixed in this pass.
 
 - S523: the craft gate's digest reads the other gated apps' bypass paths (`provider_bypass`, `other_apps`), so gating or ungating another craft app between plan and run stops the sign-in step for a new review (the existing plan-changed stop). Not narrowed; if it recurs, take other apps out of the approved digest and recompute at apply.
 - S523: a craft install whose gate cannot be planned (no linked owner, Authentik absent) records a generic skipped sign-in reason; the plan's own reason (preview `reason`) is not carried into the setup record.
+
+- S524: the Nextcloud craft-files link base URL (`craftlink.go`), the move plan's craft-files target (`appmove.go`), the Dockge open link, app-sign-in redirect URIs and the trust host lists still use the `.lan` host, because they feed stored configuration or sign-in allow-lists. Switch them to the `.local` name only with a check that Authentik and Nextcloud accept it.
+- S524: `docs/DEVELOPMENT.md`, review checklists, architecture docs and the acceptance form still say `.lan` in places; they are maintainer-facing and were left.

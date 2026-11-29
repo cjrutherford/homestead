@@ -241,7 +241,7 @@ func appReach(ctx context.Context, st *store.Store, names *LocalNames, local *ce
 		if route.IsPath() {
 			path, shown = route.Path, route.Path
 		}
-		for _, n := range route.Names() {
+		for _, n := range docker.LocalFirst(route.Names()) {
 			status, err := reachLocal(ctx, string(n), path, https, roots)
 			out.Addresses = append(out.Addresses, localResult(manifest.Title, string(n), shown, https, out.Resolver, status, err))
 		}

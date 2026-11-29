@@ -4,9 +4,10 @@
     <p class="masthead-fact">How phones and computers on your network find your apps.</p>
   </header>
   <p>
-    Every app installed under a <code>.lan</code> name is also announced on your network as
-    <code>&lt;app&gt;.local</code>, which phones and computers find without any DNS setup. The
-    <code>.lan</code> names need your router to know about them; the resolver below can answer them.
+    Every app is announced on your network as <code>&lt;app&gt;.local</code>, and the dashboard as
+    <code>homestead.local</code>. Phones and computers find these without any DNS setup, so use them
+    first. The edge also serves each app under an optional <code>.lan</code> name. Those need your
+    router to know about them; the resolver below can answer them if you want them.
   </p>
 
   @if (error()) {
@@ -31,7 +32,7 @@
               <tbody>
                 @for (app of state.apps; track app.host) {
                   <tr>
-                    <th scope="row" class="mono">{{ app.path ? (app.names[0] ?? app.host) : app.host }}</th>
+                    <th scope="row" class="mono">{{ app.names[0] ?? app.host }}</th>
                     <td class="mono">{{ app.names.slice(1).join(', ') || '—' }}</td>
                   </tr>
                 }
@@ -42,7 +43,7 @@
       </section>
 
       <section class="field-panel" aria-labelledby="names-resolver">
-        <h2 id="names-resolver">.lan resolver</h2>
+        <h2 id="names-resolver">.lan resolver (optional)</h2>
         <p>
           Status:
           @if (state.resolver.enabled && state.resolver.running) {

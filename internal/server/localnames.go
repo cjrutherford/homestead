@@ -178,7 +178,7 @@ type appNames struct {
 	Host  string   `json:"host"`
 	Names []string `json:"names"`
 	// Path is set for an app served by path (ADR-044): Names are then the
-	// appliance's names with the path, such as homestead.lan/apps/nextcloud/.
+	// appliance's names with the path, such as homestead.local/apps/nextcloud/.
 	Path string `json:"path,omitempty"`
 }
 
@@ -230,7 +230,7 @@ func appNamesOf(set docker.RouteSet) []appNames {
 			// its path under the dashboard's names.
 			names := []string{}
 			if hasDash {
-				for _, h := range dash.Names() {
+				for _, h := range docker.LocalFirst(dash.Names()) {
 					names = append(names, strings.ToLower(string(h))+r.Path)
 				}
 			}
@@ -238,7 +238,7 @@ func appNamesOf(set docker.RouteSet) []appNames {
 			continue
 		}
 		var names []string
-		for _, h := range r.Names() {
+		for _, h := range docker.LocalFirst(r.Names()) {
 			names = append(names, strings.ToLower(string(h)))
 		}
 		out = append(out, appNames{Host: string(r.Host), Names: names})

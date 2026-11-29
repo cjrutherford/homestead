@@ -246,6 +246,31 @@ func (r Route) Names() []Hostname {
 	return append([]Hostname{r.Host}, r.ServedAliases()...)
 }
 
+// LocalFirst orders names with the mDNS (.local) ones first, otherwise
+// keeping order. Owners see and open .local names first because they work
+// with no router setup; .lan names stay served as an optional alias
+// (S524, ADR-039).
+func LocalFirst(names []Hostname) []Hostname {
+	out := make([]Hostname, 0, len(names))
+	for _, n := range names {
+		if strings.HasSuffix(strings.ToLower(string(n)), mdnsSuffix) {
+			out = append(out, n)
+		}
+	}
+	for _, n := range names {
+		if !strings.HasSuffix(strings.ToLower(string(n)), mdnsSuffix) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// DisplayHost is the name shown and linked for the route: its .local name
+// when it has one, else its host (S524).
+func (r Route) DisplayHost() Hostname {
+	return LocalFirst(r.Names())[0]
+}
+
 // AllNames is Names plus the tunnel's public names: every Host the route
 // accepts, on any listener.
 func (r Route) AllNames() []Hostname {

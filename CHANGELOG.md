@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Homestead now shows and links the `.local` names (`homestead.local`, `<app>.local`) everywhere, because they work on your network with no router setup. The `.lan` names are still served as an optional alias, listed on the Names page with the resolver that needs router DNS.
+
 ## 0.0.7
 
 - Installing a craft app with public publishing now sets up its Authentik

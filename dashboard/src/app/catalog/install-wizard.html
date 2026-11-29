@@ -178,7 +178,7 @@
                 <p>
                   This starts Caddy, a small proxy container, on this appliance. It listens on ports
                   80 and 443 on your local network and serves your apps by name, such as
-                  {{ m.Name }}.lan, with certificates from your Homestead internal CA.
+                  {{ m.Name }}.local, with certificates from your Homestead internal CA.
                 </p>
                 <p>
                   It does not open anything to the internet. You can see and change what it serves on
@@ -331,7 +331,7 @@
             @if (domainError(); as problem) {
               <p id="domain-error" class="field-error">{{ problem }}</p>
             }
-            <p id="domain-hint" class="hint">The part after the dot, such as lan in {{ m.Name }}.lan.</p>
+            <p id="domain-hint" class="hint">The edge also serves the name you set here (such as {{ m.Name }}.lan) as an optional alias; the {{ m.Name }}.local name works without setup.</p>
 
             @for (endpoint of endpoints(); track endpoint.endpoint; let i = $index) {
               <label class="wizard-field">
@@ -353,8 +353,10 @@
                 @for (address of pathAddresses(); track address; let first = $first) {
                   <li>
                     <code>{{ address }}</code>
-                    @if (!first && address.includes('.local/')) {
+                    @if (first && address.includes('.local/')) {
                       <span class="hint">works without setup on most computers and phones</span>
+                    } @else if (!first && address.includes('.lan/')) {
+                      <span class="hint">optional; needs the resolver or a router entry</span>
                     }
                   </li>
                 }
@@ -378,12 +380,14 @@
               @let alias = localAlias(host);
               <h3>On your network</h3>
               <ul class="address-list" aria-label="Local addresses">
-                <li><code>https://{{ host }}</code></li>
                 @if (alias) {
                   <li><code>https://{{ alias }}</code> <span class="hint">works without setup on most computers and phones</span></li>
+                  <li><code>https://{{ host }}</code> <span class="hint">optional; needs the resolver or a router entry</span></li>
+                } @else {
+                  <li><code>https://{{ host }}</code></li>
                 }
               </ul>
-              @if (resolverOn() === false && host.endsWith('.lan')) {
+              @if (resolverOn() === false && host.endsWith('.lan') && !alias) {
                 <p class="plan-note" data-resolver-off>
                   Your devices find <code>{{ host }}</code> only through the appliance resolver or a DNS entry
                   on your router, and the resolver is off. Turn it on on the <a routerLink="/admin/names">Names page</a>,

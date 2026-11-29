@@ -83,11 +83,11 @@ func TestCraftAppsListsOnlyInstalledCraftPackages(t *testing.T) {
 		t.Fatalf("order = %s, %s", apps[0].Name, apps[1].Name)
 	}
 	g := apps[0]
-	if g.Title != "GridCraft" || g.Version == "" || g.Status != "installed" || g.URL != "https://gridcraft.lan/" || g.URLReason != "" {
+	if g.Title != "GridCraft" || g.Version == "" || g.Status != "installed" || g.URL != "https://gridcraft.local/" || g.URLReason != "" {
 		t.Fatalf("gridcraft = %+v", g)
 	}
 	// A table recorded before CraftApp existed still matches by service name.
-	if apps[1].URL != "https://pdfcraft.lan/" {
+	if apps[1].URL != "https://pdfcraft.local/" {
 		t.Fatalf("pdfcraft = %+v", apps[1])
 	}
 }
@@ -118,13 +118,13 @@ func TestCraftAppRouteClassification(t *testing.T) {
 		routes []docker.Route
 		url    string
 	}{
-		{"tls off is http", []docker.Route{{Host: "g.lan", Target: docker.Target{Host: "gridcraft", Port: 8080}, TLS: docker.TLSOff, CraftApp: "gridcraft"}}, "http://g.lan/"},
-		{"internal is https", []docker.Route{{Host: "g.lan", Target: docker.Target{Host: "gridcraft", Port: 8080}, TLS: docker.TLSInternal, CraftApp: "gridcraft"}}, "https://g.lan/"},
+		{"tls off is http", []docker.Route{{Host: "g.lan", Target: docker.Target{Host: "gridcraft", Port: 8080}, TLS: docker.TLSOff, CraftApp: "gridcraft"}}, "http://g.local/"},
+		{"internal is https", []docker.Route{{Host: "g.lan", Target: docker.Target{Host: "gridcraft", Port: 8080}, TLS: docker.TLSInternal, CraftApp: "gridcraft"}}, "https://g.local/"},
 		{"auto is https", []docker.Route{{Host: "g.example.org", Target: docker.Target{Host: "gridcraft", Port: 8080}, TLS: docker.TLSAuto, CraftApp: "gridcraft"}}, "https://g.example.org/"},
 		{"https route beats http route", []docker.Route{
 			{Host: "plain.lan", Target: docker.Target{Host: "gridcraft", Port: 8080}, TLS: docker.TLSOff, CraftApp: "gridcraft"},
 			{Host: "secure.lan", Target: docker.Target{Host: "gridcraft", Port: 8080}, TLS: docker.TLSInternal, CraftApp: "gridcraft"},
-		}, "https://secure.lan/"},
+		}, "https://secure.local/"},
 		{"other app's route ignored", []docker.Route{{Host: "p.lan", Target: docker.Target{Host: "pdfcraft", Port: 8080}, TLS: docker.TLSInternal, CraftApp: "pdfcraft"}}, ""},
 		// ADR-045: a path app answers at its path on the dashboard's name.
 		{"path app on the dashboard's name", []docker.Route{
@@ -207,7 +207,7 @@ func TestCraftAppsStoreSourceMakesNoNetworkCalls(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := getCraftApps(t, src); len(got) != 1 || got[0].URL != "https://gridcraft.lan/" {
+	if got := getCraftApps(t, src); len(got) != 1 || got[0].URL != "https://gridcraft.local/" {
 		t.Fatalf("with route: %+v", got)
 	}
 	if err := os.Remove(filepath.Join(stack, "compose.yaml")); err != nil {

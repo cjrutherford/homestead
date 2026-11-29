@@ -121,6 +121,7 @@ no silent migration.
   does not forbid them.
 - The local names `<app>.lan` and `<app>.local` go away for path apps. The
   address step (S313) shows `https://homestead.lan/apps/<name>/`.
+  _Amended by S524: the shown and linked address is `https://homestead.local/apps/<name>/`; `.lan` is an optional alias (ADR-039)._
 - `.well-known` handling for Nextcloud moves to the appliance host.
 - The S312 depth check stays. With defaults, every name is covered by
   Universal SSL.
