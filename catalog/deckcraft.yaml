@@ -10,7 +10,7 @@ version: 0.7.0
 title: DeckCraft
 blurb: Presentation editor that runs in your browser.
 description: DeckCraft is a presentation editor with slide layouts, themes, shapes, images, media and transitions that opens and saves presentation files. It runs entirely in the browser from a small web server on your appliance, so there is nothing to install on your devices. Decks stay in your browser and download to your device; the app keeps nothing on the appliance. It is served over your local network with a certificate from your Homestead internal CA.
-category: productivity
+category: craft
 icon: mdi:presentation
 services:
 - name: deckcraft

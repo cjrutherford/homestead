@@ -16,7 +16,7 @@
 
   <app-loading [loading]="loading()" shape="panel">
     @if (!loading() && manifest(); as m) {
-      @if (!embedded()) {
+      @if (!embedded() && !showQuick()) {
         <header class="masthead">
           <h1>{{ current() === 'done' ? title() + ' installed' : 'Install ' + title() }}</h1>
           <p class="masthead-fact">{{ fact() }}</p>
@@ -26,6 +26,408 @@
         <p><a routerLink="/setup">Back to setup</a></p>
       }
 
+      <ng-template #signInToggle>
+                      <label>
+                        <input type="checkbox" name="sign-in-wanted" [checked]="managedSignInRequired() || signInWanted()" [disabled]="managedSignInRequired()" (change)="signInWanted.set($any($event.target).checked)" />
+                        Sign in with Authentik
+                      </label>
+      </ng-template>
+      <ng-template #accessBlock let-short="short">
+                  @if (accessPlan(); as access) {
+                    @if (!short) {
+                      <h4>App access</h4>
+                    }
+                    @if (managedSignInRequired() && !managedSignInReady()) {
+                      <app-state-message kind="error" headline="Managed sign-in is not ready." detail="Refresh the install plan before choosing access. Managed access cannot be installed without its reviewed sign-in setup." />
+                    }
+                    @switch (access.mode) {
+                      @case ('managed') {
+                        <p>Everyone starts with No access. The owner always has full access.</p>
+                        @if (access.people.length > 0) {
+                          <fieldset aria-label="Access for managed people">
+                            <legend>Who can use {{ m.Title }}</legend>
+                            @for (person of access.people; track person.id) {
+                              <label>
+                                {{ person.display_name }} ({{ person.username }})
+                                <select [name]="'access-' + person.id" [value]="person.state === 'active' ? (accessRoles()[person.id] ?? 'none') : 'none'" [disabled]="person.state !== 'active'" (change)="setAccessRole(person.id, $any($event.target).value)">
+                                  <option value="none">No access</option>
+                                  <option value="user">User</option>
+                                  @if (access.admin_supported) {
+                                    <option value="admin">Admin</option>
+                                  }
+                                </select>
+                                @if (person.state !== 'active') { <span class="hint">Disabled; no access can be granted.</span> }
+                              </label>
+                            }
+                          </fieldset>
+                        } @else {
+                          <p class="hint">There are no managed people yet. The owner will have full access.</p>
+                        }
+                      }
+                      @case ('open') {
+                        <p>This verified app is open and has no managed-person access choices. The owner retains Homestead management access.</p>
+                      }
+                      @case ('self-managed') {
+                        <p class="hint" role="status">{{ access.notice ?? 'This app keeps its own accounts. Homestead does not control who can sign in to it; create accounts in the app itself.' }}</p>
+                      }
+                      @case ('bootstrap') {
+                        <p>This app will start in its owner bootstrap mode. Managed-person access can be chosen after setup.</p>
+                      }
+                      @case ('unavailable') {
+                        <app-state-message kind="error" headline="Access cannot be enforced for this app." [detail]="access.reason ?? 'The installation is unavailable until an access integration is ready.'" />
+                      }
+                    }
+                  }
+      </ng-template>
+      <ng-template #reviewBody let-quick="quick">
+            <app-loading [loading]="planning()" shape="panel">
+              @if (planProblem(); as problem) {
+                <app-state-message
+                  kind="error"
+                  [headline]="problem.headline"
+                  [detail]="problem.fix"
+                  [actionLabel]="problem.installed ? 'Back to the catalog' : 'Check again'"
+                  [actionLink]="problem.installed ? '/admin/catalog' : null"
+                  (action)="checkAgain()"
+                />
+              } @else if (summary(); as s) {
+                <app-permit [heading]="'Install ' + m.Title" label="Install plan" [digest]="plan()?.digest ?? ''">
+                  <h4>Homestead will create</h4>
+                  <ul>
+                    @for (line of s.created; track line) {
+                      <li>{{ line }}</li>
+                    }
+                    @for (secret of secrets(); track secret.name) {
+                      <li>A generated secret, {{ secret.name }}, if one is not stored yet</li>
+                    }
+                    <li>{{ m.Services.length === 1 ? '1 container' : m.Services.length + ' containers' }} in a Compose stack named {{ m.Name }}</li>
+                  </ul>
+                  @if (s.changed.length > 0) {
+                    <h4>Homestead will change</h4>
+                    <ul>
+                      @for (line of s.changed; track line) {
+                        <li>{{ line }}</li>
+                      }
+                    </ul>
+                  }
+                  @if (signInPreview(); as si) {
+                    @if (si.offered && si.plan) {
+                      <h4>Signing in</h4>
+                      @if (!quick) {
+                        <ng-container *ngTemplateOutlet="signInToggle" />
+                      }
+                      @if ((managedSignInRequired() || signInWanted()) && si.plan; as sp) {
+                        <p>The owner keeps full access. Choose access for each managed person below.</p>
+                        <ul aria-label="What sign-in with Authentik creates">
+                          <li>An Authentik provider, {{ sp.provider }}, and application, {{ sp.application }}</li>
+                          @for (uri of sp.redirect_uris; track uri) {
+                            <li>Redirect address <code>{{ uri }}</code></li>
+                          }
+                          @for (line of sp.app_settings; track line) {
+                            <li>{{ line }}</li>
+                          }
+                        </ul>
+                        @for (warning of sp.warnings; track warning) {
+                          <p class="hint">{{ warning }}</p>
+                        }
+                        @if (!si.token_kept) {
+                          <p class="hint">
+                            Homestead keeps no Authentik API token, so the appliance cannot set sign-in up with the install.
+                            Set it up afterwards under Manage on the catalog page.
+                          </p>
+                        }
+                      }
+                    } @else if (si.reason) {
+                      <h4>Signing in</h4>
+                      <p>Sign in with Authentik is not offered yet: {{ si.reason }}</p>
+                    }
+                  }
+                  @if (!quick) {
+                    <ng-container *ngTemplateOutlet="accessBlock" />
+                  }
+                  @if (filesLink(); as fl) {
+                    <h4>Files in Nextcloud</h4>
+                    <ul aria-label="Nextcloud links for files">
+                      @for (line of fl.lines; track line) {
+                        <li>{{ line }}</li>
+                      }
+                    </ul>
+                    <p class="hint">
+                      Once {{ m.Title }} is set up, documents go to {{ fl.base_url }}, folder {{ fl.root }}@if (fl.new_link) {, as account {{ fl.account }} with an app password Homestead creates}.
+                      Re-link or unlink on the Craft files page.
+                    </p>
+                  }
+                  <h4>Homestead will leave alone</h4>
+                  <ul>
+                    @for (line of s.leftAlone; track line) {
+                      <li>{{ line }}</li>
+                    }
+                  </ul>
+                </app-permit>
+
+                @if (publish()) {
+                  @if (publicPlan(); as p) {
+                    <app-permit [heading]="'Publish ' + (p.path && p.url ? p.url : p.hostname)" [digest]="p.digest" [label]="'Public address plan for ' + m.Title">
+                      @if (p.path) {
+                        <p>
+                          Once {{ m.Title }} is installed, publish <span class="mono">{{ p.url }}</span> through the
+                          tunnel {{ p.tunnel }}, under the dashboard's public name. No DNS record changes.
+                        </p>
+                      } @else {
+                      <p>
+                        Once {{ m.Title }} is installed, publish <span class="mono">{{ p.hostname }}</span> to
+                        {{ p.route }} through the tunnel {{ p.tunnel }}.
+                      </p>
+                      }
+                      <ul aria-label="DNS changes">
+                        @for (change of p.dns; track change.name + change.action + change.content) {
+                          <li>
+                            {{ change.action }}: {{ change.type }} <span class="mono">{{ change.name }}</span> to
+                            <span class="mono">{{ change.content }}</span>
+                            @for (old of change.replaces; track old.content) {
+                              <br />deletes {{ old.type }} {{ old.content }}
+                            }
+                          </li>
+                        }
+                        @for (line of p.app_settings ?? []; track line) {
+                          <li>{{ line }}</li>
+                        }
+                      </ul>
+                      <dl>
+                        <dt>Tunnel names before</dt><dd>{{ p.connector_before.join(', ') || 'none' }}</dd>
+                        <dt>Tunnel names after</dt><dd>{{ p.connector_after.join(', ') || 'none' }}</dd>
+                      </dl>
+                      @for (warning of p.warnings; track warning) {
+                        <p class="hint">{{ warning }}</p>
+                      }
+                    </app-permit>
+                    <p class="hint">Installing approves both plans. The public address is applied by its digest once {{ m.Title }} is installed; if its plan changed by then, you are asked again.</p>
+                  } @else if (publicPlanning()) {
+                    <app-loading [loading]="true" shape="lines"><span></span></app-loading>
+                  } @else {
+                    <app-state-message
+                      kind="error"
+                      headline="The public address could not be planned."
+                      [detail]="(publicPlanProblem() ?? 'Go back to the Address step to check the public name.') + ' Turn off Also publish at on the Address step to install without it.'"
+                    />
+                  }
+                }
+
+                @if (plan()?.Mounts?.length) {
+                  <h3>Where its data goes</h3>
+                  <ul class="plan-mounts">
+                    @for (mount of plan()!.Mounts!; track mount.Service + mount.Target) {
+                      <li>
+                        {{ mount.Service }} sees <code>{{ mount.Target }}</code>
+                        @if (mount.Ephemeral) {
+                          as temporary memory that is not kept
+                        } @else {
+                          at <code>{{ mount.Source }}</code>
+                          @if (mount.ReadOnly) {
+                            (read-only)
+                          }
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+
+                @if (plan()?.GPU; as gpuPlan) {
+                  <h3>Hardware video</h3>
+                  <label class="plan-gpu-switch">
+                    <input
+                      type="checkbox"
+                      name="gpu"
+                      [checked]="gpuPlan.Granted"
+                      [disabled]="gpuPlan.Available === 'none' || planning()"
+                      (change)="setGpu($any($event.target).checked)"
+                    />
+                    Use the host GPU for hardware video
+                    @if (gpuPlan.Available !== 'none') {
+                      ({{ gpuPlan.Available }})
+                    }
+                  </label>
+                  <p class="plan-gpu-note">{{ gpuPlan.Note }}</p>
+                }
+                @if (plan()?.GPUs?.length) {
+                  <ul class="plan-gpus">
+                    @for (gpu of plan()!.GPUs!; track gpu.Service) {
+                      <li>
+                        {{ gpu.Service }} uses the host GPU ({{ gpu.Kind }}{{ gpu.Use ? ', ' + gpu.Use : '' }})
+                        @if (gpu.Image) {
+                          with <code>{{ gpu.Image }}</code>
+                        }
+                        @if (gpu.Devices?.length) {
+                          through <code>{{ gpu.Devices!.join(', ') }}</code>
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+
+                <app-browser-advisories [advisories]="plan()?.BrowserAdvisories" />
+
+                @for (note of planNotes(); track note) {
+                  @if (!note.startsWith('browser capabilities')) {
+                    <p class="plan-note">{{ sentence(note) }}</p>
+                  }
+                }
+
+                <details>
+                  <summary>Raw plan</summary>
+                  <pre><code>{{ rawPlan() }}</code></pre>
+                </details>
+              }
+            </app-loading>
+            @if (craft() && craftBuilt() !== true && !planProblem() && !planning()) {
+              <p class="hint">
+                {{ m.Title }} is built on this appliance from a signed download, never pulled. Homestead
+                verifies the download first, builds it, then you install it.
+              </p>
+            }
+      </ng-template>
+
+      @if (showQuick()) {
+<p class="app-back"><a [routerLink]="['/admin/catalog', m.Name]">← {{ m.Title }}</a></p>
+        @if (fromSetup) {
+          <p><a routerLink="/setup">Back to setup</a></p>
+        }
+        <header class="masthead app-hero">
+          <hs-app-icon class="app-icon app-icon-hero" [icon]="pkg()?.icon" [name]="m.Name" [title]="m.Title" />
+          <div class="app-hero-text">
+            <h1 #quickHeading tabindex="-1">Get {{ m.Title }}</h1>
+            <p class="masthead-fact">{{ m.Blurb }}</p>
+          </div>
+        </header>
+
+        @if (storageError()) {
+          <section class="field-panel get-panel" aria-label="Storage">
+            <app-state-message kind="error" [headline]="storageError()" actionLabel="Open the Storage page" actionLink="/admin/storage" />
+          </section>
+        } @else if (askStorage().length > 0) {
+          <section class="field-panel get-panel">
+            <h2>Where to keep its files</h2>
+            @for (className of askStorage(); track className) {
+              <label class="wizard-field">
+                {{ classWord(className) }}
+                <select
+                  [name]="'mount-' + className"
+                  [attr.aria-invalid]="classError(className) ? 'true' : null"
+                  (change)="setMount(className, $any($event.target).value)"
+                >
+                  <option value="" [selected]="!mountpoints()[className]">Choose a mount</option>
+                  @for (option of mountOptions(); track option.mountpoint) {
+                    <option [value]="option.mountpoint" [selected]="mountpoints()[className] === option.mountpoint">
+                      {{ option.mountpoint }}, {{ size(option.free) }} free
+                    </option>
+                  }
+                </select>
+                @if (classError(className); as problem) {
+                  <span class="field-error">{{ problem }}</span>
+                }
+              </label>
+            }
+            @if (mountOptions().length === 0) {
+              <p class="hint">No storage is registered yet. Register a mount on the <a routerLink="/admin/storage">Storage page</a>.</p>
+            }
+          </section>
+        }
+
+        @if (accessPlan() && accessPlan()!.mode !== 'open') {
+          <section class="field-panel get-panel">
+            <h2>Who can use it</h2>
+            <ng-container *ngTemplateOutlet="accessBlock; context: { short: true }" />
+          </section>
+        }
+        @if (signInPreview(); as si) {
+          @if (si.offered && si.plan) {
+            <section class="field-panel get-panel">
+              <h2>Signing in</h2>
+              <ng-container *ngTemplateOutlet="signInToggle" />
+            </section>
+          }
+        }
+
+        @if (publishable() && publicStatus() !== null) {
+          <section class="field-panel get-panel">
+            <h2>On the internet</h2>
+            <label>
+              <input type="checkbox" name="publish" [checked]="publish()" (change)="setPublish($any($event.target).checked)" />
+              Also publish {{ m.Title }} to the internet
+            </label>
+            @if (managedAccess()) {
+              <p class="hint">Publication waits until Authentik sign-in and person access setup finish.</p>
+            }
+            @if (appPath()) {
+              <p><code>{{ publicStatus()?.proposed_url }}</code></p>
+            } @else {
+              <label class="wizard-field">
+                Public name
+                <input
+                  name="public-name"
+                  class="mono"
+                  autocomplete="off"
+                  [value]="publicHost()"
+                  [disabled]="!publish()"
+                  (input)="setPublicName($any($event.target).value)"
+                  (change)="setPublish(true)"
+                />
+              </label>
+            }
+            @if (publish()) {
+              @if (publicLamp(); as l) {
+                <p>
+                  <span class="badge" [class]="l.ok ? 'badge-ok' : 'badge-warn'">{{ l.label }}</span>
+                  @if (!l.ok) {
+                    <span class="hint">{{ l.title }}</span>
+                  }
+                </p>
+              }
+              @if (publicPlanProblem(); as problem) {
+                <p class="field-error" role="alert">{{ problem }}</p>
+              }
+              <p class="hint">The public address is planned below. Installing approves it together with the install.</p>
+            }
+          </section>
+        }
+
+        <details class="get-review field-panel" [open]="publish() || planProblem() !== null">
+          <summary>Review everything that will change</summary>
+          <ng-container *ngTemplateOutlet="reviewBody; context: { quick: true }" />
+        </details>
+
+        <section class="field-panel get-install" aria-label="Install">
+          <p class="get-summary" data-get-summary>{{ quickSummary() }}</p>
+          @if (caddyMissing()) {
+            <p class="plan-note">
+              The edge (Caddy) is not running, so {{ m.Title }} will not be reachable until it is.
+              <label>
+                <input type="checkbox" name="acknowledge-edge" [checked]="acknowledgedEdge()" (change)="acknowledgedEdge.set($any($event.target).checked)" />
+                Install anyway
+              </label>
+            </p>
+          }
+          @if (quickBlocker(); as problem) {
+            <p class="field-error" role="alert">{{ problem }}</p>
+          }
+          @if (failure(); as problem) {
+            <p class="field-error" role="alert">{{ problem.headline }} {{ problem.fix }}</p>
+          }
+          <div class="wizard-actions">
+            <a class="button" [routerLink]="['/admin/catalog', m.Name]">Cancel</a>
+            <button type="button" class="quiet" (click)="openSteps()">Advanced options</button>
+            <button
+              type="button"
+              class="primary"
+              [attr.aria-busy]="starting() || planning() ? 'true' : null"
+              [disabled]="quickDisabled()"
+              (click)="quickInstall()"
+            >
+              {{ craft() && craftBuilt() !== true ? 'Verify and build ' + m.Title : publish() ? 'Approve both and install ' + m.Title : 'Install ' + m.Title }}
+            </button>
+          </div>
+        </section>
+      } @else {
       <section class="field-panel" aria-label="Install progress">
         @if (embedded()) {
           <h3>{{ current() === 'done' ? title() + ' installed' : 'Install ' + title() }}</h3>
@@ -595,256 +997,7 @@
           }
 
           @case ('review') {
-            <app-loading [loading]="planning()" shape="panel">
-              @if (planProblem(); as problem) {
-                <app-state-message
-                  kind="error"
-                  [headline]="problem.headline"
-                  [detail]="problem.fix"
-                  [actionLabel]="problem.installed ? 'Back to the catalog' : 'Check again'"
-                  [actionLink]="problem.installed ? '/admin/catalog' : null"
-                  (action)="checkAgain()"
-                />
-              } @else if (summary(); as s) {
-                <app-permit [heading]="'Install ' + m.Title" label="Install plan" [digest]="plan()?.digest ?? ''">
-                  <h4>Homestead will create</h4>
-                  <ul>
-                    @for (line of s.created; track line) {
-                      <li>{{ line }}</li>
-                    }
-                    @for (secret of secrets(); track secret.name) {
-                      <li>A generated secret, {{ secret.name }}, if one is not stored yet</li>
-                    }
-                    <li>{{ m.Services.length === 1 ? '1 container' : m.Services.length + ' containers' }} in a Compose stack named {{ m.Name }}</li>
-                  </ul>
-                  @if (s.changed.length > 0) {
-                    <h4>Homestead will change</h4>
-                    <ul>
-                      @for (line of s.changed; track line) {
-                        <li>{{ line }}</li>
-                      }
-                    </ul>
-                  }
-                  @if (signInPreview(); as si) {
-                    @if (si.offered && si.plan) {
-                      <h4>Signing in</h4>
-                      <label>
-                        <input type="checkbox" name="sign-in-wanted" [checked]="managedSignInRequired() || signInWanted()" [disabled]="managedSignInRequired()" (change)="signInWanted.set($any($event.target).checked)" />
-                        Sign in with Authentik
-                      </label>
-                      @if ((managedSignInRequired() || signInWanted()) && si.plan; as sp) {
-                        <p>The owner keeps full access. Choose access for each managed person below.</p>
-                        <ul aria-label="What sign-in with Authentik creates">
-                          <li>An Authentik provider, {{ sp.provider }}, and application, {{ sp.application }}</li>
-                          @for (uri of sp.redirect_uris; track uri) {
-                            <li>Redirect address <code>{{ uri }}</code></li>
-                          }
-                          @for (line of sp.app_settings; track line) {
-                            <li>{{ line }}</li>
-                          }
-                        </ul>
-                        @for (warning of sp.warnings; track warning) {
-                          <p class="hint">{{ warning }}</p>
-                        }
-                        @if (!si.token_kept) {
-                          <p class="hint">
-                            Homestead keeps no Authentik API token, so the appliance cannot set sign-in up with the install.
-                            Set it up afterwards under Manage on the catalog page.
-                          </p>
-                        }
-                      }
-                    } @else if (si.reason) {
-                      <h4>Signing in</h4>
-                      <p>Sign in with Authentik is not offered yet: {{ si.reason }}</p>
-                    }
-                  }
-                  @if (accessPlan(); as access) {
-                    <h4>App access</h4>
-                    @if (managedSignInRequired() && !managedSignInReady()) {
-                      <app-state-message kind="error" headline="Managed sign-in is not ready." detail="Refresh the install plan before choosing access. Managed access cannot be installed without its reviewed sign-in setup." />
-                    }
-                    @switch (access.mode) {
-                      @case ('managed') {
-                        <p>Choose a role for every managed person. “No access” is an explicit choice. The owner always has full access.</p>
-                        @if (access.people.length > 0) {
-                          <fieldset aria-label="Access for managed people">
-                            <legend>Who can use {{ m.Title }}</legend>
-                            @for (person of access.people; track person.id) {
-                              <label>
-                                {{ person.display_name }} ({{ person.username }})
-                                <select [name]="'access-' + person.id" [value]="person.state === 'active' ? (accessRoles()[person.id] ?? '') : 'none'" [disabled]="person.state !== 'active'" (change)="setAccessRole(person.id, $any($event.target).value)">
-                                  <option value="" disabled>Choose a role</option>
-                                  <option value="none">No access</option>
-                                  <option value="user">User</option>
-                                  @if (access.admin_supported) {
-                                    <option value="admin">Admin</option>
-                                  }
-                                </select>
-                                @if (person.state !== 'active') { <span class="hint">Disabled; no access can be granted.</span> }
-                              </label>
-                            }
-                          </fieldset>
-                          @if (!accessSelectionComplete()) {
-                            <p class="hint" role="status">Choose a role, including “No access”, for each active person before installing.</p>
-                          }
-                        } @else {
-                          <p class="hint">There are no managed people yet. The owner will have full access.</p>
-                        }
-                      }
-                      @case ('open') {
-                        <p>This verified app is open and has no managed-person access choices. The owner retains Homestead management access.</p>
-                      }
-                      @case ('self-managed') {
-                        <p class="hint" role="status">{{ access.notice ?? 'This app keeps its own accounts. Homestead does not control who can sign in to it; create accounts in the app itself.' }}</p>
-                      }
-                      @case ('bootstrap') {
-                        <p>This app will start in its owner bootstrap mode. Managed-person access can be chosen after setup.</p>
-                      }
-                      @case ('unavailable') {
-                        <app-state-message kind="error" headline="Access cannot be enforced for this app." [detail]="access.reason ?? 'The installation is unavailable until an access integration is ready.'" />
-                      }
-                    }
-                  }
-                  @if (filesLink(); as fl) {
-                    <h4>Files in Nextcloud</h4>
-                    <ul aria-label="Nextcloud links for files">
-                      @for (line of fl.lines; track line) {
-                        <li>{{ line }}</li>
-                      }
-                    </ul>
-                    <p class="hint">
-                      Once {{ m.Title }} is set up, documents go to {{ fl.base_url }}, folder {{ fl.root }}@if (fl.new_link) {, as account {{ fl.account }} with an app password Homestead creates}.
-                      Re-link or unlink on the Craft files page.
-                    </p>
-                  }
-                  <h4>Homestead will leave alone</h4>
-                  <ul>
-                    @for (line of s.leftAlone; track line) {
-                      <li>{{ line }}</li>
-                    }
-                  </ul>
-                </app-permit>
-
-                @if (publish()) {
-                  @if (publicPlan(); as p) {
-                    <app-permit [heading]="'Publish ' + (p.path && p.url ? p.url : p.hostname)" [digest]="p.digest" [label]="'Public address plan for ' + m.Title">
-                      @if (p.path) {
-                        <p>
-                          Once {{ m.Title }} is installed, publish <span class="mono">{{ p.url }}</span> through the
-                          tunnel {{ p.tunnel }}, under the dashboard's public name. No DNS record changes.
-                        </p>
-                      } @else {
-                      <p>
-                        Once {{ m.Title }} is installed, publish <span class="mono">{{ p.hostname }}</span> to
-                        {{ p.route }} through the tunnel {{ p.tunnel }}.
-                      </p>
-                      }
-                      <ul aria-label="DNS changes">
-                        @for (change of p.dns; track change.name + change.action + change.content) {
-                          <li>
-                            {{ change.action }}: {{ change.type }} <span class="mono">{{ change.name }}</span> to
-                            <span class="mono">{{ change.content }}</span>
-                            @for (old of change.replaces; track old.content) {
-                              <br />deletes {{ old.type }} {{ old.content }}
-                            }
-                          </li>
-                        }
-                        @for (line of p.app_settings ?? []; track line) {
-                          <li>{{ line }}</li>
-                        }
-                      </ul>
-                      <dl>
-                        <dt>Tunnel names before</dt><dd>{{ p.connector_before.join(', ') || 'none' }}</dd>
-                        <dt>Tunnel names after</dt><dd>{{ p.connector_after.join(', ') || 'none' }}</dd>
-                      </dl>
-                      @for (warning of p.warnings; track warning) {
-                        <p class="hint">{{ warning }}</p>
-                      }
-                    </app-permit>
-                    <p class="hint">Installing approves both plans. The public address is applied by its digest once {{ m.Title }} is installed; if its plan changed by then, you are asked again.</p>
-                  } @else if (publicPlanning()) {
-                    <app-loading [loading]="true" shape="lines"><span></span></app-loading>
-                  } @else {
-                    <app-state-message
-                      kind="error"
-                      headline="The public address could not be planned."
-                      [detail]="(publicPlanProblem() ?? 'Go back to the Address step to check the public name.') + ' Turn off Also publish at on the Address step to install without it.'"
-                    />
-                  }
-                }
-
-                @if (plan()?.Mounts?.length) {
-                  <h3>Where its data goes</h3>
-                  <ul class="plan-mounts">
-                    @for (mount of plan()!.Mounts!; track mount.Service + mount.Target) {
-                      <li>
-                        {{ mount.Service }} sees <code>{{ mount.Target }}</code>
-                        @if (mount.Ephemeral) {
-                          as temporary memory that is not kept
-                        } @else {
-                          at <code>{{ mount.Source }}</code>
-                          @if (mount.ReadOnly) {
-                            (read-only)
-                          }
-                        }
-                      </li>
-                    }
-                  </ul>
-                }
-
-                @if (plan()?.GPU; as gpuPlan) {
-                  <h3>Hardware video</h3>
-                  <label class="plan-gpu-switch">
-                    <input
-                      type="checkbox"
-                      name="gpu"
-                      [checked]="gpuPlan.Granted"
-                      [disabled]="gpuPlan.Available === 'none' || planning()"
-                      (change)="setGpu($any($event.target).checked)"
-                    />
-                    Use the host GPU for hardware video
-                    @if (gpuPlan.Available !== 'none') {
-                      ({{ gpuPlan.Available }})
-                    }
-                  </label>
-                  <p class="plan-gpu-note">{{ gpuPlan.Note }}</p>
-                }
-                @if (plan()?.GPUs?.length) {
-                  <ul class="plan-gpus">
-                    @for (gpu of plan()!.GPUs!; track gpu.Service) {
-                      <li>
-                        {{ gpu.Service }} uses the host GPU ({{ gpu.Kind }}{{ gpu.Use ? ', ' + gpu.Use : '' }})
-                        @if (gpu.Image) {
-                          with <code>{{ gpu.Image }}</code>
-                        }
-                        @if (gpu.Devices?.length) {
-                          through <code>{{ gpu.Devices!.join(', ') }}</code>
-                        }
-                      </li>
-                    }
-                  </ul>
-                }
-
-                <app-browser-advisories [advisories]="plan()?.BrowserAdvisories" />
-
-                @for (note of planNotes(); track note) {
-                  @if (!note.startsWith('browser capabilities')) {
-                    <p class="plan-note">{{ sentence(note) }}</p>
-                  }
-                }
-
-                <details>
-                  <summary>Raw plan</summary>
-                  <pre><code>{{ rawPlan() }}</code></pre>
-                </details>
-              }
-            </app-loading>
-            @if (craft() && craftBuilt() !== true && !planProblem() && !planning()) {
-              <p class="hint">
-                {{ m.Title }} is built on this appliance from a signed download, never pulled. Homestead
-                verifies the download first, builds it, then you install it.
-              </p>
-            }
+            <ng-container *ngTemplateOutlet="reviewBody; context: { quick: false }" />
           }
 
           @case ('install') {
@@ -1113,6 +1266,7 @@
           </div>
         }
       </section>
+      }
     }
   </app-loading>
 </section>

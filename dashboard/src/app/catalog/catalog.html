@@ -3,290 +3,145 @@
     <h1>Catalog</h1>
     <p class="masthead-fact">{{ fact() }}</p>
   </header>
-  <p>
-    Browse the curated apps for this appliance. Select one to review its
-    requirements before installation; installed apps remain ordinary Compose
-    projects.
-  </p>
+
+  <section class="field-panel catalog-toolbar" aria-label="Search and filter apps">
+    <div class="catalog-top">
+      <div class="catalog-search">
+        <label class="visually-hidden" for="catalog-search">Search apps</label>
+        <input
+          id="catalog-search"
+          type="search"
+          autocomplete="off"
+          [placeholder]="'Search ' + packages().length + ' apps'"
+          [value]="query()"
+          (input)="query.set($any($event.target).value)"
+        />
+      </div>
+      <div class="catalog-seg" role="group" aria-label="Show">
+        <button type="button" [attr.aria-pressed]="view() === 'all'" (click)="view.set('all')">All</button>
+        <button type="button" [attr.aria-pressed]="view() === 'installed'" (click)="view.set('installed')">
+          Installed · {{ installedCount() }}
+        </button>
+        @if (updateCount() > 0) {
+          <button type="button" [attr.aria-pressed]="view() === 'updates'" (click)="view.set('updates')">
+            Updates · {{ updateCount() }}
+          </button>
+        }
+      </div>
+    </div>
+    @if (chips().length > 1) {
+      <div class="catalog-chips" role="group" aria-label="Category">
+        <button type="button" class="catalog-chip" [attr.aria-pressed]="category() === 'all'" (click)="category.set('all')">All</button>
+        @for (chip of chips(); track chip.id) {
+          <button type="button" class="catalog-chip" [attr.aria-pressed]="category() === chip.id" (click)="category.set(chip.id)">
+            {{ chip.label }}
+          </button>
+        }
+      </div>
+    }
+  </section>
 
   @if (error()) {
     <app-state-message kind="error" [headline]="error()" />
   }
 
-  @if (bundles().length > 0) {
-    <section class="field-panel" aria-label="Catalog bundles">
-      <h2>Bundles</h2>
-      <p>Combined memory and storage for each curated set, graded against this appliance.</p>
-      <ul>
-        @for (bundle of bundles(); track bundle.Bundle) {
-          <li>
-            <strong>{{ bundle.Title }}</strong> — {{ bundle.Blurb }}
-            <p>{{ bundle.Detail }}</p>
-            <ul>
-              @for (member of bundle.Members ?? []; track member.Name) {
-                <li>{{ member.Name }}{{ member.Available ? '' : ' (not in the catalog yet)' }}</li>
-              }
-              @for (storage of bundle.Storage ?? []; track storage.Class) {
-                <li>
-                  {{ storage.Class }} storage:
-                  @if (storage.Known) {
-                    {{ storage.Needed }} bytes needed, {{ storage.Free }} free
-                  } @else {
-                    {{ storage.Needed }} bytes needed; no assignment for this class
-                  }
-                </li>
-              }
-            </ul>
-            @if ((bundle.Missing ?? []).length > 0) {
-              <p>Not in the catalog yet: {{ bundle.Missing.join(', ') }}</p>
-            }
-          </li>
-        }
-      </ul>
-    </section>
-  }
-
   <app-loading [loading]="busy() && packages().length === 0" shape="list">
     @if (!(busy() && packages().length === 0)) {
+      @if (showShelf()) {
+        <section class="field-panel catalog-collections" aria-label="Collections">
+          <h2>Collections</h2>
+          <div class="catalog-shelf">
+            @for (c of collections(); track c.id) {
+              <button
+                type="button"
+                class="catalog-collection"
+                [title]="c.detail"
+                [attr.aria-pressed]="collection() === c.id"
+                (click)="pickCollection(c.id)"
+              >
+                <span class="catalog-stack" aria-hidden="true">
+                  @for (icon of c.icons; track icon.name) {
+                    <hs-app-icon class="app-icon app-icon-sm" [icon]="icon.icon" [name]="icon.name" [title]="icon.title" />
+                  }
+                </span>
+                <strong>{{ c.title }}</strong>
+                <span class="hint">{{ c.fact }}</span>
+              </button>
+            }
+          </div>
+        </section>
+      }
+
       <section class="field-panel" aria-label="Catalog apps">
-        @if (packages().length === 0 && !error()) {
-          <app-state-message
-            kind="empty"
-            headline="The catalog is empty."
-            detail="The catalog folder on the appliance is empty. Check that homestead-server can read it."
-          />
-        }
-        <ul class="catalog-list">
-          @for (pkg of packages(); track pkg.name) {
-            <li class="catalog-item">
-              <hs-app-icon class="app-icon" [icon]="pkg.icon" [name]="pkg.name" [title]="pkg.title" />
-              <div class="catalog-text">
-                <strong>{{ pkg.title }}</strong>
-                <span class="hint">Version {{ pkg.version }}</span>
-                @if (settingUp(pkg.name)) {
+      @if (packages().length === 0 && !error()) {
+        <app-state-message
+          kind="empty"
+          headline="The catalog is empty."
+          detail="The catalog folder on the appliance is empty. Check that homestead-server can read it."
+        />
+      }
+
+      @if (activeCollection(); as active) {
+        <p class="catalog-filter-note">
+          Showing the {{ active.title }} collection.
+          <button type="button" class="quiet" (click)="collection.set(null)">Clear collection</button>
+        </p>
+      }
+
+      <p class="visually-hidden" role="status">{{ resultsText() }}</p>
+
+      @if (visible().length === 0 && packages().length > 0) {
+        <app-state-message
+          kind="empty"
+          headline="No apps match."
+          detail="Try a different search or filter."
+          actionLabel="Clear filters"
+          (action)="clearFilters()"
+        />
+      }
+
+      <ul class="catalog-grid">
+        @for (pkg of visible(); track pkg.name) {
+          <li>
+            <article class="catalog-card" [attr.aria-labelledby]="'card-title-' + pkg.name">
+              <hs-app-icon class="app-icon app-icon-lg" [icon]="pkg.icon" [name]="pkg.name" [title]="pkg.title" />
+              <h3 [id]="'card-title-' + pkg.name"><a class="catalog-card-link" [routerLink]="['/admin/catalog', pkg.name]">{{ pkg.title }}</a></h3>
+              <span class="catalog-card-category">{{ categoryLabel(pkg.category) }}</span>
+              <p class="catalog-card-blurb">{{ pkg.blurb }}</p>
+              @if (pkg.setup && !settingUp(pkg.name)) {
+                <app-app-setup class="catalog-card-setup" [name]="pkg.name" [title]="pkg.title" (settled)="onSetupSettled(pkg.name, $event.status)" />
+              }
+              <div class="catalog-card-foot">
+                @if (settingUp(pkg.name) || pkg.setup === 'running') {
                   <span class="badge badge-pending">Setting up</span>
                 } @else if (pkg.setup === 'stopped') {
                   <span class="badge badge-warn">Setup stopped</span>
-                } @else if (pkg.setup === 'running') {
-                  <span class="badge badge-pending">Setting up</span>
+                } @else if (pkg.installed && pkg.update) {
+                  <span class="badge badge-warn">Update ready</span>
                 } @else if (pkg.installed) {
                   <span class="badge badge-ok">Installed</span>
                 } @else {
-                  <span class="badge">Not installed</span>
+                  <span></span>
                 }
-                <p>{{ pkg.blurb }}</p>
-                @if (pkg.setup && !settingUp(pkg.name)) {
-                  <app-app-setup [name]="pkg.name" [title]="pkg.title" (settled)="onSetupSettled(pkg.name, $event.status)" />
-                }
-              </div>
-              <div class="catalog-actions">
                 @if (settingUp(pkg.name)) {
-                  <a class="button primary" [routerLink]="['/admin/catalog', pkg.name, 'install']">Continue setting up {{ pkg.title }}</a>
-                }
-                @if (pkg.installed) {
-                  <button
-                    type="button"
-                    [attr.aria-expanded]="selected()?.Name === pkg.name"
-                    [attr.aria-controls]="'manage-' + pkg.name"
-                    (click)="toggle(pkg.name)"
-                  >
-                    Manage {{ pkg.title }}
-                  </button>
-                  <app-uninstall-app [name]="pkg.name" [title]="pkg.title" (uninstalled)="onUninstalled(pkg.name)" />
+                  <a class="button primary" [routerLink]="['/admin/catalog', pkg.name, 'install']">
+                    Continue<span class="visually-hidden"> setting up {{ pkg.title }}</span>
+                  </a>
+                } @else if (pkg.installed) {
+                  <a class="button" [routerLink]="['/admin/catalog', pkg.name]">
+                    Manage<span class="visually-hidden"> {{ pkg.title }}</span>
+                  </a>
                 } @else {
-                  <a class="button primary" [routerLink]="['/admin/catalog', pkg.name, 'install']">Install {{ pkg.title }}</a>
+                  <a class="button primary" [routerLink]="['/admin/catalog', pkg.name, 'install']">
+                    Get<span class="visually-hidden"> {{ pkg.title }}</span>
+                  </a>
                 }
               </div>
-              @if (selected(); as manifest) {
-                @if (manifest.Name === pkg.name) {
-                  <section class="catalog-manage" [id]="'manage-' + pkg.name" [attr.aria-labelledby]="'manage-heading-' + pkg.name">
-                    <h2 [id]="'manage-heading-' + pkg.name">Manage {{ manifest.Title }}</h2>
-                    <p>
-                      Change the settings {{ manifest.Title }} starts with, or manage the passwords Homestead keeps for
-                      it.
-                      <button type="button" class="quiet" (click)="close()">Close</button>
-                    </p>
+            </article>
+          </li>
+        }
+      </ul>
 
-                    @if (operationId(); as id) {
-                      <app-operation-progress [id]="id" />
-                    }
-
-                    @if (localNames().length > 0) {
-                      <h3>Local names</h3>
-                      <p>
-                        On your network, {{ manifest.Title }} answers at
-                        @for (name of localNames(); track name; let last = $last) {
-                          <a class="mono" [href]="'https://' + name" target="_blank" rel="noopener">{{ name }}</a>{{ last ? '.' : ', ' }}
-                        }
-                        <a routerLink="/admin/names">About names</a>
-                      </p>
-                    }
-
-                    @if (manifest.Works?.length) {
-                      <h3>Works with</h3>
-                      @for (group of worksByLevel(manifest.Works); track group.level) {
-                        <h4>{{ group.level }}</h4>
-                        <ul>
-                          @for (work of group.works; track work.Kind + work.Target) {
-                            <li>
-                              {{ work.Kind }}:
-                              <button type="button" class="quiet" (click)="select(work.Target)">
-                                {{ work.Title || work.Target }}
-                              </button>
-                              — {{ work.Note }}
-                            </li>
-                          }
-                        </ul>
-                      }
-                    }
-
-                    <app-app-move [name]="manifest.Name" [title]="manifest.Title" (moved)="onMoved(manifest.Name)" />
-
-                    <app-read-links [name]="manifest.Name" [title]="manifest.Title" />
-
-                    @if (manifest.Name !== 'authentik') {
-                      <h3>Public address</h3>
-                      <app-app-public [name]="manifest.Name" [title]="manifest.Title" [refresh]="moves()" />
-                    }
-
-                    @if (manifest.SSO?.oidc) {
-                      <h3>Sign-in with Authentik</h3>
-                      <app-app-sign-in [name]="manifest.Name" [title]="manifest.Title" />
-                    }
-
-                    <h3>Settings</h3>
-                    <ul>
-                      @for (row of configRows(); track $index) {
-                        <li>
-                          <input
-                            aria-label="Service"
-                            [value]="row.service"
-                            (input)="patchConfigRow($index, { service: $any($event.target).value })"
-                          />
-                          <input
-                            aria-label="Key"
-                            [value]="row.key"
-                            (input)="patchConfigRow($index, { key: $any($event.target).value })"
-                          />
-                          <input
-                            aria-label="Value"
-                            [value]="row.value"
-                            (input)="patchConfigRow($index, { value: $any($event.target).value })"
-                          />
-                        </li>
-                      }
-                    </ul>
-                    <button type="button" (click)="addConfigRow(false)">Add a setting</button>
-                    <h4>Settings to remove</h4>
-                    <ul>
-                      @for (row of unsetRows(); track $index) {
-                        <li>
-                          <input
-                            aria-label="Service"
-                            [value]="row.service"
-                            (input)="patchUnsetRow($index, { service: $any($event.target).value })"
-                          />
-                          <input
-                            aria-label="Key"
-                            [value]="row.key"
-                            (input)="patchUnsetRow($index, { key: $any($event.target).value })"
-                          />
-                        </li>
-                      }
-                    </ul>
-                    <button type="button" (click)="addConfigRow(true)">Add a setting to remove</button>
-                    <button type="button" class="primary" (click)="applyConfig()" [disabled]="busy()">Apply configuration</button>
-
-                    @if (appSecrets().length > 0) {
-                      <h3>Secrets</h3>
-                      <p class="plan-note">
-                        Secret-backed variables reach containers as owner-only files, never environment values.
-                        Registering an existing password adopts it without regenerating the stack.
-                      </p>
-                      <ul>
-                        @for (secret of appSecrets(); track secret.name) {
-                          <li>
-                            <strong>{{ secret.name }}</strong>
-                            {{ secret.present ? 'present' : 'missing' }} ({{ secret.services?.length ? secret.services.join(', ') : 'kept by Homestead' }})
-                            @if (secret.note) {
-                              <span class="hint">{{ secret.note }}</span>
-                            }
-                            @if (secret.reveal && secret.present) {
-                              <button type="button" (click)="askReveal(secret.name)" [disabled]="busy()">Reveal</button>
-                            }
-                            @if (revealed(); as shown) {
-                              @if (shown.name === secret.name) {
-                                <span class="revealed-secret">
-                                  <code class="mono" [attr.aria-label]="'Value of ' + secret.name">{{ shown.value }}</code>
-                                  <button type="button" class="quiet" (click)="hideRevealed()">Hide</button>
-                                </span>
-                              }
-                            }
-                            <input
-                              type="password"
-                              autocomplete="off"
-                              [attr.aria-label]="'Existing value for ' + secret.name"
-                              [value]="secretValues()[secret.name] ?? ''"
-                              (input)="patchSecretValue(secret.name, $any($event.target).value)"
-                            />
-                            <button type="button" (click)="registerSecret(secret.name)" [disabled]="busy()">
-                              Register existing value
-                            </button>
-                            @if (!secret.immutable && secret.present && secret.wired) {
-                              <button type="button" (click)="rotateSecret(secret.name)" [disabled]="busy()">
-                                Rotate
-                              </button>
-                            }
-                          </li>
-                        }
-                      </ul>
-                      <label>
-                        <input
-                          type="checkbox"
-                          [checked]="skipVerify()"
-                          (change)="skipVerify.set($any($event.target).checked)"
-                        />
-                        Skip verification against the running database
-                      </label>
-                      <label>
-                        <input
-                          type="checkbox"
-                          [checked]="force()"
-                          (change)="force.set($any($event.target).checked)"
-                        />
-                        Overwrite an existing value without verification
-                      </label>
-                      @if (canAdopt()) {
-                        <p class="plan-note">
-                          This stack was installed before secret-backed variables. Register each secret's existing
-                          value first, then adopt: only the secret wiring is regenerated, never your data or
-                          passwords.
-                        </p>
-                        <button type="button" (click)="adoptSecrets()" [disabled]="busy()">Adopt secrets</button>
-                      }
-                      @if (secretNotice() !== null) {
-                        <p>{{ secretNotice() }}</p>
-                      }
-                      @if (confirmingReveal(); as pending) {
-                        <app-dialog heading="Show this password?" (dismissed)="cancelReveal()">
-                          <p>
-                            Homestead shows <strong>{{ pending }}</strong> on this screen once. The reveal is
-                            recorded in the audit log (without the value). Make sure no one is reading over your
-                            shoulder.
-                          </p>
-                          <div class="dialog-actions">
-                            <button type="button" class="primary" (click)="confirmReveal()" [disabled]="busy()">Show it</button>
-                            <button type="button" class="quiet" (click)="cancelReveal()" [disabled]="busy()">Cancel</button>
-                          </div>
-                        </app-dialog>
-                      }
-                    }
-                  </section>
-                }
-              }
-            </li>
-          }
-        </ul>
       </section>
     }
   </app-loading>

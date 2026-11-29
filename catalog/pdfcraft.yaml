@@ -10,7 +10,7 @@ version: 0.8.0
 title: PdfCraft
 blurb: PDF workbench that runs in your browser.
 description: PdfCraft is a PDF workbench that reads, organizes, combines, splits and secures PDF files. It runs entirely in the browser from a small web server on your appliance, so there is nothing to install on your devices and your documents are never uploaded. Files stay in your browser and download to your device; the app keeps nothing on the appliance. It is served over your local network with a certificate from your Homestead internal CA.
-category: productivity
+category: craft
 icon: mdi:file-pdf-box
 services:
 - name: pdfcraft

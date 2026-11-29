@@ -10,7 +10,7 @@ version: 0.7.0
 title: SoundCraft
 blurb: Digital audio workstation for recording, editing and mixing in your browser.
 description: SoundCraft is a digital audio workstation with an edit window, a mixer with sends and automation, MIDI and common audio file formats. It runs entirely in the browser from a small web server on your appliance, so there is nothing to install on your devices. Sessions stay in your browser and export to your device; the app keeps nothing on the appliance. Large audio files are held by the browser, so long multitrack sessions need a device with enough memory. It needs a recent browser with WebGL2 (WebGPU is used when available) and audio output; the appliance cannot check these, so Homestead lists them as advisories only. It is served over your local network.
-category: productivity
+category: craft
 icon: mdi:waveform
 services:
 - name: soundcraft

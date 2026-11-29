@@ -134,6 +134,9 @@ On a public dashboard name, the People step-up routes accept a fresh Authentik s
 ## Amended by ADR-050
 The dashboard's Authentik application is also bound to a Homestead-owned `homestead-people` group of every active person, so people can reach their apps page. ADR-050 holds the substance.
 
+## Amended 2026-11-29 (S528)
+Installing an app defaults every managed person to "No access"; the install step no longer forces a role choice per person. The owner (the claimer) always has full access. The owner can grant roles in the install step or later on People or the app page. Defaulting to none keeps apps closed by default. The dashboard sends explicit "none" choices; the API and its validation are unchanged.
+
 ## Consequences
 - The Authentik-side plan grows from two objects to groups, bindings and a
   property mapping per app. It stays idempotent and re-plannable.

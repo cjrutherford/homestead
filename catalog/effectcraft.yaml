@@ -10,7 +10,7 @@ version: 0.10.0
 title: EffectCraft
 blurb: Motion graphics and visual effects compositor that runs in your browser.
 description: EffectCraft is a motion graphics and visual effects compositor with layers, keyframes, tracking, keying, audio effects and a render queue. It runs entirely in the browser from a small web server on your appliance, so there is nothing to install on your devices. Projects and imported media stay in your browser's storage and export to your device; the app keeps nothing on the appliance, and its service worker lets it start offline after the first visit. Large media is held by the browser, so heavy compositions need a device with plenty of memory. It needs a recent browser with WebGPU, WebCodecs and audio output; the appliance cannot check these, so Homestead lists them as advisories only. It is served over your local network.
-category: productivity
+category: craft
 icon: mdi:movie-open-star-outline
 services:
 - name: effectcraft

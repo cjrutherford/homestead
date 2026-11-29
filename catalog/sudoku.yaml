@@ -17,7 +17,7 @@ description: Sudoku is the classic number puzzle in the browser, with four
   Authentik; until the owner sets up sign-in the app serves nothing. Nothing in
   it goes online, and there is no link to other sites. It is served over your
   local network with a certificate from your Homestead internal CA.
-category: media
+category: games
 icon: mdi:image-multiple
 services:
 - name: sudoku

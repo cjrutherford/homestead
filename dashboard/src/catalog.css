@@ -4,22 +4,154 @@
  * carry it). Rules in docs/architecture/DASHBOARD_DESIGN.md.
  */
 
-/* Catalog list: one row per app, actions on the right, stacked on a phone. */
-.catalog-list {
+/* Catalog browse (S525): search and filters on top, collections, then a grid of app cards. */
+.catalog-toolbar {
+  display: grid;
+  gap: var(--spacing-md);
+}
+
+.catalog-toolbar .catalog-chips {
+  margin: 0;
+}
+
+.catalog-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm) var(--spacing-md);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.catalog-search {
+  flex: 1 1 14rem;
+  max-width: 26rem;
+}
+
+.catalog-search input {
+  width: 100%;
+  border-radius: var(--radius-pill);
+}
+
+.catalog-seg {
+  display: inline-flex;
+  padding: 3px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+}
+
+.catalog-seg button,
+.catalog-chip {
+  border-radius: var(--radius-pill);
+  min-height: 0;
+  box-shadow: none;
+}
+
+.catalog-seg button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted-strong);
+}
+
+.catalog-seg button[aria-pressed='true'] {
+  background: var(--surface-raised);
+  color: var(--foreground);
+  font-weight: 700;
+  border-color: var(--border);
+}
+
+.catalog-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  margin: var(--spacing-sm) 0 var(--spacing-lg);
+}
+
+.catalog-chip {
+  background: transparent;
+  color: var(--muted-strong);
+}
+
+.catalog-chip[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+  font-weight: 700;
+}
+
+.catalog-shelf,
+.catalog-grid {
+  display: grid;
+  gap: var(--spacing-md);
   margin: 0 0 var(--spacing-lg);
   padding: 0;
   list-style: none;
-  display: grid;
-  gap: var(--spacing-sm);
 }
 
-.catalog-item {
+.catalog-shelf {
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+}
+
+.catalog-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(14.5rem, 100%), 1fr));
+}
+
+.catalog-grid > li {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-sm) var(--spacing-lg);
-  align-items: center;
-  justify-content: space-between;
   margin: 0;
+}
+
+.catalog-collection {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md);
+  text-align: left;
+  background: linear-gradient(135deg, var(--surface-raised), var(--surface));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+
+.catalog-collection[aria-pressed='true'] {
+  border-color: var(--primary);
+  border-width: 2px;
+}
+
+.catalog-stack {
+  display: flex;
+}
+
+.catalog-stack .app-icon-sm + .app-icon.app-icon-sm {
+  margin-inline-start: calc(var(--spacing-sm) * -1);
+}
+
+.app-icon.app-icon-sm {
+  width: 2.125rem;
+  height: 2.125rem;
+  border: 2px solid var(--surface);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-xs);
+}
+
+.app-icon.app-icon-lg {
+  grid-row: span 2;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: var(--radius-panel);
+  font-size: var(--font-size-lg);
+}
+
+.catalog-filter-note {
+  margin: 0 0 var(--spacing-md);
+}
+
+.catalog-card {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--spacing-xs) var(--spacing-md);
+  align-content: start;
   padding: var(--spacing-md);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -27,38 +159,246 @@
   box-shadow: var(--elevation-plate);
 }
 
-.catalog-text {
-  flex: 1 1 18rem;
+.catalog-card h3 {
+  align-self: end;
+  margin: 0;
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.catalog-card-category {
+  align-self: start;
+  font-size: var(--font-size-xs);
+  color: var(--muted);
+}
+
+.catalog-card-blurb {
+  grid-column: 1 / -1;
+  margin: var(--spacing-sm) 0;
+  color: var(--muted-strong);
+  font-size: var(--font-size-sm);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.catalog-card-address {
+  grid-column: 1 / -1;
+  margin: 0 0 var(--spacing-sm);
+  font-size: var(--font-size-sm);
+  color: var(--muted-strong);
   min-width: 0;
 }
 
-.catalog-text p {
-  margin: var(--spacing-xs) 0 0;
+.catalog-card-address code {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.catalog-text .hint {
-  margin-inline: var(--spacing-xs);
+.catalog-card-setup {
+  grid-column: 1 / -1;
 }
 
-.catalog-actions {
+.catalog-card-foot {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: var(--spacing-sm);
+  align-items: center;
+  justify-content: space-between;
+  align-self: end;
+  margin-top: auto;
+}
+
+/* Cards that fill a fixed set of rows keep their footer on the bottom edge of the row. */
+.catalog-card-spread {
+  grid-template-rows: repeat(4, auto) 1fr;
+}
+
+.catalog-card-spread .catalog-card-foot {
+  grid-row: 5;
+}
+
+/* The whole card opens the app page: the title link stretches over it, and the
+   controls that sit on the card keep their own click targets above it. */
+.catalog-card {
+  position: relative;
+}
+
+.catalog-card-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.catalog-card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-panel);
+}
+
+.catalog-card-link:hover {
+  text-decoration: underline;
+}
+
+.catalog-card-link:focus-visible {
+  outline: none;
+}
+
+.catalog-card-link:focus-visible::after {
+  outline: 2px solid var(--focus-ring, var(--primary));
+  outline-offset: 2px;
+}
+
+.catalog-card-foot,
+.catalog-card-setup {
+  position: relative;
+}
+
+/* The app page (S526): hero, facts row and tabs. */
+.app-back {
+  margin: 0 0 var(--spacing-sm);
+}
+
+.app-hero {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--spacing-lg);
+  align-items: center;
+}
+
+.app-icon.app-icon-hero {
+  width: 6rem;
+  height: 6rem;
+  border-radius: var(--radius-panel);
+  font-size: var(--font-size-xl, 2rem);
+}
+
+.app-hero-text h1 {
+  margin: 0;
+}
+
+.app-hero-tags {
   display: flex;
   flex-wrap: wrap;
   gap: var(--spacing-sm);
   align-items: center;
+  margin: var(--spacing-xs) 0 0;
 }
 
-/* The Manage panel opens inside its card, below the card's own row,
-   so the settings stay next to the app they change. */
-.catalog-manage {
-  flex: 1 1 100%;
-  min-width: 0;
-  margin-top: var(--spacing-sm);
-  padding-top: var(--spacing-md);
-  border-top: 1px solid var(--border);
+.app-update-note {
+  margin: 0 0 var(--spacing-md);
+  padding: var(--spacing-sm) var(--spacing-md);
+  border-radius: var(--radius-md, 0.5rem);
+  color: var(--warn-text);
+  background: var(--warn-bg);
 }
 
-.catalog-manage h2 {
-  margin-top: 0;
+.app-update-note a {
+  color: inherit;
+  font-weight: 600;
+}
+
+.app-hero-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  align-items: stretch;
+  min-width: 10rem;
+}
+
+.app-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--spacing-md);
+  margin: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.app-facts > div,
+.app-facts > div + div {
+  display: block;
+  padding: 0;
+  border: 0;
+}
+
+.app-facts dt,
+.app-facts > div > dt {
+  padding: 0;
+  text-align: start;
+  border: 0;
+  font-size: var(--font-size-xs);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.app-facts dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.app-about {
+  max-width: 70ch;
+  color: var(--muted-strong);
+}
+
+.app-more summary {
+  cursor: pointer;
+  color: var(--primary);
+}
+
+.app-services {
+  padding-inline-start: var(--spacing-lg);
+}
+
+.app-services .hint {
+  margin-inline-start: var(--spacing-sm);
+}
+
+.app-tabs {
+  display: flex;
+  gap: var(--spacing-xs);
+  margin-bottom: var(--spacing-md);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.app-tab {
+  flex: none;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  box-shadow: none;
+  margin-bottom: -1px;
+  color: var(--muted-strong);
+}
+
+.app-tab[aria-selected='true'] {
+  color: var(--foreground);
+  font-weight: 700;
+  border-bottom-color: var(--primary);
+}
+
+@media (max-width: 40rem) {
+  .app-hero {
+    grid-template-columns: auto 1fr;
+  }
+
+  .app-hero-actions {
+    grid-column: 1 / -1;
+  }
+
+  .app-facts {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 /* Wizard steps: a numbered row. Done steps are filled, the current one is outlined heavier. */
@@ -175,3 +515,56 @@
   margin-bottom: var(--spacing-md);
 }
 
+
+/* S527: the short "Get" step. */
+.app-hero h1:focus,
+.app-hero h1:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.get-panel,
+.get-review,
+.get-install {
+  max-width: 44rem;
+}
+
+.get-panel h2 {
+  margin: var(--spacing-lg) 0 var(--spacing-sm);
+  font-size: var(--font-size-lg);
+}
+
+.get-panel h2:first-child {
+  margin-top: 0;
+}
+
+.get-review > summary {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.get-review > summary::before {
+  content: '';
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-inline-end: var(--spacing-sm);
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.get-review[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.get-review[open] > summary {
+  margin-bottom: var(--spacing-md);
+}
+
+.get-summary {
+  margin: 0;
+  color: var(--muted);
+}

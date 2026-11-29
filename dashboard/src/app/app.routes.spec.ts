@@ -21,6 +21,7 @@ const ADMIN_PATHS = [
   'firewall',
   'catalog',
   'catalog/:name/install',
+  'catalog/:name',
   'updates',
   'data',
   'advanced',

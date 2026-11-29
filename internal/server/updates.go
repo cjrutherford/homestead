@@ -159,7 +159,6 @@ func planPackage(catalogDir string, client *docker.Client, r *http.Request, name
 }
 
 func handleUpdatesList(st *store.Store, catalogDir string, client *docker.Client, craftPipe func() *craft.Pipeline) http.HandlerFunc {
-	_ = st
 	return func(w http.ResponseWriter, r *http.Request) {
 		entries, err := catalog.Load(catalogDir)
 		if err != nil {
@@ -173,6 +172,10 @@ func handleUpdatesList(st *store.Store, catalogDir string, client *docker.Client
 				http.Error(w, err.Error(), http.StatusBadGateway)
 				return
 			}
+			// Each successful plan is recorded on its own (S529); a later
+			// failure leaves the earlier results, and a failed package
+			// keeps its previous record.
+			recordUpdateCheck(st, name, installed, plan)
 			out = append(out, packageUpdate{Package: name, Installed: installed, Plan: plan, Craft: craftUpdates(craftPipe(), plan)})
 		}
 		if out == nil {

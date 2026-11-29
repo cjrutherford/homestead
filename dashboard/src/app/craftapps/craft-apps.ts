@@ -4,6 +4,7 @@ import { ApiService, CraftApp } from '../core/api.service';
 import { RouterLink } from '@angular/router';
 import { StateMessage } from '../state/state-message';
 import { Loading } from '../ui/loading';
+import { AppIcon } from '../ui/app-icon';
 
 /**
  * Craft apps start page (S281, ADR-031): the installed craft apps with
@@ -13,7 +14,7 @@ import { Loading } from '../ui/loading';
  * an app shows on the next load.
  */
 @Component({
-  imports: [Loading, StateMessage, RouterLink],
+  imports: [Loading, StateMessage, RouterLink, AppIcon],
   selector: 'app-craft-apps',
   templateUrl: './craft-apps.html',
 })
@@ -21,6 +22,7 @@ export class CraftApps implements OnInit {
   private readonly api = inject(ApiService);
 
   protected readonly apps = signal<CraftApp[]>([]);
+  protected readonly icons = signal<Record<string, string>>({});
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
 
@@ -31,6 +33,11 @@ export class CraftApps implements OnInit {
   load(): void {
     this.loading.set(true);
     this.error.set(null);
+    // Icons come from the catalog list the dashboard already fetches; a failure keeps the letter.
+    this.api.catalogPackages().subscribe({
+      next: (pkgs) => this.icons.set(Object.fromEntries(pkgs.map((p) => [p.name, p.icon]))),
+      error: () => undefined,
+    });
     this.api.craftApps().subscribe({
       next: (result) => {
         this.apps.set(result.apps);

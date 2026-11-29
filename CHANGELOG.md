@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.9
+
+- The Craft apps page now shows its apps as the same cards as the catalog, with Open (or Add an address) on each card and a link to the app page.
+- The catalog now shows which apps have an update ready: an Updates segment next to Installed, an Update ready pill on the app card and an Update ready fact with a link to Updates on the app page, all from the last update check (nothing is checked until the Updates page runs one); `homesteadctl apps list` marks them too.
+- Installing an app now gives every person No access by default (the owner always has full access); you can grant roles in the install step or later on People, and Install is no longer blocked until each person is chosen.
+- Installing an app is now one short "Get" step at the same address: the few choices that matter (where to keep files, who can use it, sign-in with Authentik, publishing to the internet), a one-line summary and an Install button, with the full plan under "Review everything that will change" and the old step-by-step flow behind "Advanced options".
+- Every catalog app now has its own page with a hero, facts and Overview, Access, Settings, Secrets and Advanced tabs; the catalog cards link to it and the old inline Manage panel is gone.
+- The admin Catalog now browses like an app store: search, an Installed filter, category chips (Craft office, Media, System and more), a Collections shelf for the curated bundles and a grid of app cards with Get or Manage. Solitaire and Sudoku are filed under Games, and the craft apps under Craft office.
+
 ## 0.0.8
 
 - Homestead now shows and links the `.local` names (`homestead.local`, `<app>.local`) everywhere, because they work on your network with no router setup. The `.lan` names are still served as an optional alias, listed on the Names page with the resolver that needs router DNS.

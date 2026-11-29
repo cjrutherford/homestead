@@ -24,6 +24,7 @@ const PAGES: Record<string, string> = {
   firewall: 'firewall/firewall.html',
   catalog: 'catalog/catalog.html',
   'catalog/:name/install': 'catalog/install-wizard.html',
+  'catalog/:name': 'catalog/app-page/app-page.html',
   updates: 'updates/updates.html',
   data: 'data/data-migration.html',
   advanced: 'advanced/advanced.html',
@@ -64,6 +65,7 @@ const GROUND: [string, string][] = [
   ['app-craft-images', 'a sub-page with its own masthead and fields (checked below)'],
   ['app-state-message:not([kind="empty"])', 'page-level errors and notices are messages, not sections'],
   ['p', 'one line of page prose under the masthead'],
+  ['ng-template', 'a template renders inside a field where it is used'],
 ];
 
 /** Wrappers that are not boxes of their own: their children are on the ground. */
@@ -112,13 +114,13 @@ function flat(root: Element): string[] {
   return out;
 }
 
-/** h2s that do not open a field of their own (a catalog card's Manage panel counts, S321). */
+/** h2s that do not open a field of their own . */
 function looseHeadings(root: Element): string[] {
   return Array.from(root.querySelectorAll('h2'))
     .filter((h2) => !h2.closest(OWN_HEADINGS))
     .filter((h2) => {
       const parent = h2.parentElement!;
-      const opens = parent.matches('.field-panel, .catalog-manage') && parent.firstElementChild === h2;
+      const opens = parent.matches('.field-panel') && parent.firstElementChild === h2;
       return !opens && !h2.closest('.gate');
     })
     .map((h2) => h2.textContent!.trim().replace(/\s+/g, ' '));

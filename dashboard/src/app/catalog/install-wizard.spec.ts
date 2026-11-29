@@ -185,6 +185,8 @@ describe('InstallWizard', () => {
       edgeRoutes?: unknown[];
       /** Leave S390 access planning on HTTP for request/response assertions. */
       accessApi?: boolean;
+      /** S527: open on the short Get step instead of the full steps. */
+      quick?: boolean;
     } = {},
   ) {
     const name = manifest['Name'] as string;
@@ -193,7 +195,13 @@ describe('InstallWizard', () => {
         provideRouter([]),
         provideHttpClient(withInterceptors([workOrderInterceptor])),
         provideHttpClientTesting(),
-        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ name })) } },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            paramMap: of(convertToParamMap({ name })),
+            snapshot: { queryParamMap: convertToParamMap(options.quick ? {} : { steps: 'full' }) },
+          },
+        },
       ],
     });
     streams = new Map();
@@ -740,7 +748,7 @@ describe('InstallWizard', () => {
       expect(c().reach()).toBe('checking');
     });
 
-    it('requires explicit choices, pins disabled people to none, and uses the admin install route', () => {
+    it('defaults everyone to No access, pins disabled people to none, and uses the admin install route', () => {
       start(CRAFT, { craft: { images: [{ app: 'gridcraft', version: '0.7.0', present: true, match: true }], verdicts: [] }, accessApi: true });
       to('review');
       http.expectOne('/api/v1/catalog/gridcraft/plan').flush(plan('gridcraft', { access: {
@@ -756,20 +764,18 @@ describe('InstallWizard', () => {
       } } }));
       fixture.detectChanges();
       const el = fixture.nativeElement as HTMLElement;
-      expect(text()).toContain('Choose a role for every managed person');
+      expect(text()).toContain('Everyone starts with No access');
       expect(text()).toContain('Sam Lee (sam)');
       const signIn = el.querySelector('input[name="sign-in-wanted"]') as HTMLInputElement;
       expect(signIn.checked).toBe(true);
       expect(signIn.disabled).toBe(true);
-      expect(button('Install GridCraft')!.disabled).toBe(true);
       const sam = el.querySelector('select[name="access-4"]') as HTMLSelectElement;
+      const alex = el.querySelector('select[name="access-6"]') as HTMLSelectElement;
+      expect(sam.value).toBe('none');
+      expect(alex.value).toBe('none');
+      expect(button('Install GridCraft')!.disabled).toBe(false);
       sam.value = 'admin';
       sam.dispatchEvent(new Event('change'));
-      fixture.detectChanges();
-      expect(button('Install GridCraft')!.disabled).toBe(true);
-      const alex = el.querySelector('select[name="access-6"]') as HTMLSelectElement;
-      alex.value = 'none';
-      alex.dispatchEvent(new Event('change'));
       fixture.detectChanges();
       const disabled = el.querySelector('select[name="access-5"]') as HTMLSelectElement;
       expect(disabled.disabled).toBe(true);
@@ -858,8 +864,8 @@ describe('InstallWizard', () => {
         ],
       }, sign_in: signIn }));
       fixture.detectChanges();
-      expect(((fixture.nativeElement as HTMLElement).querySelector('select[name="access-4"]') as HTMLSelectElement).value).toBe('');
-      expect(button('Install GridCraft')!.disabled).toBe(true);
+      expect(((fixture.nativeElement as HTMLElement).querySelector('select[name="access-4"]') as HTMLSelectElement).value).toBe('none');
+      expect(button('Install GridCraft')!.disabled).toBe(false);
     });
 
     it('lists the Nextcloud link in the review and approves it with the install (S326)', () => {
@@ -1433,6 +1439,181 @@ describe('InstallWizard', () => {
     expect(assign.request.body).toEqual({ class: 'application', mountpoint: '/mnt/big', actor: 'owner' });
     assign.flush({ Class: 'application', Mountpoint: '/mnt/big', Actor: 'owner', CreatedAt: '' });
     http.expectOne('/api/v1/catalog/nextcloud/install').flush({ id: 50 });
+  });
+
+  describe('the short Get step (S527)', () => {
+    const el = () => fixture.nativeElement as HTMLElement;
+    const BUILT = { images: [{ app: 'gridcraft', version: '0.7.0', present: true, match: true }], verdicts: [] };
+    const TUNNEL = {
+      app: 'gridcraft', available: false, reason: 'Install GridCraft first.', tunnel_id: 'tid', tunnel: 'homestead',
+      routes: [], proposed: 'gridcraft.homestead.example.com', sign_in: false,
+    };
+    const SIGN_IN = {
+      offered: true,
+      token_kept: true,
+      plan: {
+        package: 'gridcraft', title: 'GridCraft', enabled: true, adapter: 'craft', provider: 'Homestead: GridCraft',
+        application: 'GridCraft', client_id: 'gridcraft', issuer: 'https://authentik.lan', redirect_uris: [],
+        app_settings: [], changes: [], warnings: [], digest: 'si1',
+      },
+    };
+    const MANAGED = {
+      mode: 'managed', admin_supported: true, people: [
+        { id: 4, display_name: 'Sam Lee', username: 'sam', state: 'active' },
+      ],
+    };
+
+    function planned(extra: Record<string, unknown> = {}) {
+      http.expectOne('/api/v1/catalog/gridcraft/plan').flush(plan('gridcraft', { digest: 'id1', ...extra }));
+      fixture.detectChanges();
+    }
+
+    it('opens on a short Get step for a craft app: hero, one-line summary, no steps rail, plan one click away', () => {
+      start(CRAFT, { quick: true, craft: BUILT });
+      planned();
+      expect(el().querySelector('h1')?.textContent).toContain('Get GridCraft');
+      expect(document.activeElement).toBe(el().querySelector('h1'));
+      expect(text()).toContain('Spreadsheet that runs in your browser.');
+      expect(el().querySelector('[data-get-summary]')?.textContent).toBe('Installs 1 service · 64 MB memory · reachable at gridcraft.local');
+      expect(el().querySelector('.wizard-steps')).toBeNull();
+      expect(el().querySelector('input[name="publish"]')).toBeNull();
+      expect(el().querySelector('select')).toBeNull();
+      expect(el().querySelector('a[href="/admin/catalog/gridcraft"]')?.textContent).toContain('GridCraft');
+      expect(button('Cancel')?.getAttribute('href')).toBe('/admin/catalog/gridcraft');
+      // The full plan sits in the disclosure.
+      const review = el().querySelector('details.get-review') as HTMLDetailsElement;
+      expect(review.querySelector('summary')?.textContent).toContain('Review everything that will change');
+      expect(review.open).toBe(false);
+      expect(review.querySelector('app-permit')?.textContent).toContain('Homestead will create');
+      expect(review.textContent).toContain('Raw plan');
+    });
+
+    it('sends the same install request the Review step sends', () => {
+      start(CRAFT, { quick: true, craft: BUILT });
+      planned();
+      expect(button('Install GridCraft')!.disabled).toBe(false);
+      button('Install GridCraft')!.click();
+      const install = http.expectOne('/api/v1/catalog/gridcraft/install');
+      expect(install.request.body.domain).toBe('lan');
+      expect(install.request.body.digest).toBe('id1');
+      expect(install.request.body.setup).toEqual({});
+      install.flush({ id: 7 });
+      fixture.detectChanges();
+      expect(c().current()).toBe('install');
+      expect(el().querySelector('h1')?.textContent).toContain('Install GridCraft');
+    });
+
+    it('builds a craft app that is not built yet, as the Review step does', () => {
+      start(CRAFT, { quick: true });
+      planned();
+      button('Verify and build GridCraft')!.click();
+      http.expectOne('/api/v1/craft/build').flush({ id: 9 });
+      fixture.detectChanges();
+      expect(c().current()).toBe('install');
+    });
+
+    it('offers the internet option only with a tunnel, plans it, and approves both with the install', () => {
+      start(CRAFT, { quick: true, craft: BUILT, publicStatus: TUNNEL });
+      planned();
+      const toggle = el().querySelector('input[name="publish"]') as HTMLInputElement;
+      expect(toggle.checked).toBe(false);
+      expect((el().querySelector('input[name="public-name"]') as HTMLInputElement).value).toBe('gridcraft.homestead.example.com');
+      toggle.checked = true;
+      toggle.dispatchEvent(new Event('change'));
+      planned();
+      const publicPlan = http.expectOne('/api/v1/catalog/gridcraft/public/plan');
+      expect(publicPlan.request.body).toEqual({ enabled: true, hostname: 'gridcraft.homestead.example.com', route: 'gridcraft.lan', before_install: true });
+      publicPlan.flush({
+        app: 'gridcraft', action: 'add', hostname: 'gridcraft.homestead.example.com', route: 'gridcraft.lan', tunnel: 'homestead', tunnel_id: 'tid',
+        zone: 'example.com', dns: [], connector_before: [], connector_after: [], coverage: [], warnings: [], digest: 'pd1',
+      });
+      fixture.detectChanges();
+      // The public plan is in the review, which opens.
+      expect((el().querySelector('details.get-review') as HTMLDetailsElement).open).toBe(true);
+      expect(el().querySelector('details.get-review')?.textContent).toContain('Publish gridcraft.homestead.example.com');
+      button('Approve both and install GridCraft')!.click();
+      const install = http.expectOne('/api/v1/catalog/gridcraft/install');
+      expect(install.request.body.public_name).toBe('gridcraft.homestead.example.com');
+      expect(install.request.body.setup.public).toEqual({ hostname: 'gridcraft.homestead.example.com', route: 'gridcraft.lan', digest: 'pd1' });
+    });
+
+    it('offers no internet option without a tunnel', () => {
+      start(CRAFT, { quick: true, craft: BUILT });
+      planned();
+      expect(text()).not.toContain('On the internet');
+    });
+
+    it('asks where to keep files only when no mount is chosen by default, and plans after the choice', () => {
+      start(NEXTCLOUD, { quick: true });
+      expect(text()).toContain('Where to keep its files');
+      expect(button('Install Nextcloud')!.disabled).toBe(true);
+      expect(text()).toContain('Choose where');
+      http.expectNone('/api/v1/catalog/nextcloud/plan');
+      for (const name of ['mount-application', 'mount-bulk']) {
+        const select = el().querySelector(`select[name="${name}"]`) as HTMLSelectElement;
+        select.value = '/mnt/big';
+        select.dispatchEvent(new Event('change'));
+      }
+      const request = http.expectOne('/api/v1/catalog/nextcloud/plan');
+      expect(request.request.body.storage).toEqual({ application: '/mnt/big', bulk: '/mnt/big' });
+      request.flush(plan('nextcloud', { digest: 'n1' }));
+      fixture.detectChanges();
+      expect(button('Install Nextcloud')!.disabled).toBe(false);
+    });
+
+    it('asks nothing about storage when a mount is assigned already', () => {
+      start(NEXTCLOUD, { quick: true, assignments: [{ Class: 'application', Mountpoint: '/mnt/big' }, { Class: 'bulk', Mountpoint: '/mnt/big' }] });
+      http.expectOne('/api/v1/catalog/nextcloud/plan').flush(plan('nextcloud'));
+      fixture.detectChanges();
+      expect(text()).not.toContain('Where to keep its files');
+    });
+
+    it('shows who can use the app, and waits for a role for every person', () => {
+      start(CRAFT, { quick: true, craft: BUILT, accessApi: true });
+      planned({ access: MANAGED, sign_in: SIGN_IN });
+      expect(text()).toContain('Who can use it');
+      expect(text()).toContain('Sam Lee (sam)');
+      const signIn = el().querySelector('input[name="sign-in-wanted"]') as HTMLInputElement;
+      expect(signIn.checked).toBe(true);
+      expect(signIn.disabled).toBe(true);
+      // The people and the sign-in toggle show once: in the short step, not again in the review.
+      expect(el().querySelectorAll('select[name="access-4"]')).toHaveLength(1);
+      expect(el().querySelectorAll('input[name="sign-in-wanted"]')).toHaveLength(1);
+      expect(el().querySelector('details.get-review')?.textContent).toContain('What sign-in with Authentik creates'.length ? 'Signing in' : '');
+      const sam = el().querySelector('select[name="access-4"]') as HTMLSelectElement;
+      expect(sam.value).toBe('none');
+      expect(button('Install GridCraft')!.disabled).toBe(false);
+      sam.value = 'user';
+      sam.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(button('Install GridCraft')!.disabled).toBe(false);
+      button('Install GridCraft')!.click();
+      http.expectOne('/api/v1/catalog/gridcraft/access-plan').flush({ digest: 'access-review' });
+      const install = http.expectOne('/api/v1/catalog/gridcraft/install');
+      expect(install.request.body.setup).toEqual({ sign_in: { digest: 'si1' }, access: { digest: 'access-review', choices: [{ person_id: 4, role: 'user' }] } });
+    });
+
+    it('opens the full steps from Advanced options and keeps the review reachable there', () => {
+      start(CRAFT, { quick: true, craft: BUILT });
+      planned();
+      button('Advanced options')!.click();
+      fixture.detectChanges();
+      expect(c().current()).toBe('about');
+      expect(el().querySelector('.wizard-steps')).not.toBeNull();
+      expect(el().querySelector('h1')?.textContent).toContain('Install GridCraft');
+      to('review');
+      http.expectOne('/api/v1/catalog/gridcraft/plan').flush(plan('gridcraft'));
+      fixture.detectChanges();
+      expect(button('Install GridCraft')).toBeDefined();
+    });
+
+    it('does not open on the short step for an app that is installed (Continue lands on its setup)', () => {
+      start(NEXTCLOUD, { quick: true, installed: ['nextcloud'] });
+      doneReads([]);
+      expect(c().showQuick()).toBe(false);
+      expect(c().current()).toBe('done');
+      expect(el().querySelector('details.get-review')).toBeNull();
+    });
   });
 
   it('opens straight on the installed summary for an installed package', () => {

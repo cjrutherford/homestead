@@ -20,6 +20,15 @@ type CatalogPackage struct {
 	Blurb    string `json:"blurb"`
 	Category string `json:"category"`
 	Icon     string `json:"icon"`
+	// Update is set when the last recorded update check found a newer
+	// version of this installed app (S529).
+	Update *CatalogUpdate `json:"update,omitempty"`
+}
+
+// CatalogUpdate is the recorded "update ready" result for one app.
+type CatalogUpdate struct {
+	Version   string `json:"version,omitempty"`
+	CheckedAt string `json:"checked_at"`
 }
 
 // CatalogIntegration is one resolved package relationship (S341): the

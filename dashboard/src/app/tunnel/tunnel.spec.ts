@@ -496,6 +496,6 @@ describe('Tunnel', () => {
     expect(moves.textContent).toContain('https://homestead.example.com/apps/auth/application/o/homestead-immich/');
     expect(moves.textContent).toContain('homestead.example.com:host-gateway');
     expect(moves.textContent).toContain('homestead.lan:host-gateway');
-    expect(moves.querySelector('a[href="/admin/catalog#manage-immich"]')?.textContent).toContain('Re-plan Immich sign-in');
+    expect(moves.querySelector('a[href="/admin/catalog/immich"]')?.textContent).toContain('Re-plan Immich sign-in');
   });
 });

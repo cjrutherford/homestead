@@ -18,7 +18,7 @@ description: Solitaire is the classic Klondike card game in the browser, with
   link to other sites, and nothing you play leaves your appliance. It is
   served over your local network with a certificate from your Homestead
   internal CA.
-category: media
+category: games
 icon: mdi:image-multiple
 services:
 - name: solitaire

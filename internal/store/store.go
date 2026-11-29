@@ -25,7 +25,7 @@ import (
 const DBFileName = "homestead.db"
 
 // CurrentVersion is the latest schema version. Each new migration bumps it.
-const CurrentVersion = 60
+const CurrentVersion = 61
 
 // DefaultPath returns the production database path. The parent directory is
 // provisioned by S012 (layout.Ensure / provision-layout.sh); Open does not
@@ -1113,6 +1113,18 @@ ALTER TABLE people ADD COLUMN authentik_uid TEXT NOT NULL DEFAULT '';`,
 		version: 60,
 		name:    "platform package update plan digest",
 		sql:     `ALTER TABLE platform_apply_marker ADD COLUMN plan_digest TEXT NOT NULL DEFAULT '';`,
+	},
+	{
+		// S529: the last recorded update check per package, so the catalog
+		// can say "Update ready" without asking any registry.
+		version: 61,
+		name:    "update check results",
+		sql: `CREATE TABLE IF NOT EXISTS update_checks (
+	package TEXT PRIMARY KEY,
+	available INTEGER NOT NULL,
+	version TEXT NOT NULL DEFAULT '',
+	checked_at TEXT NOT NULL
+);`,
 	},
 }
 

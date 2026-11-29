@@ -73,7 +73,15 @@ func runAppsList(ctx context.Context, client *apiclient.Client, stdout, stderr i
 		return exitOK
 	}
 	for _, pkg := range packages {
-		fmt.Fprintf(stdout, "%s %s — %s\n", pkg.Name, pkg.Version, pkg.Title)
+		line := fmt.Sprintf("%s %s — %s", pkg.Name, pkg.Version, pkg.Title)
+		if pkg.Update != nil {
+			line += " [update ready"
+			if pkg.Update.Version != "" {
+				line += ": " + pkg.Update.Version
+			}
+			line += "]"
+		}
+		fmt.Fprintln(stdout, line)
 	}
 	return exitOK
 }

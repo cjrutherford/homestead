@@ -19,7 +19,7 @@ description: Audiobookshelf streams your audiobook and podcast libraries to
   in SQLite on application storage. Audiobooks and Podcasts libraries are
   already set up over folders on bulk storage, so a large library never
   rides in a backup.
-category: audio
+category: media
 icon: mdi:headphones
 services:
 - name: audiobookshelf

@@ -10,7 +10,7 @@ version: 0.7.0
 title: CADCraft
 blurb: Computer-aided design drafting tool that runs in your browser.
 description: CADCraft is a computer-aided design drafting application with a command line, object snaps, layers, dimensions, hatches, blocks and DXF drawings (upstream marks it as early development). It runs entirely in the browser from a small web server on your appliance, so there is nothing to install on your devices. Your drawings stay in your browser and export to your device; the app keeps nothing on the appliance, and only its preferences are remembered by the browser. It works best in a recent browser with WebGPU or WebGL2; the appliance cannot check this, so Homestead lists browser needs as advisories only. It is served over your local network.
-category: productivity
+category: craft
 icon: mdi:ruler-square
 services:
 - name: cadcraft

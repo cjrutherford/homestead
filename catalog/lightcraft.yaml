@@ -10,7 +10,7 @@ version: 0.8.0
 title: LightCraft
 blurb: Photo library and raw developer that runs in your browser.
 description: LightCraft is a photo library and raw developer for importing photographs, developing raw files and exporting the results. It runs entirely in the browser from a small web server on your appliance, so there is nothing to install on your devices and your photos are never uploaded. Its library (catalog and imported photos) is kept in your browser's own site storage, which the browser may clear, so keep your original photos elsewhere and use File, Back Up Library; the app keeps nothing on the appliance. It needs a modern browser with WebGL2 and a secure context for browser storage and render workers, which your Homestead internal CA certificate provides once your device trusts the root. It is experimental and is served over your local network.
-category: productivity
+category: craft
 icon: mdi:camera-iris
 services:
 - name: lightcraft

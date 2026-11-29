@@ -129,6 +129,9 @@ type packageSummary struct {
 	// Setup is "running" or "stopped" while the setup approved with the
 	// install is unfinished (S324, ADR-048); empty otherwise.
 	Setup string `json:"setup,omitempty"`
+	// Update is set for an installed app whose last recorded update check
+	// found a newer version (S529). Absent when no check has run.
+	Update *updateReady `json:"update,omitempty"`
 }
 
 // loadPackage resolves a catalog entry or 404s unknown names: routing
@@ -156,14 +159,19 @@ func handleCatalogList(s *Server, st *store.Store, catalogDir string) http.Handl
 			return
 		}
 		var out []packageSummary
+		ready := updatesReady(st)
 		for _, name := range entries.Names() {
 			manifest, err := entries.Get(name)
 			if err != nil {
 				continue
 			}
 			installed, _ := catalog.Installed(st, name, stackDirFor(name))
+			var update *updateReady
+			if installed {
+				update = ready[name]
+			}
 			out = append(out, packageSummary{
-				Installed: installed, Setup: setups[name],
+				Installed: installed, Setup: setups[name], Update: update,
 				Name: manifest.Name, Version: manifest.Version, Title: manifest.Title,
 				Blurb: manifest.Blurb, Category: manifest.Category, Icon: manifest.Icon,
 			})

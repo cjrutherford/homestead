@@ -10,7 +10,7 @@ version: 0.7.0
 title: GridCraft
 blurb: Spreadsheet that runs in your browser.
 description: GridCraft is a spreadsheet with formulas, charts, sorting, filtering and cell formatting that opens and saves workbook files. It runs entirely in the browser from a small web server on your appliance, so there is nothing to install on your devices. Workbooks stay in your browser and download to your device; the app keeps nothing on the appliance. It is served over your local network with a certificate from your Homestead internal CA.
-category: productivity
+category: craft
 icon: mdi:file-excel-outline
 services:
 - name: gridcraft
