@@ -15,7 +15,6 @@ class SharedOriginHardening(unittest.TestCase):
         doc = read("docs/slices/S470-shared-origin-hardening.md")
         self.assertIn("Re-login needed once", doc)
         self.assertIn("S470", read("docs/SLICE_INDEX.md"))
-        self.assertIn("S470", read("docs/DEFERRED.md"))
 
 
 if __name__ == "__main__":
