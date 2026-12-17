@@ -99,6 +99,8 @@ services:
     image: ` + HeadscaleImage + `
     container_name: ` + HeadscaleContainerName + `
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "8080:8080"
     volumes:

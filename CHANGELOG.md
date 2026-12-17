@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Security: every app container and the Caddy, Headscale and AdGuard containers now start with `no-new-privileges`, so a compromised container cannot gain privileges through a setuid program. Existing installs pick it up the next time Homestead rewrites the app (install, configure or update).
 - Security: removed the unused Dockge stack writer and deploy plan, which would have published Dockge on every interface with the Docker socket and a first-visitor login. The Advanced page still links to a Dockge you run yourself.
 - Security: a password or recovery link shown once on the People page is now withheld if the audit record of showing it cannot be written; the new credential is already set, so you reset the password again.
 - Security: a password reset through the recovery socket (`homesteadctl admin recover`) is now written to the audit log as `admin.recover`, whether it succeeds or fails.

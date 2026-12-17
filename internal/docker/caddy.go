@@ -75,6 +75,8 @@ services:
     image: ` + CaddyImage + `
     container_name: ` + CaddyContainerName + `
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "80:80"
       - "443:443"

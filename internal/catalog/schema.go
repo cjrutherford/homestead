@@ -88,6 +88,45 @@ type Service struct {
 	// starts (compose `depends_on` with condition service_healthy). Each
 	// named service must declare a Healthcheck.
 	DependsOn []string `yaml:"dependson,omitempty"`
+	// Hardening opts the service out of a default container hardening
+	// option (S551, G-7). Unset keeps every default on.
+	Hardening *Hardening `yaml:"hardening,omitempty"`
+}
+
+// Hardening records an owner-visible opt-out from a container hardening
+// default. Every generated service runs with
+// security_opt no-new-privileges unless NoNewPrivileges is false, and
+// opting out needs a written Reason naming the setuid or file-capability
+// behaviour the image depends on.
+type Hardening struct {
+	// NoNewPrivileges false removes security_opt no-new-privileges:true
+	// from the service. Nil or true keeps it.
+	NoNewPrivileges *bool `yaml:"nonewprivileges,omitempty"`
+	// Reason is required when NoNewPrivileges is false and refused
+	// otherwise.
+	Reason string `yaml:"reason,omitempty"`
+}
+
+// NoNewPrivilegesOn reports whether the service renders
+// no-new-privileges: true unless it explicitly opts out.
+func (s Service) NoNewPrivilegesOn() bool {
+	return s.Hardening == nil || s.Hardening.NoNewPrivileges == nil || *s.Hardening.NoNewPrivileges
+}
+
+func (h *Hardening) validate(service string) error {
+	if h == nil {
+		return nil
+	}
+	if h.NoNewPrivileges == nil || *h.NoNewPrivileges {
+		if h.Reason != "" {
+			return fmt.Errorf("catalog: service %q: hardening reason belongs only to an opt-out (nonewprivileges: false)", service)
+		}
+		return nil
+	}
+	if len(strings.TrimSpace(h.Reason)) < 20 {
+		return fmt.Errorf("catalog: service %q: opting out of no-new-privileges needs a written reason (hardening.reason)", service)
+	}
+	return nil
 }
 
 // Healthcheck is a minimal compose healthcheck (S516). Test is the exec
@@ -244,6 +283,9 @@ func (s Service) Validate(endpoints map[string]bool) error {
 		}
 	default:
 		return fmt.Errorf("catalog: service %q: unknown publisher %q", s.Name, s.Publisher)
+	}
+	if err := s.Hardening.validate(s.Name); err != nil {
+		return err
 	}
 	for key, value := range s.Environment {
 		if !validEnvKey.MatchString(key) {

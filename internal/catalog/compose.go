@@ -250,6 +250,8 @@ type composeService struct {
 	// readiness (S516).
 	Healthcheck *composeHealthcheck             `yaml:"healthcheck,omitempty"`
 	DependsOn   map[string]composeDependsOnCond `yaml:"depends_on,omitempty"`
+	// SecurityOpt carries no-new-privileges:true by default (S551).
+	SecurityOpt []string `yaml:"security_opt,omitempty"`
 }
 
 type composeHealthcheck struct {
@@ -422,6 +424,7 @@ func Generate(manifest Manifest, generation Generation) (StackFiles, error) {
 				}
 			}
 		}
+		rendered.SecurityOpt = mergeSecurityOpt(rendered.SecurityOpt, manifestService(manifest, name).NoNewPrivilegesOn())
 		rendered.Environment, rendered.Secrets = serviceSecretWiring(manifest, name)
 		if svc := manifestService(manifest, name); svc.Healthcheck != nil || len(svc.DependsOn) > 0 {
 			if h := svc.Healthcheck; h != nil {
@@ -501,6 +504,31 @@ func Generate(manifest Manifest, generation Generation) (StackFiles, error) {
 		EntrypointScripts: EntrypointScriptsFor(manifest),
 		Images:            stackImages(manifest),
 	}, nil
+}
+
+// NoNewPrivilegesOpt is the compose security_opt every generated service
+// carries unless its manifest opts out (S551, G-7).
+const NoNewPrivilegesOpt = "no-new-privileges:true"
+
+// mergeSecurityOpt adds NoNewPrivilegesOpt to an existing security_opt
+// list when on, skipping a list that already sets no-new-privileges; when
+// off it removes any no-new-privileges entry.
+func mergeSecurityOpt(existing []string, on bool) []string {
+	var out []string
+	has := false
+	for _, opt := range existing {
+		if strings.HasPrefix(opt, "no-new-privileges") {
+			has = true
+			if !on {
+				continue
+			}
+		}
+		out = append(out, opt)
+	}
+	if on && !has {
+		out = append(out, NoNewPrivilegesOpt)
+	}
+	return out
 }
 
 // serviceEntrypoint returns the image entrypoint a service must declare

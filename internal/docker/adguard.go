@@ -73,6 +73,8 @@ services:
     image: ` + AdguardImage + `
     container_name: ` + AdguardContainerName + `
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "53:53/tcp"
       - "53:53/udp"
