@@ -1,7 +1,10 @@
 package sso
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -225,4 +228,143 @@ func (a *API) ResetSecondFactor(ctx context.Context, pk int) (removed, skipped i
 		removed++
 	}
 	return removed, skipped, nil
+}
+
+// Ended counts what EndAccess removed from Authentik.
+type Ended struct {
+	Sessions       int
+	AccessTokens   int
+	RefreshTokens  int
+	Unreadable     int
+	FailureDetails []string
+}
+
+// Total is everything ended.
+func (e Ended) Total() int { return e.Sessions + e.AccessTokens + e.RefreshTokens }
+
+// Summary is plain text for audit and warnings.
+func (e Ended) Summary() string {
+	return fmt.Sprintf("ended %d Authentik sessions, %d access tokens and %d refresh tokens", e.Sessions, e.AccessTokens, e.RefreshTokens)
+}
+
+type remoteRevocable struct {
+	PK   int           `json:"pk"`
+	ID   int           `json:"id"`
+	UUID string        `json:"uuid"`
+	User revocableUser `json:"user"`
+}
+
+// revocableUser is a row's owner. Authentik sends it as a bare pk on some
+// endpoints and as a nested object with a pk on others; anything else leaves
+// it unknown, and an unknown owner is never revoked (S544).
+type revocableUser struct {
+	PK    int
+	Known bool
+}
+
+func (u *revocableUser) UnmarshalJSON(b []byte) error {
+	*u = revocableUser{}
+	if string(bytes.TrimSpace(b)) == "null" {
+		return nil
+	}
+	var pk int
+	if json.Unmarshal(b, &pk) == nil {
+		*u = revocableUser{PK: pk, Known: true}
+		return nil
+	}
+	var obj struct {
+		PK *int `json:"pk"`
+	}
+	if json.Unmarshal(b, &obj) == nil && obj.PK != nil {
+		*u = revocableUser{PK: *obj.PK, Known: true}
+		return nil
+	}
+	*u = revocableUser{}
+	return nil
+}
+
+// EndAccess ends the signed-in state a user already holds in Authentik: their
+// authenticated sessions and their OAuth2 access and refresh tokens (S544).
+// Call it after the user is set inactive, so nothing new is minted. It tries
+// every kind even when one fails, and returns what it ended with the first
+// failure of each kind joined into the error.
+func (a *API) EndAccess(ctx context.Context, username string, pk int) (Ended, error) {
+	var out Ended
+	var errs []string
+	// Sessions are found by username; the others by user pk. A row that names
+	// a different user is never touched.
+	sessions, err := a.listRevocable(ctx, "/api/v3/core/authenticated_sessions/?user__username="+url.QueryEscape(username), pk)
+	if err != nil {
+		errs = append(errs, "sessions not listed: "+err.Error())
+	}
+	for _, r := range sessions {
+		if r.UUID == "" {
+			continue
+		}
+		if err := a.do(ctx, http.MethodDelete, "/api/v3/core/authenticated_sessions/"+url.PathEscape(r.UUID)+"/", nil, nil); err != nil && !isNotFound(err) {
+			errs = append(errs, "a session was not ended: "+err.Error())
+			break
+		}
+		out.Sessions++
+	}
+	for _, kind := range []string{"access_tokens", "refresh_tokens"} {
+		rows, err := a.listRevocable(ctx, fmt.Sprintf("/api/v3/oauth2/%s/?user=%d", kind, pk), pk)
+		if err != nil {
+			errs = append(errs, kind+" not listed: "+err.Error())
+			continue
+		}
+		n := 0
+		for _, r := range rows {
+			id := r.PK
+			if id == 0 {
+				id = r.ID
+			}
+			if id == 0 {
+				continue
+			}
+			if err := a.do(ctx, http.MethodDelete, fmt.Sprintf("/api/v3/oauth2/%s/%d/", kind, id), nil, nil); err != nil && !isNotFound(err) {
+				errs = append(errs, kind+" not all ended: "+err.Error())
+				break
+			}
+			n++
+		}
+		if kind == "access_tokens" {
+			out.AccessTokens = n
+		} else {
+			out.RefreshTokens = n
+		}
+	}
+	if len(errs) > 0 {
+		out.FailureDetails = errs
+		return out, fmt.Errorf("%s", strings.Join(errs, "; "))
+	}
+	return out, nil
+}
+
+func isNotFound(err error) bool {
+	var ae *APIError
+	return errors.As(err, &ae) && ae.Status == http.StatusNotFound
+}
+
+// listRevocable reads every page of path and keeps the rows that belong to
+// user pk; a row that does not name its user is skipped.
+func (a *API) listRevocable(ctx context.Context, path string, pk int) ([]remoteRevocable, error) {
+	var all []remoteRevocable
+	sep := "&"
+	for page := 1; page > 0 && page < 1000; {
+		var out pagedList[remoteRevocable]
+		if err := a.do(ctx, http.MethodGet, fmt.Sprintf("%s%spage_size=200&page=%d", path, sep, page), nil, &out); err != nil {
+			return all, err
+		}
+		for _, r := range out.Results {
+			// Fail closed: a row is revoked only when it names this user,
+			// so an ignored filter can never reach other people's sessions.
+			if !r.User.Known || r.User.PK != pk {
+				continue
+			}
+			all = append(all, r)
+		}
+		page = out.Pagination.Next
+	}
+	return all, nil
 }

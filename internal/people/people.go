@@ -885,16 +885,35 @@ func (s *Service) SetActive(ctx context.Context, actor string, id int64, active 
 	if _, err := s.DB.Exec(`UPDATE people SET state = ? WHERE id = ?`, state, id); err != nil {
 		return err
 	}
+	note := ""
 	if !active {
 		s.endSessions(id)
 		s.dropAdmin(ctx, actor, p, NextcloudApp)
+		note = s.endAuthentikAccess(ctx, actor, api, p)
 	}
-	s.audit(actor, action, "ok", fmt.Sprintf("%s (person %d)", p.Username, id))
+	s.audit(actor, action, "ok", fmt.Sprintf("%s (person %d)%s", p.Username, id, note))
 	if err := s.syncMember(ctx, api, p.pk, active); err != nil {
 		s.audit(actor, action, "error", fmt.Sprintf("%s (person %d): dashboard sign-in group not updated: %v", p.Username, id, err))
 		return fmt.Errorf("%s is %s, but their place in the dashboard sign-in group was not updated (%v): try again", p.Username, state, err)
 	}
 	return nil
+}
+
+// endAuthentikAccess ends the Authentik sessions and OAuth2 tokens p already
+// holds (S544). The disable stands whatever happens here: a failure is
+// audited and returned to the owner as a warning, and the audit text of the
+// caller says what was and was not ended.
+func (s *Service) endAuthentikAccess(ctx context.Context, actor string, api *sso.API, p Person) string {
+	ended, err := api.EndAccess(ctx, p.Username, p.pk)
+	if err == nil {
+		return "; " + ended.Summary()
+	}
+	msg := fmt.Sprintf("%s (person %d): %s before an error; not everything Authentik held could be ended: %v", p.Username, p.ID, ended.Summary(), err)
+	s.audit(actor, "people.authentik-revoke", "error", msg)
+	if w, ok := ctx.Value(warningsKey{}).(*Warnings); ok {
+		w.list = append(w.list, fmt.Sprintf("%s is disabled, but some of their Authentik sessions or app tokens could not be ended now (%s); they may last until they expire. See the audit log.", p.Username, ended.Summary()))
+	}
+	return fmt.Sprintf("; %s, then failed: %v", ended.Summary(), err)
 }
 
 // Remove removes a person. A user Homestead created is deleted from
@@ -918,11 +937,16 @@ func (s *Service) Remove(ctx context.Context, actor string, id int64) error {
 	if err != nil {
 		return err
 	}
+	note := ""
 	if acct != nil {
 		if p.Origin == OriginCreated && acct.Managed() {
+			// Deleting the user takes their sessions and tokens with it.
 			err = api.DeleteAccount(ctx, p.pk)
 		} else {
 			err = s.release(ctx, api, p, *acct, apps)
+			if err == nil {
+				note = s.endAuthentikAccess(ctx, actor, api, p)
+			}
 		}
 		if err != nil {
 			s.audit(actor, "people.remove", "error", fmt.Sprintf("person %d", id))
@@ -933,7 +957,7 @@ func (s *Service) Remove(ctx context.Context, actor string, id int64) error {
 		return err
 	}
 	s.dropAdmin(ctx, actor, p, NextcloudApp)
-	note := s.purgeNote(ctx, actor, p, "")
+	note += s.purgeNote(ctx, actor, p, "")
 	s.audit(actor, "people.remove", "ok", fmt.Sprintf("removed %s (person %d, %s)%s", p.Username, id, p.Origin, note))
 	return nil
 }
@@ -1192,7 +1216,7 @@ func (s *Service) Resolve(ctx context.Context, actor string, id int64, action, m
 	case acct == nil:
 		return nil, invalid("%s is missing in Authentik: recreate them or remove them from Homestead", p.Username)
 	case action == ActionPutBack:
-		err = s.putBack(ctx, api, p, *acct, apps)
+		err = s.putBack(ctx, actor, api, p, *acct, apps)
 	case action == ActionKeep:
 		err = s.keep(p, *acct, apps)
 	default:
@@ -1293,7 +1317,7 @@ func (s *Service) RestoreApp(ctx context.Context, app string) (int, error) {
 	return n, nil
 }
 
-func (s *Service) putBack(ctx context.Context, api *sso.API, p Person, acct sso.RemoteAccount, apps []string) error {
+func (s *Service) putBack(ctx context.Context, actor string, api *sso.API, p Person, acct sso.RemoteAccount, apps []string) error {
 	fields := map[string]any{"username": p.Username, "name": p.DisplayName, "email": p.Email, "is_active": p.State == StateActive}
 	if err := api.PatchAccount(ctx, p.pk, fields); err != nil {
 		return err
@@ -1305,6 +1329,7 @@ func (s *Service) putBack(ctx context.Context, api *sso.API, p Person, acct sso.
 	}
 	if p.State != StateActive {
 		s.endSessions(p.ID)
+		s.endAuthentikAccess(ctx, actor, api, p)
 	}
 	if err := s.syncMember(ctx, api, p.pk, p.State == StateActive); err != nil {
 		return err

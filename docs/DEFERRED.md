@@ -1045,8 +1045,8 @@ People (ADR-043 §4–6): the People page and the people commands of the CLI.
   person. They are not part of the reviewed plan digest and not audited as
   part of the install; each grant is its own audited people action. No admin
   grant in the wizard: make someone an app admin afterwards on People.
-- Disabling a person sets them inactive in Authentik. Sessions they already
-  hold are not revoked; they last until they expire.
+- Disabling a person sets them inactive in Authentik and (S544) ends their
+  Authentik sessions and OAuth2 tokens; app-local sessions are not ended.
 - The audit record is written after the change. It is not fail-closed: if the
   audit write fails after a reveal, the credential was still shown once.
   Revealed values are never in the audit, logs or argv.
@@ -1752,3 +1752,4 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S540: Doctor has no read-only root path, so a host-side health check without an owner session cannot run it.
 
 - S542: a failed move restores the first-start files and restarts the stack only when the move had not yet rewritten the stack's configuration. If the configuration step itself or the final `up` fails, the app stays stopped (the error says so); restoring the old configuration from a backup and starting it is not done.
+- S544: an app's own session (the cookie it sets after an OIDC sign-in) cannot be ended through Authentik; a disabled person keeps it until the app expires it. Ending it needs a per-app step (as with the Nextcloud admin drop).

@@ -373,7 +373,7 @@ export class People implements OnInit {
       case 'mfa':
         return { heading: 'Reset second factor?', body: 'Their authenticator and security keys are removed from Authentik. They set up a new one the next time they sign in.', button: 'Reset second factor', danger: true };
       case 'disable':
-        return { heading: 'Disable this person?', body: 'They cannot sign in to Authentik or the apps. Their access is kept so you can enable them again. Sessions they already have may last until they expire.', button: 'Disable', danger: false };
+        return { heading: 'Disable this person?', body: 'They cannot sign in to Authentik or the apps. Their access is kept so you can enable them again. Their Authentik sign-ins and app tokens are ended now. An app\'s own session cookie may last until it expires.', button: 'Disable', danger: false };
       case 'enable':
         return { heading: 'Enable this person?', body: 'They can sign in again with the access they had.', button: 'Enable', danger: false };
       case 'remove':
