@@ -123,3 +123,4 @@ Conformance is checked automatically by `tests/test_s001_adr_framework.py`.
 | ADR-064 | Container GPU Passthrough | Accepted |
 | ADR-065 | The Owner Confirms the Authentik Link | Accepted |
 | ADR-066 | Secrets Are Bound to Their Name | Accepted |
+| ADR-067 | Tamper-Evident Audit Log With a Backup Copy | Accepted |
