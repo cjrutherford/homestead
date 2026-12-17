@@ -170,7 +170,7 @@ func marshalState(op operation.Operation) ([]byte, error) {
 }
 
 func sendState(w http.ResponseWriter, flusher http.Flusher, state []byte) bool {
-	if _, err := fmt.Fprintf(w, "event: state\ndata: %s\n\n", state); err != nil {
+	if _, err := fmt.Fprintf(w, "event: state\ndata: %s\n\n", state); err != nil { // #nosec G705 -- the body is a daemon-owned asset or JSON for a non-HTML content type, not reflected request input
 		return false
 	}
 	flusher.Flush()

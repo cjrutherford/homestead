@@ -58,6 +58,7 @@ make test-go            # go test ./... only
 make build              # go build ./...
 make lint               # staticcheck (staticcheck.conf) + gofmt check + go vet (S002, S532)
 make vulncheck          # govulncheck: fails if the code reaches a known Go/module vulnerability (S532)
+make gosec              # gosec security lint, part of make lint; exclusions and reasons in the Makefile (S539)
 make coverage-floor     # go test -cover; fails if a package drops below coverage-floors.txt (S534)
 make fuzz FUZZTIME=30s  # native Go fuzz targets for untrusted parsers, each for FUZZTIME; nightly CI runs 60s (S535)
 make dashboard-install  # pnpm install --frozen-lockfile in dashboard/
@@ -2886,6 +2887,11 @@ per-service `environment:` map; a variable may not be both.
 - **Lint baseline is `staticcheck` + `gofmt` + `go vet`; `govulncheck` gates CI** (S532).
   Both tools run pinned through `go run`, so they add nothing to `go.mod`. The
   staticcheck checks are in `staticcheck.conf`; do not add ad-hoc linters per slice.
+  S539 added pinned `gosec` to `make lint`: rule exclusions live in the Makefile
+  (`GOSEC_EXCLUDE`, each with its reason) and `.gosec.json`; a single accepted
+  finding gets `// #nosec Gxxx -- reason` on its line, never a blanket exclusion.
+  The threat model is `docs/THREAT_MODEL.md`; update it when a slice adds a
+  trust boundary.
   CI also runs nightly (06:17 UTC) so date-dependent tests and newly published
   vulnerabilities fail within a day without a commit.
 - **Direct Go dependencies need an owning slice** (ADR-001): `modernc.org/sqlite`

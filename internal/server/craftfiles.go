@@ -361,7 +361,7 @@ func (s *Server) RunCraftSocket(ctx context.Context, socketPath string) error {
 			gid = n
 		}
 	}
-	if err := os.Chmod(dir, 0o750); err != nil {
+	if err := os.Chmod(dir, 0o750); err != nil { // #nosec G302 -- mode is intended: non-secret, or a unix socket whose group access is the access control
 		return fmt.Errorf("server: craft socket dir mode: %w", err)
 	}
 	if gid >= 0 {
@@ -374,7 +374,7 @@ func (s *Server) RunCraftSocket(ctx context.Context, socketPath string) error {
 	if err != nil {
 		return fmt.Errorf("server: listen craft socket %s: %w", socketPath, err)
 	}
-	if err := os.Chmod(socketPath, 0o660); err != nil {
+	if err := os.Chmod(socketPath, 0o660); err != nil { // #nosec G302 -- mode is intended: non-secret, or a unix socket whose group access is the access control
 		ln.Close()
 		return fmt.Errorf("server: chmod craft socket: %w", err)
 	}

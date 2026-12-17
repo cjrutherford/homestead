@@ -17,6 +17,15 @@ Close calls kept at P2, worth a look in S539: sign-in made before S314 stays ope
 
 ## P2
 
+### security (S539 threat model)
+
+- Step-up for trust-key, backup-recipient, tunnel, firewall and platform-apply routes (G-4, S539)
+- Audit the recovery socket password reset (G-2, S539)
+- Container hardening defaults for catalog services (G-7, S539)
+- Bind the secret name as AES-GCM additional data (G-8, S539)
+- Tamper-evident audit log with an off-box copy (G-10, S539)
+- Dockge stack binds 5001 on all interfaces with a first-visitor login; latent, nothing deploys it (G-6, S539)
+
 ### apps (50)
 
 - Immich GPU grant not re-applied; pre-S514 installs need reinstall (S514)

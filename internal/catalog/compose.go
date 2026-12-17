@@ -585,7 +585,7 @@ func WriteStack(dir string, files StackFiles, secrets SecretStore) error {
 // Scripts are 0755 and hold paths, never values (S342).
 func writeEntrypointScripts(dir string, scripts []EntrypointScript) error {
 	for _, script := range scripts {
-		if err := os.WriteFile(filepath.Join(dir, script.File), []byte(script.Body), 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, script.File), []byte(script.Body), 0o755); err != nil { // #nosec G306 -- entrypoint scripts must be executable and hold paths, never values (S342)
 			return fmt.Errorf("catalog: write %s: %w", script.File, err)
 		}
 	}

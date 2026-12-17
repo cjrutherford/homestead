@@ -180,7 +180,7 @@ func restoreFile(path string, data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("restore %s: %w", path, err)
 	}
-	if err := os.Chmod(name, fileMode); err != nil {
+	if err := os.Chmod(name, fileMode); err != nil { // #nosec G302 -- mode is intended: non-secret, or a unix socket whose group access is the access control
 		return fmt.Errorf("restore %s: %w", path, err)
 	}
 	if err := os.Rename(name, path); err != nil {

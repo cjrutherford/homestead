@@ -218,3 +218,5 @@ failure after a committed change is audited as its own
 All JSON request bodies decoded through `decodeBody` are capped at 128 KiB. `filippo.io/age` is BSD-3-Clause (plus
 `filippo.io/hpke`, BSD-3-Clause), licenses recorded in
 `docs/THIRD_PARTY.md`.
+
+See also: `docs/THREAT_MODEL.md` for the security model (assets, actors, trust boundaries, residual risks).

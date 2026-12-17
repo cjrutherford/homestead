@@ -253,9 +253,15 @@ func parseName(msg []byte, offset int) (string, int, error) {
 	return strings.Join(labels, "."), offset, nil
 }
 
+// maxLabel is the longest DNS label (RFC 1035).
+const maxLabel = 63
+
 // encodeName writes one name without compression.
 func encodeName(buf []byte, name string) []byte {
 	for _, label := range strings.Split(name, ".") {
+		if len(label) > maxLabel {
+			label = label[:maxLabel] // a longer label would corrupt the length byte and the packet
+		}
 		buf = append(buf, byte(len(label)))
 		buf = append(buf, label...)
 	}

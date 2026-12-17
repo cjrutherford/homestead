@@ -172,7 +172,7 @@ func PlaceCertAt(stackDir string, cert PlacedCert, chainPEM, keyPEM []byte, now 
 	if err := plainDir(parent); err != nil {
 		return err
 	}
-	if err := os.Chmod(parent, 0o700); err != nil {
+	if err := os.Chmod(parent, 0o700); err != nil { // #nosec G302 -- mode is intended: non-secret, or a unix socket whose group access is the access control
 		return fmt.Errorf("certs: dir mode: %w", err)
 	}
 	final := filepath.Join(parent, cert.Name)

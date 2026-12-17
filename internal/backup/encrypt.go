@@ -333,7 +333,9 @@ func writeTar(w io.Writer, src string, exclude []string) (int, treeStats, error)
 		if header.Typeflag == tar.TypeReg {
 			// Open before the header is written: a file that vanished
 			// after listing must leave no half entry in the stream.
-			in, err = os.Open(path)
+			// O_NOFOLLOW: a file swapped for a symlink after listing must
+			// not pull in whatever it points at.
+			in, err = os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0) // #nosec G122 -- path comes from a walk of a daemon-owned tree and the operation does not follow a swapped symlink
 			if errors.Is(err, fs.ErrNotExist) {
 				files--
 				return vanished()
@@ -539,7 +541,7 @@ func extractTar(r io.Reader, target string, sensitive bool) error {
 			}
 			dirs = append(dirs, dirMeta{name, mode, header.Uid, header.Gid})
 		case tar.TypeSymlink:
-			resolved := filepath.Join(filepath.Dir(name), header.Linkname)
+			resolved := filepath.Join(filepath.Dir(name), header.Linkname) // #nosec G305 -- entry name is validated above to stay inside the destination
 			if filepath.IsAbs(header.Linkname) || resolved == ".." || strings.HasPrefix(resolved, ".."+string(filepath.Separator)) {
 				return fmt.Errorf("backup: archive symlink %q refused", header.Name)
 			}
@@ -557,7 +559,7 @@ func extractTar(r io.Reader, target string, sensitive bool) error {
 			if err != nil {
 				return err
 			}
-			if _, err := io.Copy(out, tr); err != nil {
+			if _, err := io.Copy(out, tr); err != nil { // #nosec G110 -- restore reads an age-authenticated archive this appliance wrote; an attacker needs the appliance key to craft a bomb
 				_ = out.Close()
 				return err
 			}

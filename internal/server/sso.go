@@ -361,7 +361,7 @@ func (h *ssoHandlers) options(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ssoHandlers) failRedirect(w http.ResponseWriter, r *http.Request, path, code string) {
-	http.SetCookie(w, &http.Cookie{Name: ssoCookie, Value: "", Path: "/api/v1/sso", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: ssoCookie, Value: "", Path: "/api/v1/sso", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode}) // #nosec G124 -- Secure follows the origin scheme because plain-HTTP LAN access is supported (ADR-020); credential cookies are HttpOnly and SameSite
 	http.Redirect(w, r, path+"?sso_error="+url.QueryEscape(code), http.StatusFound)
 }
 
@@ -392,7 +392,7 @@ func (h *ssoHandlers) login(w http.ResponseWriter, r *http.Request) {
 		h.failRedirect(w, r, "/login", code)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure follows the origin scheme because plain-HTTP LAN access is supported (ADR-020); credential cookies are HttpOnly and SameSite
 		Name: ssoCookie, Value: start.State, Path: "/api/v1/sso", MaxAge: int(sso.StateTTL.Seconds()),
 		HttpOnly: true, Secure: start.Secure, SameSite: http.SameSiteLaxMode,
 	})
@@ -450,7 +450,7 @@ func (h *ssoHandlers) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	if out.Kind == sso.KindLink {
 		h.audit(orAnon(out.Actor), "sso.link", audit.OutcomeOK, "method=password subject="+out.Subject)
-		http.SetCookie(w, &http.Cookie{Name: ssoCookie, Value: "", Path: "/api/v1/sso", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		http.SetCookie(w, &http.Cookie{Name: ssoCookie, Value: "", Path: "/api/v1/sso", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode}) // #nosec G124 -- Secure follows the origin scheme because plain-HTTP LAN access is supported (ADR-020); credential cookies are HttpOnly and SameSite
 		http.Redirect(w, r, "/sign-in?linked=1", http.StatusFound)
 		return
 	}
@@ -470,7 +470,7 @@ func (h *ssoHandlers) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	name, _ := h.cfg.Auth.Username(out.IdentityID)
 	h.audit(name, "sso.login", audit.OutcomeOK, "method=oidc subject="+out.Subject)
-	http.SetCookie(w, &http.Cookie{Name: ssoCookie, Value: "", Path: "/api/v1/sso", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: ssoCookie, Value: "", Path: "/api/v1/sso", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode}) // #nosec G124 -- Secure follows the origin scheme because plain-HTTP LAN access is supported (ADR-020); credential cookies are HttpOnly and SameSite
 	setSessionCookiesAs(w, out.Secure || requestIsTLS(r), session)
 	http.Redirect(w, r, "/login?sso=done", http.StatusFound)
 }
@@ -487,7 +487,7 @@ func (h *ssoHandlers) personLogin(w http.ResponseWriter, r *http.Request, out ss
 	}
 	h.audit(p.Username, "session.login", audit.OutcomeOK,
 		fmt.Sprintf("role=person person=%d name=%s method=oidc subject=%s", p.ID, p.DisplayName, out.Subject))
-	http.SetCookie(w, &http.Cookie{Name: ssoCookie, Value: "", Path: "/api/v1/sso", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: ssoCookie, Value: "", Path: "/api/v1/sso", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode}) // #nosec G124 -- Secure follows the origin scheme because plain-HTTP LAN access is supported (ADR-020); credential cookies are HttpOnly and SameSite
 	setSessionCookiesAs(w, out.Secure || requestIsTLS(r), session)
 	http.Redirect(w, r, "/login?sso=done", http.StatusFound)
 }
@@ -496,7 +496,7 @@ func (h *ssoHandlers) personLogin(w http.ResponseWriter, r *http.Request, out ss
 // session and sets no session cookie.
 func (h *ssoHandlers) finishStepUp(w http.ResponseWriter, r *http.Request, out sso.Outcome) {
 	clear := func() {
-		http.SetCookie(w, &http.Cookie{Name: ssoCookie, Value: "", Path: "/api/v1/sso", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		http.SetCookie(w, &http.Cookie{Name: ssoCookie, Value: "", Path: "/api/v1/sso", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode}) // #nosec G124 -- Secure follows the origin scheme because plain-HTTP LAN access is supported (ADR-020); credential cookies are HttpOnly and SameSite
 	}
 	until, err := h.cfg.Auth.MarkSteppedUp(out.SessionID, out.IdentityID)
 	if err != nil || !sso.ValidReturnTo(out.ReturnTo) {
@@ -539,7 +539,7 @@ func (h *ssoHandlers) stepUp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.audit(op.Session.Username, "sso.step-up.start", audit.OutcomeOK, "fresh Authentik sign-in, single use, 5 minutes")
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure follows the origin scheme because plain-HTTP LAN access is supported (ADR-020); credential cookies are HttpOnly and SameSite
 		Name: ssoCookie, Value: start.State, Path: "/api/v1/sso", MaxAge: int(sso.StepUpStateTTL.Seconds()),
 		HttpOnly: true, Secure: start.Secure, SameSite: http.SameSiteLaxMode,
 	})

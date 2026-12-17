@@ -1743,3 +1743,11 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S536: the CI Playwright steps are unverified on GitHub Actions until a push; `make dashboard-e2e` rebuilds the dashboard that the earlier CI steps already built.
 - S537: move `readlinks.go` and `migrations.go` into subpackages once the shared edge helpers (`loadEdgeRoutes`, `reconcileEdgeSet`, `stackDirFor`) and plan-error helpers (`refusePlan`, `writePlanError`, `errPlanChanged`) are exported through a small `internal/server/planx` seam; both were skipped as entangled (see docs/slices/S537-server-subpackages.md).
 - S537: remaining big groups still in package `server`, suggested order (least coupled first): `updates`, `people`, `doctorlive`, `catalog`, `sso`, `appsetup`, `apppublic`, `appmove`, `tunnel`, then `boundary` last (it wraps the mux and owns `operatorKey`).
+- S539 (G-2): the recovery socket password reset (`internal/server/recover.go`) writes no audit event; add one with the reset account and time.
+- S539 (G-4): trust-key, backup-recipient, tunnel, firewall and platform-apply routes are not in `stepUpRoutes` (`internal/server/boundary.go`), so a stolen public session can change them without step-up.
+- S539 (G-6, latent): the Dockge stack (`internal/docker/dockge.go`) publishes 5001 on all interfaces with the Docker socket and a first-visitor login; nothing deploys it today. Bind it to loopback or the overlay and generate its login before wiring it in.
+- S539 (G-7): catalog services render no `cap_drop`, `no-new-privileges`, read-only root or user mapping; add per-app hardening defaults with tests per app.
+- S539 (G-8): secret rows are sealed with AES-GCM and nil additional data (`internal/secret/secret.go`), so a ciphertext is not bound to its row name; add the name as AAD with a migration.
+- S539 (G-10): the audit log is not tamper-evident and has no off-box copy (`internal/audit`).
+- S539: gosec excludes G304/G703 (path from variable/taint) tree-wide because every S539 hit was a CLI flag or a daemon-owned path; a new handler that joins request input into a path is not caught by gosec and must rely on review and the existing path tests.
+- S539: restore tar extraction has no per-file size cap (gosec G110 accepted); the archive is the owner's own encrypted backup, but a cap would bound a corrupted one.

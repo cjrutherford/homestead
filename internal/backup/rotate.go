@@ -187,7 +187,7 @@ func CleanRewrapTemps(root string) (int, error) {
 		if err != nil || !d.Type().IsRegular() || !strings.HasPrefix(d.Name(), ".rewrap-") {
 			return nil
 		}
-		if rerr := os.Remove(path); rerr == nil {
+		if rerr := os.Remove(path); rerr == nil { // #nosec G122 -- path comes from a walk of a daemon-owned tree and the operation does not follow a swapped symlink
 			removed++
 		}
 		return nil

@@ -86,11 +86,11 @@ func probePublic(ctx context.Context, host, path string, _ bool, _ *x509.CertPoo
 }
 
 func get(ctx context.Context, client *http.Client, url string) (int, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil) // #nosec G704 -- the URL is built from daemon-owned config or a validated plan, not request input
 	if err != nil {
 		return 0, err
 	}
-	resp, err := client.Do(req)
+	resp, err := client.Do(req) // #nosec G704 -- the URL is built from daemon-owned config or a validated plan, not request input
 	if err != nil {
 		return 0, err
 	}

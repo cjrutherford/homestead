@@ -560,7 +560,7 @@ func (a jellyfin) unpack(data []byte, dir string) error {
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(dir, name), body, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), body, 0o644); err != nil { // #nosec G305 -- entry name is validated above to stay inside the destination
 			return err
 		}
 	}

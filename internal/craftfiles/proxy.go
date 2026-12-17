@@ -298,7 +298,7 @@ func (p *Proxy) serve(w http.ResponseWriter, r *http.Request, sess *Session, rel
 	req.SetBasicAuth(link.Account, password)
 	req.Header.Set("User-Agent", "homestead-craftfiles")
 
-	resp, err := p.Client().Do(req)
+	resp, err := p.Client().Do(req) // #nosec G704 -- the URL is built from daemon-owned config or a validated plan, not request input
 	if err != nil {
 		switch {
 		case lb != nil && lb.exceeded:

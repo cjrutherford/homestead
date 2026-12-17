@@ -374,3 +374,15 @@ func TestNoticeConflicts(t *testing.T) {
 		t.Fatalf("stale conflicts %v", got)
 	}
 }
+
+// S539: a label over 63 bytes would overflow the length byte's meaning and
+// corrupt the packet, so encodeName clamps it.
+func TestEncodeNameClampsLongLabel(t *testing.T) {
+	got := encodeName(nil, strings.Repeat("a", 200)+".local")
+	if got[0] != maxLabel {
+		t.Fatalf("first label length = %d, want %d", got[0], maxLabel)
+	}
+	if want := 1 + maxLabel + 1 + len("local") + 1; len(got) != want {
+		t.Fatalf("encoded %d bytes, want %d", len(got), want)
+	}
+}

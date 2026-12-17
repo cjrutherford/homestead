@@ -188,7 +188,7 @@ func vacuumInto(srcPath, dstPath string) error {
 	}
 	defer db.Close()
 	quoted := "'" + strings.ReplaceAll(dstPath, "'", "''") + "'"
-	if _, err := db.Exec("VACUUM INTO " + quoted); err != nil {
+	if _, err := db.Exec("VACUUM INTO " + quoted); err != nil { // #nosec G202 -- the interpolated text is a fixed internal identifier or an escaped literal, never request data
 		return fmt.Errorf("backup: vacuum into: %w", err)
 	}
 	return nil
