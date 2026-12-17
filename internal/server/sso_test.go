@@ -616,6 +616,9 @@ func TestSSOStepUpListIsExactAndClassified(t *testing.T) {
 		"POST /api/v1/people/{id}/remove":                     stepUpBoundary,
 		"POST /api/v1/people/{id}/resolve":                    stepUpBoundary,
 	}
+	for p := range s547Routes {
+		want[p] = stepUpBoundary
+	}
 	if len(stepUpRoutes) != len(want) {
 		t.Fatalf("step-up list has %d routes, want %d", len(stepUpRoutes), len(want))
 	}

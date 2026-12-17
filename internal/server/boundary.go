@@ -349,18 +349,46 @@ var stepUpRoutes = map[string]stepUpMode{
 	"POST /api/v1/people/{id}/mfa-reset":             stepUpBoundary,
 	"POST /api/v1/people/{id}/remove":                stepUpBoundary,
 	"POST /api/v1/people/{id}/resolve":               stepUpBoundary,
+	// Exposure and trust (S547, G-4): who may reach the appliance, what it
+	// runs, and which keys it trusts.
+	"POST /api/v1/backups/recipients":                 stepUpBoundary,
+	"DELETE /api/v1/backups/recipients/{fingerprint}": stepUpBoundary,
+	"POST /api/v1/firewall/apply":                     stepUpBoundary,
+	"POST /api/v1/tunnel/setup":                       stepUpBoundary,
+	"DELETE /api/v1/tunnel/tunnels/{id}":              stepUpBoundary,
+	"POST /api/v1/platform/updates/apply":             stepUpBoundary,
+	"POST /api/v1/platform/updates/rollback":          stepUpBoundary,
+	"POST /api/v1/craft/trust-keys":                   stepUpBoundary,
+	"PUT /api/v1/craft/trust-keys/{id}":               stepUpBoundary,
+	"DELETE /api/v1/craft/trust-keys/{id}":            stepUpBoundary,
+	"POST /api/v1/platform/trust-keys":                stepUpBoundary,
+	"PUT /api/v1/platform/trust-keys/{id}":            stepUpBoundary,
+	"DELETE /api/v1/platform/trust-keys/{id}":         stepUpBoundary,
 }
 
 // publicStepUpRoutes are the step-up routes a public dashboard name accepts
 // on a fresh Authentik step-up instead of the local password (ADR-049 §1).
 var publicStepUpRoutes = map[string]bool{
-	"POST /api/v1/catalog/{name}/install-admin":      true,
-	"POST /api/v1/catalog/{name}/setup/resume-admin": true,
-	"PUT /api/v1/people/{id}/apps/{app}/admin":       true,
-	"POST /api/v1/people/{id}/password-reset":        true,
-	"POST /api/v1/people/{id}/mfa-reset":             true,
-	"POST /api/v1/people/{id}/remove":                true,
-	"POST /api/v1/people/{id}/resolve":               true,
+	"POST /api/v1/catalog/{name}/install-admin":       true,
+	"POST /api/v1/catalog/{name}/setup/resume-admin":  true,
+	"PUT /api/v1/people/{id}/apps/{app}/admin":        true,
+	"POST /api/v1/people/{id}/password-reset":         true,
+	"POST /api/v1/people/{id}/mfa-reset":              true,
+	"POST /api/v1/people/{id}/remove":                 true,
+	"POST /api/v1/people/{id}/resolve":                true,
+	"POST /api/v1/backups/recipients":                 true,
+	"DELETE /api/v1/backups/recipients/{fingerprint}": true,
+	"POST /api/v1/firewall/apply":                     true,
+	"POST /api/v1/tunnel/setup":                       true,
+	"DELETE /api/v1/tunnel/tunnels/{id}":              true,
+	"POST /api/v1/platform/updates/apply":             true,
+	"POST /api/v1/platform/updates/rollback":          true,
+	"POST /api/v1/craft/trust-keys":                   true,
+	"PUT /api/v1/craft/trust-keys/{id}":               true,
+	"DELETE /api/v1/craft/trust-keys/{id}":            true,
+	"POST /api/v1/platform/trust-keys":                true,
+	"PUT /api/v1/platform/trust-keys/{id}":            true,
+	"DELETE /api/v1/platform/trust-keys/{id}":         true,
 }
 
 // ReauthHeader carries the local password for fresh re-authentication.
