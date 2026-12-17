@@ -78,7 +78,7 @@ class TasksPackageTest(unittest.TestCase):
         with self.assertRaises(Exception):
             load('prepare_app').load_definition('../tasks')
 
-    def test_recipe_is_outside_the_signed_craft_context(self):
+    def test_recipe_is_outside_the_signed_craft_context(self):  # S533 keep: base-image digest pinning and ignore-scripts install; no Go behaviour test yet
         self.assertTrue((ROOT / 'images/everything/Dockerfile').is_file())
         self.assertFalse((ROOT / 'images/craft/Dockerfile.everything').exists())
         self.assertNotIn('tasks', (ROOT / 'catalog/craft/craft-manifest.yaml').read_text())

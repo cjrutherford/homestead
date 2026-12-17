@@ -16,19 +16,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 
 
-def read(rel: str) -> str:
-    return (REPO / rel).read_text(encoding="utf-8")
-
-
 class TestSSOMetadata(unittest.TestCase):
-    def test_schema_shapes(self):
-        src = read("internal/catalog/schema.go")
-        for symbol in ("type SSOClass", "type SSODeclaration",
-                       '"unsupported"', '"optional"',
-                       '"recommended"', '"required"',
-                       "func (d SSODeclaration) Validate()"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
 
     def test_curated_postures(self):
         catalog = REPO / "catalog"

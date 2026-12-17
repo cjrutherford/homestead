@@ -19,25 +19,6 @@ def read(rel: str) -> str:
 
 
 class TestStorageSurfaces(unittest.TestCase):
-    def test_api_shapes(self):
-        src = read("internal/server/storage.go")
-        for symbol in ("GET /api/v1/storage/mounts",
-                       "GET /api/v1/storage/registrations",
-                       "POST /api/v1/storage/registrations",
-                       "GET /api/v1/storage/assignments",
-                       "POST /api/v1/storage/assignments",
-                       "func (s *Server) MountStorage("):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
-    def test_cli_shapes(self):
-        src = read("cmd/homesteadctl/storage.go")
-        for symbol in ('"mounts"', '"register"', '"registrations"',
-                       '"assign"', '"assignments"',
-                       "--mountpoint", '"actor"', "--class"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
     def test_parity_rows(self):
         matrix = read("docs/PARITY.md")
         for symbol in ("| /api/v1/storage/mounts |",

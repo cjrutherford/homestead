@@ -15,10 +15,6 @@ class FreshRSSTrim(unittest.TestCase):
         # S499 removed the opt-in flag: every app is trimmed.
         self.assertNotIn("trimgroups", read("catalog/freshrss.yaml"))
 
-    def test_claim_scope(self):
-        self.assertIn('ClaimScope: "profile"', read("internal/appsso/access.go"))
-        self.assertIn('"Homestead: "', read("internal/sso/authentik.go"))
-
     def test_deferred_entry_replaced(self):
         text = read("docs/DEFERRED.md")
         pass

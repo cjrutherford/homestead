@@ -27,11 +27,6 @@ def read(rel: str) -> str:
 
 
 class TestLayoutDefinition(unittest.TestCase):
-    def test_go_package_defines_full_set(self):
-        src = read("internal/layout/layout.go")
-        for path in EXPECTED_DIRS:
-            with self.subTest(path=path):
-                self.assertIn(f'"{path}"', src)
 
     def test_provision_script_matches_go_package(self):
         """Shell and Go must provision the same set — no drift either way."""
@@ -40,8 +35,7 @@ class TestLayoutDefinition(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIn(path, script)
 
-    def test_lib_dir_is_private_in_both(self):
-        self.assertIn("0o700", read("internal/layout/layout.go"))
+    def test_lib_dir_is_private_in_script(self):
         self.assertIn("/var/lib/homestead 0700", read("scripts/provision-layout.sh"))
 
     def test_provision_is_root_gated_and_idempotent(self):

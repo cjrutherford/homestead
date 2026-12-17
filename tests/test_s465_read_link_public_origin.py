@@ -11,12 +11,6 @@ def read(rel):
 
 
 class TestReadLinkOrigin(unittest.TestCase):
-    def test_mint_prefers_the_approved_origin(self):
-        go = read("internal/everything/readroute.go")
-        body = go[go.index("func (h *handler) handleReadURL"):]
-        self.assertIn("h.store.publicRead", body[:1500])
-        self.assertIn('r.Header.Get("Origin")', body[:1500])
-
     def test_image_copy_in_sync(self):
         self.assertEqual(read("internal/everything/readroute.go"),
                          read("images/everything/internal/everything/readroute.go"))

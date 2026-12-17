@@ -2844,6 +2844,12 @@ per-service `environment:` map; a variable may not be both.
 - **Go module path is `homestead`** (bare). No VCS remote exists in the planning
   packet, so no org URL is claimed. When a remote is chosen, rename the module in
   `go.mod` plus the `homestead/internal/...` import prefixes (one mechanical change).
+- **The Python suite (`tests/`) is a policy suite** (S533). It checks documents,
+  ADRs, PARITY, the catalog, scripts, packaging and CI, and it runs scripts. It
+  does not assert that text exists in product source: test behaviour with
+  `go test` or the dashboard specs. A Python test may read `internal/`, `cmd/`,
+  `dashboard/` or `images/` only for a reason listed in
+  `tests/test_s533_suite_policy.py` (parity, drift, build, ban, safety).
 - **Lint baseline is `staticcheck` + `gofmt` + `go vet`; `govulncheck` gates CI** (S532).
   Both tools run pinned through `go run`, so they add nothing to `go.mod`. The
   staticcheck checks are in `staticcheck.conf`; do not add ad-hoc linters per slice.

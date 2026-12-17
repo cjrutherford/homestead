@@ -11,19 +11,6 @@ def read(rel):
 
 
 class TestRecoveryPolicy(unittest.TestCase):
-    def test_policy_in_recovery_flow(self):
-        go = read("internal/sso/recovery.go")
-        self.assertIn("is_restored", go)
-        self.assertIn("pending_user", go)
-        self.assertIn("ak_message", go)
-        self.assertIn("ensureRecoveryPolicy", go)
-        self.assertIn("policybindingmodel_ptr_id", go)
-
-    def test_go_tests_pin_it(self):
-        t = read("internal/sso/recovery_test.go")
-        self.assertIn("TestRecoveryFlowRefusesVisitorsWithoutAOneTimeLink", t)
-        self.assertIn("TestRecoveryPolicyIsAddedToAnExistingFlowAndIsIdempotent", t)
-
     def test_deferred_entry_removed(self):
         self.assertNotIn("Acceptance PLAT-PEOPLE-6 (medium)", read("docs/DEFERRED.md"))
 

@@ -18,21 +18,6 @@ def read(rel: str) -> str:
 
 
 class TestDriftCLI(unittest.TestCase):
-    def test_cli_shapes(self):
-        src = read("cmd/homesteadctl/drift.go")
-        for symbol in ('"review"', '"accept"', '"restore"',
-                       "--follow", "DriftReview(", "DriftResolve("):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
-    def test_client_shapes(self):
-        src = read("internal/apiclient/drift.go")
-        for symbol in ("type FileDrift", "type DriftResolution",
-                       "func (c *Client) DriftReview(",
-                       "func (c *Client) DriftResolve("):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
     def test_parity_rows(self):
         matrix = read("docs/PARITY.md")
         rows = [line for line in matrix.splitlines() if "/catalog/{name}/drift" in line]

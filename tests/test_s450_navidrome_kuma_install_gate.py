@@ -16,16 +16,9 @@ class S450NavidromeKumaInstallGateTest(unittest.TestCase):
             assert f"routine: {name}" in y
             assert "name: admin_password" in y and "reveal: true" in y
 
-
     def test_kuma_account_mode_and_trust_proxy(self):
         y = read("catalog/uptime-kuma.yaml")
         assert "account:" in y and "trustProxy" in y
-
-
-    def test_routines_use_stdin_only(self):
-        assert "createAdmin" in read("internal/firstrun/navidrome.go")
-        assert "bcrypt" in read("internal/firstrun/uptimekuma.go")
-
 
     def test_slice_doc(self):
         assert "ADR-059" in read("docs/slices/S450-navidrome-kuma-install-gate.md")

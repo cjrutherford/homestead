@@ -58,18 +58,6 @@ class TestKumaSingleSignIn(unittest.TestCase):
             for p in paths:
                 self.assertIsNone(re.match(p, never), (p, never))
 
-    def test_no_secret_code_path(self):
-        src = read("internal/appsso/ownlogin.go")
-        self.assertIn("bcrypt.GenerateFromPassword", src)
-        self.assertIn("execIn(ctx, container, user, stdin, argv...)", src)
-
-    def test_off_runs_login_on_before_the_gate_goes(self):
-        src = read("internal/appsso/forwardauth.go")
-        off = src.split("reach,\n\t\t\tloginOn,")[1].split("ungate")[0]
-        self.assertIn("unwire", off)
-        on = src.split('{Name: "gate"')[1].split('{Name: "record"')[0]
-        self.assertIn("loginOff", on)
-
     def test_docs(self):
         adr = read("docs/adr/ADR-055-forward-auth-for-navidrome-and-uptime-kuma.md")
         self.assertIn("Amendment, 2026-11-01 (S422", adr)

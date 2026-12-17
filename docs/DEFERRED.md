@@ -1942,3 +1942,8 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S532: CI changes (nightly schedule, `make vulncheck`, `go-version-file: go.mod`, staticcheck in `make lint`) are unverified on GitHub Actions until the owner asks for a push. The Everything image was not fully rebuilt (it needs the staged upstream archive); its Go stage was built with the new golang:1.26.12-alpine digest.
 - S532: the dashboard has no lint step (no ESLint config in `dashboard/`); adding `angular-eslint` and a `dashboard-lint` target is its own slice.
 - S532: nothing alerts on a failed nightly run beyond GitHub's default workflow-failure email to the owner.
+- S533: Python tests kept only because they guard a safety invariant with no behaviour test yet (`# S533 keep`); each should become a Go, spec or script test and then leave the Python suite:
+  - `tests/test_s036_wizard.py` `test_claim_persists_steps_not_secrets`: claim wizard progress never stores tokens or passwords (`claim.spec.ts` does not check the saved payload).
+  - `tests/test_s254_craft_wrapper.py`: six checks on `images/craft/homestead/open.js` and `nginx.conf` (no inline script or style, postMessage source and origin checks, no held credential, client-side save-name validation, same-origin URLs only, nginx never proxies files and sends CSP and frame-ancestors); nothing runs the wrapper.
+  - `tests/test_s368_tasks_package.py` `test_recipe_is_outside_the_signed_craft_context`: base images pinned by digest and `npm ci --ignore-scripts` in `images/everything/Dockerfile`.
+- S533: some Go tests named as coverage for removed Python checks are themselves source-text checks (for example the S500 `_0_admin` check in `s507_test.go`); they were not reviewed.

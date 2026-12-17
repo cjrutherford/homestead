@@ -62,11 +62,6 @@ class TestPublishField(unittest.TestCase):
                 continue  # candidate named in the table: host until its own slice
             self.assertTrue(proposed.startswith(current), f"{name}: {proposed!r} vs {current}")
 
-    def test_go_tests_pin_it(self):
-        t = (REPO / "internal/catalog/publish_test.go").read_text(encoding="utf-8")
-        self.assertIn("TestPublishMatchesADR061FactTable", t)
-        self.assertIn("TestPublishValidation", t)
-
 
 if __name__ == "__main__":
     unittest.main()

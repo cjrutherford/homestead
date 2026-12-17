@@ -20,25 +20,6 @@ def read(rel: str) -> str:
 
 
 class TestPlatformModel(unittest.TestCase):
-    def test_model_shapes(self):
-        src = read("internal/update/platform.go")
-        for symbol in ("ComponentDaemon",
-                       "ComponentCLI",
-                       "IsPlatformComponent",
-                       "PlatformRelease",
-                       "PlatformPlan",
-                       "PlanPlatform",
-                       "downgrade"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
-    def test_boundary_guard(self):
-        src = read("internal/server/updates.go")
-        for symbol in ("IsPlatformComponent",
-                       "updates separately from applications"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
     def test_platform_routes_arrive_with_s264(self):
         matrix = read("docs/PARITY.md")
         for symbol in ("| /api/v1/updates |", "| /api/v1/updates/{name}/apply |"):

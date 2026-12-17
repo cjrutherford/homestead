@@ -63,12 +63,6 @@ class TestFactoryResetScript(unittest.TestCase):
         self.assertIn('EDGE_NETWORK="homestead-edge"', src)
         self.assertIn('EDGE_CONTAINER="homestead-caddy"', src)
 
-    def test_names_match_the_code(self):
-        networks = (REPO / "internal/docker/networks.go").read_text(encoding="utf-8")
-        caddy = (REPO / "internal/docker/caddy.go").read_text(encoding="utf-8")
-        self.assertIn('NetworkEdge = "homestead-edge"', networks)
-        self.assertIn('CaddyContainerName = "homestead-caddy"', caddy)
-
     def test_removes_every_installed_unit_and_layout_dir(self):
         src = source()
         for unit in sorted((REPO / "systemd").glob("homestead-*.service")):

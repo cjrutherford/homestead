@@ -23,14 +23,6 @@ class CraftAtSubpath(unittest.TestCase):
             self.assertIn("serve: path", text, name)
             self.assertIn("strip_prefix: true", text, name)
 
-    def test_tunnel_only_gate_and_fail_closed(self):
-        g = read("internal/docker/gate.go")
-        self.assertIn("TunnelOnly", g)
-        r = read("internal/docker/routes.go")
-        self.assertIn("craftUpstream", r)
-        self.assertIn("p.Gate.TunnelOnly", r)
-        self.assertIn("tunnel && p.CraftApp != \"\" && p.Gate == nil", r)
-
     def test_owner_decision_recorded(self):
         adr = read("docs/adr/ADR-062-shared-subpath-gate.md")
         self.assertIn("keep\nthe LAN open", adr)

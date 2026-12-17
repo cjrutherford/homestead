@@ -20,24 +20,6 @@ def read(rel: str) -> str:
 
 
 class TestEdgeSurfaces(unittest.TestCase):
-    def test_api_shapes(self):
-        src = read("internal/server/edge.go")
-        for symbol in ("POST /api/v1/edge/deploy",
-                       "POST /api/v1/edge/routes",
-                       "GET /api/v1/edge/routes",
-                       "func (s *Server) MountEdge(",
-                       "DeployDefinition(", "ReconcileDefinition("):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
-    def test_cli_shapes(self):
-        src = read("cmd/homesteadctl/edge.go")
-        for symbol in ('"deploy"', '"routes"', '"set"',
-                       "EdgeDeploy(", "EdgeReconcile(",
-                       "--follow", "loadRoutesFile"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
     def test_parity_rows(self):
         matrix = read("docs/PARITY.md")
         for symbol in ("| /api/v1/edge/deploy |",

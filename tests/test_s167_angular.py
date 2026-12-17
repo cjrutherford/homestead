@@ -20,27 +20,6 @@ def read(rel: str) -> str:
 
 
 class TestAngularInstallContract(unittest.TestCase):
-    def test_api_shapes(self):
-        src = read("internal/server/catalog.go")
-        for symbol in ("func (s *Server) MountCatalog(",
-                       "/api/v1/catalog",
-                       "func hostFacts(",
-                       "operation.NewRunner"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
-    def test_dashboard_shapes(self):
-        service = read("dashboard/src/app/core/api.service.ts")
-        for symbol in ("catalogPackages", "catalogPackage",
-                       "planInstall", "installPackage",
-                       "configurePackage"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, service)
-        routes = read("dashboard/src/app/app.routes.ts")
-        self.assertIn("catalog", routes)
-        nav = read("dashboard/src/app/core/nav.ts")
-        self.assertIn("path: '/admin/catalog'", nav)
-
     def test_parity_rows(self):
         parity = read("docs/PARITY.md")
         for symbol in ("/api/v1/catalog", "catalogPackages",

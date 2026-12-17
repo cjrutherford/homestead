@@ -15,12 +15,6 @@ class S445FreshrssFirstRunTest(unittest.TestCase):
         assert "routine: freshrss" in y and "secret: admin_password" in y
         assert "reveal: true" in y and "Finish FreshRSS's web installer first" not in y
 
-
-    def test_routine_uses_cli_and_keeps_password_off_argv(self):
-        g = read("internal/firstrun/freshrss.go")
-        assert "do-install.php" in g and "create-user.php" in g and '$(cat)' in g
-
-
     def test_checklist_has_no_installer_step(self):
         t = read("docs/reviews/OWNER_ACCEPTANCE_CHECKLIST.md")
         assert "finish FreshRSS's web installer" not in t

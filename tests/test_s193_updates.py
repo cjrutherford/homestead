@@ -19,27 +19,6 @@ def read(rel: str) -> str:
 
 
 class TestUpdateUI(unittest.TestCase):
-    def test_review_api_shapes(self):
-        src = read("internal/server/updates.go")
-        for symbol in ("MountUpdates",
-                       "GET /api/v1/updates",
-                       "POST /api/v1/updates/{name}/apply",
-                       "already current",
-                       "backup required"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
-    def test_dashboard_shapes(self):
-        component = read("dashboard/src/app/updates/updates.ts")
-        for symbol in ("updates()", "applyUpdate(", "db_password"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, component)
-        template = read("dashboard/src/app/updates/updates.html")
-        for symbol in ("Apply update", "Back up before updating",
-                       "app-operation-progress"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, template)
-
     def test_parity_rows(self):
         matrix = read("docs/PARITY.md")
         for symbol in ("/api/v1/updates",

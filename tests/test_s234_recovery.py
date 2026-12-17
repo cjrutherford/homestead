@@ -19,22 +19,6 @@ def read(rel: str) -> str:
 
 
 class TestDisasterRecovery(unittest.TestCase):
-    def test_api_shapes(self):
-        src = read("internal/server/configio.go")
-        for symbol in ("GET /api/v1/config/export",
-                       "POST /api/v1/config/import",
-                       "func (s *Server) MountConfigIO("):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
-    def test_cli_shapes(self):
-        src = read("cmd/homesteadctl/config.go")
-        for symbol in ('"export"', '"import"',
-                       '"secrets-file"', "runConfigExport",
-                       "runConfigImport"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
     def test_acceptance_import_step(self):
         script = read("scripts/acceptance.sh")
         for symbol in ("HOMESTEAD_EXPORT_FILE", "HOMESTEAD_SECRETS_FILE",

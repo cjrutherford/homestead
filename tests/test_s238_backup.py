@@ -19,24 +19,6 @@ def read(rel: str) -> str:
 
 
 class TestBackupSurfaces(unittest.TestCase):
-    def test_api_shapes(self):
-        src = read("internal/server/backup.go")
-        for symbol in ("GET /api/v1/backups/destination",
-                       "GET /api/v1/backups/schedules",
-                       "POST /api/v1/backups/schedules",
-                       "DELETE /api/v1/backups/schedules/{package}",
-                       "func (s *Server) MountBackups("):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
-    def test_cli_shapes(self):
-        src = read("cmd/homesteadctl/backup.go")
-        for symbol in ('"destination"', '"schedules"', '"schedule"',
-                       '"unschedule"', "--interval", "--retain",
-                       "--actor", "--package"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
     def test_parity_rows(self):
         matrix = read("docs/PARITY.md")
         for symbol in ("| /api/v1/backups/destination |",

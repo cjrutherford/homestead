@@ -27,12 +27,6 @@ class PublicRouteNotNeeded(unittest.TestCase):
         parity = read("docs/PARITY.md")
         self.assertIn("`--route` has no dashboard field", parity)
 
-    def test_no_route_input_in_dashboard(self):
-        for rel in ("dashboard/src/app/catalog/app-public.html",):
-            p = REPO / rel
-            if p.exists():
-                self.assertNotIn("public-route", p.read_text(encoding="utf-8"))
-
 
 if __name__ == "__main__":
     unittest.main()
