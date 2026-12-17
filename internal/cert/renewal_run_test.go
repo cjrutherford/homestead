@@ -132,6 +132,9 @@ func TestParseRetryAfter(t *testing.T) {
 		"Wed, 14 Oct 2026 14:00:00 GMT": 2 * time.Hour,
 		"Wed, 14 Oct 2026 10:00:00 GMT": 0,
 		" 30 ":                          30 * time.Second,
+		"9223372036854775807":           MaxRetryAfter,
+		"10000000000":                   MaxRetryAfter,
+		"Fri, 01 Jan 2100 00:00:00 GMT": MaxRetryAfter,
 	} {
 		if got := parseRetryAfter(in, now); got != want {
 			t.Errorf("parseRetryAfter(%q) = %s, want %s", in, got, want)

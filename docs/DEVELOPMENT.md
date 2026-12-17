@@ -47,6 +47,7 @@ make build              # go build ./...
 make lint               # staticcheck (staticcheck.conf) + gofmt check + go vet (S002, S532)
 make vulncheck          # govulncheck: fails if the code reaches a known Go/module vulnerability (S532)
 make coverage-floor     # go test -cover; fails if a package drops below coverage-floors.txt (S534)
+make fuzz FUZZTIME=30s  # native Go fuzz targets for untrusted parsers, each for FUZZTIME; nightly CI runs 60s (S535)
 make dashboard-install  # pnpm install --frozen-lockfile in dashboard/
 make dashboard-build    # ng production build in dashboard/
 make check              # lint + build + test

@@ -76,3 +76,13 @@ jobs:
           go-version-file: go.mod
       - run: make dashboard-install dashboard-test dashboard-build
       - run: make dashboard-embed guide-build && go build -tags embeddash ./...
+
+  fuzz:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make fuzz FUZZTIME=60s

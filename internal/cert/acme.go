@@ -171,7 +171,8 @@ func (e *ProblemError) RateLimited() bool {
 }
 
 // parseRetryAfter reads a Retry-After header: delay seconds or an HTTP
-// date, relative to now. Zero when absent, malformed, or in the past.
+// date, relative to now. Zero when absent, malformed, or in the past;
+// at most MaxRetryAfter, so a huge value cannot overflow negative.
 func parseRetryAfter(value string, now time.Time) time.Duration {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -181,10 +182,13 @@ func parseRetryAfter(value string, now time.Time) time.Duration {
 		if secs < 0 {
 			return 0
 		}
+		if secs > int(MaxRetryAfter/time.Second) {
+			return MaxRetryAfter
+		}
 		return time.Duration(secs) * time.Second
 	}
 	if at, err := http.ParseTime(value); err == nil && at.After(now) {
-		return at.Sub(now)
+		return min(at.Sub(now), MaxRetryAfter)
 	}
 	return 0
 }

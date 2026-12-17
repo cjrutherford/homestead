@@ -1,4 +1,4 @@
-.PHONY: guide-build release deb test test-py test-go build lint lint-scripts coverage-floor staticcheck vulncheck dashboard-install dashboard-build dashboard-test dashboard-embed install uninstall check
+.PHONY: fuzz guide-build release deb test test-py test-go build lint lint-scripts coverage-floor staticcheck vulncheck dashboard-install dashboard-build dashboard-test dashboard-embed install uninstall check
 
 test: test-py test-go
 
@@ -21,6 +21,24 @@ lint: staticcheck
 # S532: checks are configured in staticcheck.conf.
 staticcheck:
 	go run honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) ./...
+
+# S535: native fuzz targets, pkg:FuzzName, each run for FUZZTIME.
+FUZZTIME ?= 30s
+FUZZ_TARGETS = \
+	sso:FuzzParseJWKS \
+	everything:FuzzParseJWK \
+	craft:FuzzScanArchive \
+	docker:FuzzHostnameValidate \
+	docker:FuzzValidateCertPair \
+	desired:FuzzParseExport \
+	router:FuzzParseConnectorConfig \
+	cert:FuzzParseRetryAfter
+
+fuzz:
+	@set -e; for t in $(FUZZ_TARGETS); do \
+		echo "== fuzz $$t"; \
+		go test ./internal/$${t%%:*} -run '^$$' -fuzz "^$${t##*:}\$$" -fuzztime $(FUZZTIME); \
+	done
 
 # S532: fails when the code reaches a known vulnerability in Go or a module.
 vulncheck:
