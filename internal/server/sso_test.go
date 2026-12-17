@@ -96,6 +96,7 @@ func (w *ssoWorld) serve(rw http.ResponseWriter, r *http.Request) {
 			return
 		}
 		claims := map[string]any{"iss": w.issuer(), "sub": w.sub, "aud": "homestead", "nonce": flow.nonce,
+			"preferred_username": "name-of-" + w.sub, "email": w.sub + "@example.test",
 			"exp": time.Now().Add(time.Hour).Unix(), "iat": time.Now().Unix(),
 			"auth_time": time.Now().Add(-w.authAge).Unix()}
 		hb, _ := json.Marshal(map[string]any{"alg": "RS256", "kid": "k"})
@@ -357,8 +358,11 @@ func (a *ssoApp) linkOwner(t *testing.T) {
 	_ = json.Unmarshal([]byte(strings.Replace(rec.Body.String(), `"url"`, `"URL"`, 1)), &out)
 	back := a.w.authorize(out.URL)
 	cb := a.followCallback(back, "")
-	if cb.Code != http.StatusFound || !strings.HasPrefix(cb.Header().Get("Location"), "/sign-in?linked=1") {
+	if cb.Code != http.StatusFound || !strings.HasPrefix(cb.Header().Get("Location"), "/sign-in?link=confirm") {
 		t.Fatalf("link callback = %d %s", cb.Code, cb.Header().Get("Location"))
+	}
+	if c := a.req("POST", "/api/v1/sso/link/confirm", "", a.owner.token, reauth(ownerPassword)); c.Code != 200 {
+		t.Fatalf("confirm link = %d %s", c.Code, c.Body)
 	}
 }
 
@@ -598,6 +602,7 @@ func TestSSOStepUpForOIDCSessions(t *testing.T) {
 func TestSSOStepUpListIsExactAndClassified(t *testing.T) {
 	want := map[string]stepUpMode{
 		"POST /api/v1/sso/link": stepUpHandler, "DELETE /api/v1/sso/link": stepUpHandler,
+		"POST /api/v1/sso/link/confirm": stepUpHandler, "POST /api/v1/sso/link/discard": stepUpHandler,
 		"POST /api/v1/sso/plan": stepUpBoundary, "POST /api/v1/sso/approve": stepUpBoundary,
 		"POST /api/v1/sso/apply": stepUpBoundary, "DELETE /api/v1/sso": stepUpBoundary,
 		"POST /api/v1/secrets/rekey": stepUpBoundary, "POST /api/v1/config/import": stepUpBoundary, "POST /api/v1/backups/identity/export": stepUpBoundary,
@@ -935,5 +940,127 @@ func TestSSOPersonSignsInAsAPersonAndIsAudited(t *testing.T) {
 	rec = a.browserLogin(t, ssoLocal)
 	if rec.Header().Get("Location") != "/login?sso_error=unlinked" {
 		t.Fatalf("disabled person = %s", rec.Header().Get("Location"))
+	}
+}
+
+// linkURL starts a link as the owner and returns the callback URL Authentik
+// would send the browser back to.
+func (a *ssoApp) linkURL(t *testing.T) string {
+	t.Helper()
+	rec := a.req("POST", "/api/v1/sso/link", "", a.owner.token, reauth(ownerPassword))
+	if rec.Code != 200 {
+		t.Fatalf("link = %d %s", rec.Code, rec.Body)
+	}
+	var out struct{ URL string }
+	_ = json.Unmarshal([]byte(strings.Replace(rec.Body.String(), `"url"`, `"URL"`, 1)), &out)
+	return a.w.authorize(out.URL)
+}
+
+// S545: the link callback holds the account; only the owner's confirmation
+// records it.
+func TestSSOLinkCallbackOnlyHoldsTheAccountUntilTheOwnerConfirms(t *testing.T) {
+	a := newSSOApp(t)
+	a.configure(t)
+	cb := a.followCallback(a.linkURL(t), "")
+	if cb.Code != http.StatusFound || cb.Header().Get("Location") != "/sign-in?link=confirm" {
+		t.Fatalf("callback = %d %s", cb.Code, cb.Header().Get("Location"))
+	}
+	if st := a.req("GET", "/api/v1/sso", "", a.owner.token).Body.String(); !strings.Contains(st, `"linked":false`) {
+		t.Fatalf("the callback linked: %s", st)
+	}
+	pend := a.req("GET", "/api/v1/sso/link", "", a.owner.token).Body.String()
+	if !strings.Contains(pend, "name-of-owner-sub") || !strings.Contains(pend, "owner-sub@example.test") {
+		t.Fatalf("pending link not shown by name: %s", pend)
+	}
+	// Confirming needs the fresh password.
+	if rec := a.req("POST", "/api/v1/sso/link/confirm", "", a.owner.token); rec.Code != 403 {
+		t.Fatalf("confirm without a password = %d", rec.Code)
+	}
+	if rec := a.req("POST", "/api/v1/sso/link/confirm", "", a.owner.token, reauth(ownerPassword)); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"linked":true`) {
+		t.Fatalf("confirm = %d %s", rec.Code, rec.Body)
+	}
+	// Single use: a second confirm and a second read find nothing.
+	if rec := a.req("POST", "/api/v1/sso/link/confirm", "", a.owner.token, reauth(ownerPassword)); rec.Code != http.StatusConflict {
+		t.Fatalf("second confirm = %d, want 409", rec.Code)
+	}
+	if got := a.req("GET", "/api/v1/sso/link", "", a.owner.token).Body.String(); !strings.Contains(got, `"pending":null`) {
+		t.Fatalf("pending after confirm: %s", got)
+	}
+	audit := a.req("GET", "/api/v1/audit?limit=200", "", a.owner.token).Body.String()
+	for _, want := range []string{"sso.link.pending", "sso.link.confirm"} {
+		if !strings.Contains(audit, want) {
+			t.Errorf("audit lacks %s", want)
+		}
+	}
+}
+
+// A different Authentik user who completes the URL only creates a pending
+// link the owner sees by name; discarding it leaves nothing linked.
+func TestSSOLinkByAnotherAuthentikUserIsOnlyPendingAndDiscardable(t *testing.T) {
+	a := newSSOApp(t)
+	a.configure(t)
+	a.w.mu.Lock()
+	a.w.sub = "attacker"
+	a.w.mu.Unlock()
+	a.followCallback(a.linkURL(t), "")
+	pend := a.req("GET", "/api/v1/sso/link", "", a.owner.token).Body.String()
+	if !strings.Contains(pend, "name-of-attacker") {
+		t.Fatalf("the owner cannot see who is waiting: %s", pend)
+	}
+	if rec := a.req("POST", "/api/v1/sso/link/discard", "", a.owner.token); rec.Code != 403 {
+		t.Fatalf("discard without a password = %d", rec.Code)
+	}
+	if rec := a.req("POST", "/api/v1/sso/link/discard", "", a.owner.token, reauth(ownerPassword)); rec.Code != http.StatusNoContent {
+		t.Fatalf("discard = %d %s", rec.Code, rec.Body)
+	}
+	if st := a.req("GET", "/api/v1/sso", "", a.owner.token).Body.String(); !strings.Contains(st, `"linked":false`) {
+		t.Fatalf("discard left a link: %s", st)
+	}
+	if rec := a.req("POST", "/api/v1/sso/link/confirm", "", a.owner.token, reauth(ownerPassword)); rec.Code != http.StatusConflict {
+		t.Fatalf("confirm after discard = %d, want 409", rec.Code)
+	}
+	audit := a.req("GET", "/api/v1/audit?limit=200", "", a.owner.token).Body.String()
+	for _, want := range []string{"sso.link.discard", "sso.link.confirm"} {
+		if !strings.Contains(audit, want) {
+			t.Errorf("audit lacks %s", want)
+		}
+	}
+}
+
+func TestSSOPendingLinkExpiresAndPeopleAreRefused(t *testing.T) {
+	a := newSSOApp(t)
+	a.configure(t)
+	a.followCallback(a.linkURL(t), "")
+	if _, err := a.st.DB().Exec(`UPDATE sso_link_pending SET expires_at = '2000-01-01T00:00:00Z'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.req("GET", "/api/v1/sso/link", "", a.owner.token).Body.String(); !strings.Contains(got, `"pending":null`) {
+		t.Fatalf("expired pending link shown: %s", got)
+	}
+	a.followCallback(a.linkURL(t), "")
+	if _, err := a.st.DB().Exec(`UPDATE sso_link_pending SET expires_at = '2000-01-01T00:00:00Z'`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := a.req("POST", "/api/v1/sso/link/confirm", "", a.owner.token, reauth(ownerPassword)); rec.Code != http.StatusConflict {
+		t.Fatalf("confirm of an expired link = %d, want 409", rec.Code)
+	}
+	// A person session is not the owner.
+	a.followCallback(a.linkURL(t), "")
+	if _, err := a.st.DB().Exec(`INSERT INTO people (id, display_name, username, email, authentik_pk, authentik_uid, state, origin, created_by, created_at)
+		VALUES (7, 'Sam Person', 'sam', '', 9, 'person-sub', 'active', 'created', 'o', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.st.DB().Exec(`INSERT INTO sso_link (id, issuer, sub, identity_id, linked_at) VALUES (1, ?, 'owner-sub', 1, '2026-01-01T00:00:00Z')`, a.w.issuer()); err != nil {
+		t.Fatal(err)
+	}
+	a.w.mu.Lock()
+	a.w.sub = "person-sub"
+	a.w.mu.Unlock()
+	token, csrf := a.ssoSession(t)
+	for _, c := range [][2]string{{"GET", "/api/v1/sso/link"}, {"POST", "/api/v1/sso/link/confirm"}, {"POST", "/api/v1/sso/link/discard"}} {
+		rec := a.req(c[0], c[1], "", "", cookieAuth(token, csrf), reauth(ownerPassword))
+		if rec.Code != 403 {
+			t.Errorf("%s %s as a person = %d, want 403", c[0], c[1], rec.Code)
+		}
 	}
 }

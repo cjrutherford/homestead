@@ -74,8 +74,11 @@ export class SignIn implements OnInit {
 
   ngOnInit(): void {
     const query = this.route.snapshot.queryParamMap;
-    if (!this.embedded() && (query.get('linked') || query.get('sso_error'))) {
-      this.returnToSetup(query.get('linked'), query.get('sso_error'));
+    if (!this.embedded() && (query.get('linked') || query.get('sso_error') || query.get('link') === 'confirm')) {
+      this.returnToSetup(query.get('linked'), query.get('sso_error'), query.get('link'));
+    }
+    if (query.get('link') === 'confirm') {
+      this.notice.set('Authentik returned an account. Check it below and confirm it, or discard it.');
     }
     if (query.get('linked')) {
       this.notice.set('Authentik is linked. The login page now offers Sign in with Authentik.');
@@ -90,14 +93,15 @@ export class SignIn implements OnInit {
   /**
    * The link round trip through Authentik always lands here. When it was
    * started from the setup wizard (setup not yet complete), go back to the
-   * wizard with the same outcome so the owner keeps their place (S292).
+   * wizard with the same outcome so the owner keeps their place (S292); a
+   * pending link is confirmed in the wizard's embedded panel (S545).
    */
-  private returnToSetup(linked: string | null, ssoError: string | null): void {
+  private returnToSetup(linked: string | null, ssoError: string | null, link: string | null = null): void {
     this.setup.setupStatus().subscribe({
       next: (status) => {
         if (!status.legacy && !status.complete) {
           void this.router.navigate(['/setup'], {
-            queryParams: { linked: linked ?? undefined, sso_error: ssoError ?? undefined },
+            queryParams: { linked: linked ?? undefined, sso_error: ssoError ?? undefined, link: link ?? undefined },
             replaceUrl: true,
           });
         }

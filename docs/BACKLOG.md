@@ -8,7 +8,7 @@ When a slice closes an item, delete it from `docs/DEFERRED.md` and from this pag
 
 ## P1
 
-1. **SSO link URL is a bearer credential (S286, sso).** Whoever completes the Authentik link URL within its 10 minutes links their account as the owner's. Bind the link intent to the owner's browser, or have the dashboard confirm the subject before it is recorded. Candidate for the S539 threat model.
+None open.
 
 Close calls kept at P2, worth a look in S539: sign-in made before S314 stays open to every Authentik user until the owner re-plans; the credential-reveal audit is not fail-closed (S317); Gitea's per-person "none" access is not enforced while local passwords work (S416); the firewall boot window (S421, S422) the owner accepted.
 

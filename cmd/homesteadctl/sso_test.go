@@ -27,6 +27,12 @@ func ssoStub(t *testing.T) (string, *[]ssoSeen) {
 			_, _ = w.Write([]byte(`{"digest":"d1gest","spec":{"authentik_url":"https://authentik.lan","authentik_version":"2026.8.3","issuer":"https://authentik.lan/application/o/homestead/","redirect_uris":["http://127.0.0.1:8080/api/v1/sso/callback"],"authorization_flow":"a","invalidation_flow":"b","signing_key":"k","scopes":["openid"]},"objects":[{"kind":"Application","name":"Homestead","action":"create"}],"untouched":["users and groups"],"warnings":["The API token can do anything."],"inspected":false,"expires_at":"2026-10-19T12:00:00Z"}`))
 		case "POST /api/v1/sso/apply":
 			_, _ = w.Write([]byte(`{"id":7}`))
+		case "GET /api/v1/sso/link":
+			_, _ = w.Write([]byte(`{"pending":{"username":"sam","email":"sam@example.test","subject":"s","expires_at":"2099-01-01T00:00:00Z"}}`))
+		case "POST /api/v1/sso/link/confirm":
+			_, _ = w.Write([]byte(state))
+		case "POST /api/v1/sso/link/discard":
+			w.WriteHeader(http.StatusNoContent)
 		case "POST /api/v1/sso/link":
 			_, _ = w.Write([]byte(`{"url":"https://authentik.lan/application/o/authorize/?x=1","expires_at":"2099-01-01T00:00:00Z"}`))
 		default:
@@ -142,5 +148,30 @@ func TestAccessReadBackAndOpenWarning(t *testing.T) {
 	_, out, _ = invoke(t, []string{"--server", ts.URL, "sso", "status"})
 	if !strings.Contains(out, "open to every Authentik user: jellyfin") {
 		t.Fatalf("sso status: %s", out)
+	}
+}
+
+func TestSSOLinkConfirmPendingAndDiscard(t *testing.T) {
+	url, seen := ssoStub(t)
+	pw := filepath.Join(t.TempDir(), "pw")
+	if err := os.WriteFile(pw, []byte("owner-password-123\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ := invoke(t, []string{"--server", url, "sso", "link", "pending"})
+	if code != exitOK || !strings.Contains(out, `"sam" (sam@example.test)`) {
+		t.Fatalf("pending: %d %s", code, out)
+	}
+	code, out, _ = invoke(t, []string{"--server", url, "sso", "link", "confirm", "--yes", "--password-file", pw})
+	if code != exitOK || !strings.Contains(out, "linked") {
+		t.Fatalf("confirm: %d %s", code, out)
+	}
+	code, out, _ = invoke(t, []string{"--server", url, "sso", "link", "discard", "--password-file", pw})
+	if code != exitOK || !strings.Contains(out, "discarded") {
+		t.Fatalf("discard: %d %s", code, out)
+	}
+	for _, s := range *seen {
+		if strings.Contains(s.line, "/link/") && s.reauth != "owner-password-123" {
+			t.Errorf("%s sent no fresh password", s.line)
+		}
 	}
 }

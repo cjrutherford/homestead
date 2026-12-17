@@ -14,7 +14,7 @@ Global options: `--server URL` (the daemon address, default `http://127.0.0.1:80
 | `homesteadctl admin` | Set up, recover, change password, lockout state | Account |
 | `homesteadctl login` | Sign in | Login |
 | `homesteadctl logout` | Sign out | Account |
-| `homesteadctl sso` | Authentik sign-in: status, plan, approve, apply, link, unlink, access, disable | Sign-in |
+| `homesteadctl sso` | Authentik sign-in: status, plan, approve, apply, link (then `link pending`, `link confirm`, `link discard`), unlink, access, disable | Sign-in |
 | `homesteadctl setup` | Setup wizard status, steps, skip and unskip | Setup |
 | `homesteadctl secrets` | Secret store key status and re-key | Secrets |
 

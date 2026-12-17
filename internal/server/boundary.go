@@ -284,6 +284,9 @@ var routeClasses = map[string]RouteClass{
 	"POST /api/v1/sso/link":                              ClassSession,
 	"POST /api/v1/sso/step-up":                           ClassSession,
 	"DELETE /api/v1/sso/link":                            ClassSession,
+	"GET /api/v1/sso/link":                               ClassSession,
+	"POST /api/v1/sso/link/confirm":                      ClassSession,
+	"POST /api/v1/sso/link/discard":                      ClassSession,
 	"DELETE /api/v1/sso":                                 ClassSession,
 	"GET /api/v1/dashboard/address":                      ClassSession,
 	"PUT /api/v1/dashboard/address":                      ClassSession,
@@ -326,6 +329,8 @@ const (
 var stepUpRoutes = map[string]stepUpMode{
 	"POST /api/v1/sso/link":                               stepUpHandler,
 	"DELETE /api/v1/sso/link":                             stepUpHandler,
+	"POST /api/v1/sso/link/confirm":                       stepUpHandler,
+	"POST /api/v1/sso/link/discard":                       stepUpHandler,
 	"POST /api/v1/sso/plan":                               stepUpBoundary,
 	"POST /api/v1/sso/approve":                            stepUpBoundary,
 	"POST /api/v1/sso/apply":                              stepUpBoundary,

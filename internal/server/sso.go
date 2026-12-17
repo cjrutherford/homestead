@@ -129,6 +129,9 @@ func (s *Server) MountSSO(c SSOConfig) *sso.Manager {
 	s.mux.HandleFunc("POST /api/v1/sso/apply", h.apply)
 	s.mux.HandleFunc("POST /api/v1/sso/link", h.link)
 	s.mux.HandleFunc("DELETE /api/v1/sso/link", h.unlink)
+	s.mux.HandleFunc("GET /api/v1/sso/link", h.pendingLink)
+	s.mux.HandleFunc("POST /api/v1/sso/link/confirm", h.confirmLink)
+	s.mux.HandleFunc("POST /api/v1/sso/link/discard", h.discardLink)
 	s.mux.HandleFunc("POST /api/v1/sso/step-up", h.stepUp)
 	s.mux.HandleFunc("DELETE /api/v1/sso", h.disable)
 	s.mountPeople(c, m, up.Client, record)
@@ -436,7 +439,7 @@ func (h *ssoHandlers) callback(w http.ResponseWriter, r *http.Request) {
 		actor := "anonymous"
 		switch out.Kind {
 		case sso.KindLink:
-			action, actor = "sso.link", orAnon(out.Actor)
+			action, actor = "sso.link.pending", orAnon(out.Actor)
 		case sso.KindStepUp:
 			action, actor = "sso.step-up", orAnon(out.Actor)
 		}
@@ -449,9 +452,9 @@ func (h *ssoHandlers) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if out.Kind == sso.KindLink {
-		h.audit(orAnon(out.Actor), "sso.link", audit.OutcomeOK, "method=password subject="+out.Subject)
+		h.audit(orAnon(out.Actor), "sso.link.pending", audit.OutcomeOK, "waiting for the owner to confirm subject="+out.Subject)
 		http.SetCookie(w, &http.Cookie{Name: ssoCookie, Value: "", Path: "/api/v1/sso", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode}) // #nosec G124 -- Secure follows the origin scheme because plain-HTTP LAN access is supported (ADR-020); credential cookies are HttpOnly and SameSite
-		http.Redirect(w, r, "/sign-in?linked=1", http.StatusFound)
+		http.Redirect(w, r, "/sign-in?link=confirm", http.StatusFound)
 		return
 	}
 	if out.Kind == sso.KindStepUp {
@@ -732,7 +735,7 @@ func (h *ssoHandlers) writeError(w http.ResponseWriter, err error) {
 	case errors.Is(err, sso.ErrInput):
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 	case errors.Is(err, sso.ErrNoPlan), errors.Is(err, sso.ErrDigest), errors.Is(err, sso.ErrNotApproved),
-		errors.Is(err, sso.ErrAlreadyLinked), errors.Is(err, sso.ErrNotLinked), errors.Is(err, sso.ErrNotConfigured):
+		errors.Is(err, sso.ErrAlreadyLinked), errors.Is(err, sso.ErrNotLinked), errors.Is(err, sso.ErrNoPending), errors.Is(err, sso.ErrNotConfigured):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, sso.ErrOrigin):
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
@@ -860,6 +863,65 @@ func (h *ssoHandlers) link(w http.ResponseWriter, r *http.Request) {
 	}
 	h.audit(op.Session.Username, "sso.link.intent", audit.OutcomeOK, "method=password, single use, 10 minutes")
 	writeJSON(w, map[string]any{"url": start.URL, "expires_at": start.ExpiresAt.UTC().Format(time.RFC3339)})
+}
+
+// pendingLink shows the Authentik account a link callback is holding for
+// the owner to confirm (ADR-033, S545).
+func (h *ssoHandlers) pendingLink(w http.ResponseWriter, r *http.Request) {
+	op, ok := requireOperator(w, r)
+	if !ok {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	p, found, err := h.m.PendingAccountFor(op.Session.IdentityID)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	if !found {
+		writeJSON(w, map[string]any{"pending": nil})
+		return
+	}
+	writeJSON(w, map[string]any{"pending": p})
+}
+
+func (h *ssoHandlers) confirmLink(w http.ResponseWriter, r *http.Request) {
+	op, ok := requireOperator(w, r)
+	if !ok {
+		return
+	}
+	if !h.freshPassword(w, r, op) {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if _, err := h.m.ConfirmLink(op.Session.Username, op.Session.IdentityID); err != nil {
+		h.audit(op.Session.Username, "sso.link.confirm", audit.OutcomeError, "refused: no pending account to confirm, or a link exists")
+		h.writeError(w, err)
+		return
+	}
+	v, err := h.statusView(r)
+	if err != nil {
+		http.Error(w, "failed to read sign-in state", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, v)
+}
+
+func (h *ssoHandlers) discardLink(w http.ResponseWriter, r *http.Request) {
+	op, ok := requireOperator(w, r)
+	if !ok {
+		return
+	}
+	if !h.freshPassword(w, r, op) {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if err := h.m.DiscardLink(op.Session.Username, op.Session.IdentityID); err != nil {
+		h.audit(op.Session.Username, "sso.link.discard", audit.OutcomeError, "refused: no pending account to discard")
+		h.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *ssoHandlers) unlink(w http.ResponseWriter, r *http.Request) {

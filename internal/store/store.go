@@ -25,7 +25,7 @@ import (
 const DBFileName = "homestead.db"
 
 // CurrentVersion is the latest schema version. Each new migration bumps it.
-const CurrentVersion = 61
+const CurrentVersion = 62
 
 // DefaultPath returns the production database path. The parent directory is
 // provisioned by S012 (layout.Ensure / provision-layout.sh); Open does not
@@ -1124,6 +1124,21 @@ ALTER TABLE people ADD COLUMN authentik_uid TEXT NOT NULL DEFAULT '';`,
 	available INTEGER NOT NULL,
 	version TEXT NOT NULL DEFAULT '',
 	checked_at TEXT NOT NULL
+);`,
+	},
+	{
+		// S545 (ADR-033 amendment): the Authentik account a link callback
+		// returned waits here until the owner confirms it. One row per
+		// identity; a newer callback replaces it.
+		version: 62,
+		name:    "pending sso link",
+		sql: `CREATE TABLE IF NOT EXISTS sso_link_pending (
+	identity_id INTEGER PRIMARY KEY,
+	issuer TEXT NOT NULL,
+	sub TEXT NOT NULL,
+	username TEXT NOT NULL DEFAULT '',
+	email TEXT NOT NULL DEFAULT '',
+	expires_at TEXT NOT NULL
 );`,
 	},
 }

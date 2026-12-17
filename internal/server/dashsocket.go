@@ -96,6 +96,8 @@ var publicHostRefused = []string{
 	"DELETE /api/v1/wizards/{id}",
 	"POST /api/v1/sso/link",
 	"DELETE /api/v1/sso/link",
+	"POST /api/v1/sso/link/confirm",
+	"POST /api/v1/sso/link/discard",
 }
 
 // publicRefusals matches publicHostRefused with the same pattern rules as

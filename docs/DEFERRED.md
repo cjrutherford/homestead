@@ -631,10 +631,6 @@ When a slice closes an entry, delete it here and on the backlog.
   redacted by the field-name rule).
 - OIDC login for the CLI, RP-initiated logout, multiple links, non-owner SSO
   and disabling local login stay deferred (see the ADR-033 entry above).
-- Hardening: the link URL works as a bearer credential for whoever completes
-  it within its 10 minutes (the intent is bound to the admin and the state, as
-  ADR-033 designs). Bind the intent to the owner's browser, or have the
-  dashboard confirm the subject before the link is recorded.
 
 ## Post-claim setup walkthrough (S287)
 - The walkthrough sends the owner to the existing Tunnel, Exposure, Certificates,
@@ -1753,3 +1749,4 @@ Found on VM 2 in the browser run; not fixed in this pass.
 
 - S542: a failed move restores the first-start files and restarts the stack only when the move had not yet rewritten the stack's configuration. If the configuration step itself or the final `up` fails, the app stays stopped (the error says so); restoring the old configuration from a backup and starting it is not done.
 - S544: an app's own session (the cookie it sets after an OIDC sign-in) cannot be ended through Authentik; a disabled person keeps it until the app expires it. Ending it needs a per-app step (as with the Nextcloud admin drop).
+- S545: after Confirm on the Sign-in page the page's own status panel (not the link panel) stays on "Set up, but not linked" until reloaded, the same as after Unlink; share one refresh between the two.
