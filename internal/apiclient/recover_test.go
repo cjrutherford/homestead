@@ -31,7 +31,7 @@ func unixRecoverClient(t *testing.T) (*Client, *Client) {
 	ts := httptest.NewServer(tcpSrv.Handler())
 	t.Cleanup(ts.Close)
 	unixSrv := server.New("127.0.0.1:0")
-	unixSrv.MountRecovery(authSvc)
+	unixSrv.MountRecovery(authSvc, nil)
 	token, err := claimSvc.MintToken(claim.TokenTTL)
 	if err != nil {
 		t.Fatalf("MintToken: %v", err)

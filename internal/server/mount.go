@@ -83,7 +83,7 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 	srv.MountClaim(claimSvc)
 	srv.MountAuth(authSvc, audit.New(st))
 	srv.MountAudit(audit.New(st))
-	srv.MountRecovery(authSvc)
+	srv.MountRecovery(authSvc, audit.New(st))
 	srv.MountWizards(wizard.New(st))
 	issuing, err := NewCertIssuing(st, secrets)
 	if err != nil {

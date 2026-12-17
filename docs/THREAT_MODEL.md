@@ -127,7 +127,7 @@ dashboard unix socket `/run/homestead-dashboard/dashboard.sock`
 | S | Guess owner password | bcrypt, lockout (5 per 10 min), CSRF-bound cookies | Lockout is per username and an attacker on the LAN can lock the owner out for 15 min; the owner can use the recovery socket (4.4) |
 | S | Forge `X-Forwarded-For` to dodge rate limits or audit | Read only on the dashboard socket and only exactly one non-loopback value; TCP listener ignores it | Anyone who can write to the socket (group `homestead-dashboard`, root) can set it |
 | T | CSRF on a cookie session | `SameSite=Strict` plus CSRF header (ADR-020) | None known |
-| R | Owner denies an action | Audit entries with actor and method | See 4.12; recovery is not audited (G-2) |
+| R | Owner denies an action | Audit entries with actor and method | See 4.12; recovery is audited as `admin.recover` (S548) |
 | I | Session theft over plain HTTP | `Secure` whenever the request arrived over TLS (ADR-020); `__Host-` cookie names on the public origin (`internal/server/auth.go` lines 239 to 300) | A LAN visitor using an http origin, if one is ever offered, sends cookies in clear. Local names use internal-CA TLS (ADR-030), so the owner must trust that CA on devices |
 | D | Flood the API | Body cap; per-route rate limits exist for sensitive routes (identity export, 5 per hour, `docs/ARCHITECTURE.md`) | No global request rate limit was verified; Go `ReadHeaderTimeout` is set (`server.go`) but a LAN flood is only mitigated by the host |
 | E | Reach an admin route as a person | Person allowlist; every step-up route refused for persons (`boundary.go`) | None known |
@@ -235,7 +235,7 @@ public dashboard host also refuses the route if it were ever reached
 | | Threat | Mitigation | Residual |
 |---|---|---|---|
 | S/E | Non-root user uses the socket | File mode 0600 root | A root process, or a process given the socket via a bind mount, resets the owner password. Equivalent to root already |
-| R | Recovery leaves no trace | Not mitigated | **Found in S539 (G-2):** `handleRecover` records no audit entry (`internal/server/recover.go` takes only the auth service; no `audit.Record`), so a password reset through the socket is not in the audit log |
+| R | Recovery leaves no trace | `admin.recover` audit entry for every attempt that names an administrator, success or failure (S548) | **Closed by S548 (G-2).** A failed audit write is logged and does not block the break-glass reset |
 | E | Brief window at socket creation | `os.Chmod(socketPath, 0o600)` after `net.Listen` (`server.go` lines 191 to 195); parent dir `/run/homestead` is `RuntimeDirectory` (0755 default) | A socket created under the process umask is connectable by others only if the umask grants write; a narrow window, residual low |
 
 ### 4.5 Claim (first administrator)
@@ -472,7 +472,7 @@ off-box forwarding was found (`rg` for chain, HMAC, syslog in
 record does not always stop the action: fail-closed is explicit for identity
 export, rotation and app-secret reveal, but the People credential reveal is
 audited after the change (`docs/DEFERRED.md` S317, BACKLOG close call). The
-recovery socket is not audited (G-2).
+recovery socket is audited as `admin.recover` (S548).
 
 ### 4.13 ACME, DNS, Cloudflare and mDNS
 
@@ -513,7 +513,7 @@ Ranked by impact times likelihood. P1 items are the four in
 | P1-3 | **Closed by S542.** A failed app move could leave the app stopped silently | Medium (availability) | BACKLOG P1 3 (S401) | Per BACKLOG, not re-verified in S539 |
 | P1-4 | **Closed by S543.** Everything restores ignored the consistent SQLite snapshot | Medium (integrity) | BACKLOG P1 4 (S368) | Per BACKLOG, not re-verified in S539 |
 | G-1 | Sign-in made before S314 is open to every Authentik user until re-plan; Gitea per-person "none" is not enforced while local passwords work | Medium | BACKLOG close calls (S314, S416) | `docs/BACKLOG.md` lines 16 and 77; `docs/DEFERRED.md` line 1398 |
-| G-2 | Recovery socket password reset is not audited | Medium | **Found in S539** | `internal/server/recover.go`: `MountRecovery(svc *auth.Service)` takes no audit service and `handleRecover` calls no `Record` |
+| G-2 | **Closed by S548.** Recovery socket password reset was not audited | Medium | **Found in S539** | `internal/server/recover.go`: `MountRecovery(svc *auth.Service)` takes no audit service and `handleRecover` calls no `Record` |
 | G-3 | People credential reveal is audited after the change, not fail-closed | Low | BACKLOG close call (S317) | `docs/DEFERRED.md` lines 1050 to 1052. App-secret reveal is fail-closed (`internal/server/appsecrets.go` lines 247 to 254) |
 | G-4 | **Closed by S547.** Trust and backup-recipient changes were not step-up: `POST /api/v1/platform/trust-keys`, `PUT` and `DELETE .../trust-keys/{id}` (platform and craft), `POST /api/v1/backups/recipients`, `DELETE .../recipients/{fingerprint}`, firewall apply, tunnel setup and teardown, platform update apply and rollback were session-only. A stolen owner session (including the public OIDC session, 12 h idle) could add a recipient that reads every future backup, or add a trust key | Closed | **Found in S539** | All 13 routes are now `stepUpBoundary` in `stepUpRoutes` and in `publicStepUpRoutes` (none is refused on the public name), so an oidc session needs the local password locally or a fresh Authentik step-up publicly (ADR-033, ADR-049 §1). Tests: `TestExposureAndTrustRoutesStepUp`, `TestPublicNameStepUpMatrix` |
 | G-5 | Catalog images are pinned by tag, not digest; a registry retag changes what installs | Medium | ADR-056 (deferred) | ADR-056 line 158; `internal/catalog/schema.go` line 233 enforces only a non-`latest` tag |

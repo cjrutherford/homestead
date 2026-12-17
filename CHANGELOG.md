@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Security: a password reset through the recovery socket (`homesteadctl admin recover`) is now written to the audit log as `admin.recover`, whether it succeeds or fails.
 - Security: adding or removing a backup recipient, applying the firewall, setting up or removing a tunnel, applying or rolling back a platform update, and changing craft or platform trust keys now ask for your local password again when you signed in with Authentik (on the public dashboard name, a fresh Authentik sign-in instead), so a stolen dashboard session can no longer add a key that reads your backups or one that approves attacker software.
 - Security: linking your Authentik account no longer links whoever opens the link address first; Homestead now shows the account Authentik returned by name and you confirm or discard it in the dashboard or with `homesteadctl sso link confirm` or `discard`.
 - Security: disabling a person (or releasing an adopted one) now also ends the Authentik sign-ins and app tokens they already hold, so they cannot keep using apps or mint new tokens; if some cannot be ended, the owner is told and the audit log records it. An app's own session cookie can still last until it expires.
