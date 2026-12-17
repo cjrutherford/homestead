@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"homestead/internal/imageref"
 )
 
 // Registry discovery (S343): Docker Hub stays the anonymous-tag path
@@ -76,23 +78,12 @@ func ParseImage(image string) (ImageRef, error) {
 	if image == "" {
 		return ref, fmt.Errorf("update: empty image reference")
 	}
-	name := image
-	if at := strings.Index(name, "@"); at >= 0 {
-		name = name[:at]
+	parsed, err := imageref.Parse(image)
+	if err != nil {
+		return ref, err
 	}
-	if slash, colon := strings.LastIndex(name, "/"), strings.LastIndex(name, ":"); colon > slash {
-		ref.Tag = name[colon+1:]
-		name = name[:colon]
-	}
-	host := ""
-	repo := name
-	if slash := strings.Index(name, "/"); slash >= 0 {
-		first := name[:slash]
-		if strings.Contains(first, ".") || strings.Contains(first, ":") || first == "localhost" {
-			host = first
-			repo = name[slash+1:]
-		}
-	}
+	ref.Tag = parsed.Tag
+	host, repo := parsed.Host, parsed.Repository
 	switch host {
 	case "", "docker.io", "index.docker.io", "registry-1.docker.io":
 		if !strings.Contains(repo, "/") {

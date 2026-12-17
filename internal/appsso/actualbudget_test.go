@@ -45,7 +45,7 @@ func realActual(t *testing.T) catalog.Manifest {
 func TestActualBudgetSignInPinnedToVerifiedVersion(t *testing.T) {
 	m := realActual(t)
 	image := m.Services[0].Image
-	if m.Version != actualSignInVerified || !strings.HasSuffix(image, ":"+actualSignInVerified) {
+	if m.Version != actualSignInVerified || !strings.Contains(image, ":"+actualSignInVerified+"@") {
 		t.Fatalf("actual-budget is %s (%s) but its Authentik sign-in configuration was verified against %s. Before bumping: re-check "+
 			"the ACTUAL_OPENID_* names and ACTUAL_OPENID_CLIENT_SECRET_FILE (packages/sync-server/src/load-config.js), the startup bootstrap (app.ts), "+
 			"the auth table in account.sqlite (account-db.js), the /openid/callback redirect and owner/user creation (accounts/openid.ts), "+

@@ -21,6 +21,7 @@ import (
 	"homestead/internal/claim"
 	"homestead/internal/craftfiles"
 	"homestead/internal/docker"
+	"homestead/internal/imageref"
 	"homestead/internal/operation"
 	"homestead/internal/purge"
 	"homestead/internal/router"
@@ -330,8 +331,8 @@ func authentikVersion(catalogDir string) string {
 	}
 	for _, svc := range manifest.Services {
 		if svc.Exposes != "" {
-			if i := strings.LastIndex(svc.Image, ":"); i >= 0 {
-				return svc.Image[i+1:]
+			if ref, err := imageref.Parse(svc.Image); err == nil && ref.Tag != "" {
+				return ref.Tag
 			}
 		}
 	}

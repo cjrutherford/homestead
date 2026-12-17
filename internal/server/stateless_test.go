@@ -30,7 +30,7 @@ category: testing
 icon: mdi:test
 services:
 - name: web
-  image: example/web:2.0.0
+  image: example/web:2.0.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
   exposes: web
   data:
   - target: /tmp
@@ -56,7 +56,7 @@ category: testing
 icon: mdi:test
 services:
 - name: web
-  image: example/web:2.0.0
+  image: example/web:2.0.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
   exposes: web
   data:
   - target: /config
@@ -224,7 +224,7 @@ func TestPreUpdateBackupIsSkippedForStatelessPackage(t *testing.T) {
 	srv := New("127.0.0.1:0")
 	srv.MountUpdates(st, catalogDir, dockerFakeFor(t, "statelessapp", "example/web:1.0.0"), nil)
 	recorder := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/updates/statelessapp/apply", strings.NewReader(`{"backup":true}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/updates/statelessapp/apply", strings.NewReader(reviewedBody(t, srv, "statelessapp", `"backup":true,`)))
 	srv.Handler().ServeHTTP(recorder, req)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("code = %d (%s)", recorder.Code, recorder.Body.String())

@@ -15,7 +15,7 @@ category: files
 icon: mdi:cloud
 services:
 - name: nextcloud
-  image: nextcloud:35.0.1-apache
+  image: nextcloud:35.0.1-apache@sha256:8f2f0e93aca5e9457019933936dea1f313052e72c696b4aecb31580a208b859f
   publisher: upstream
   exposes: web
   # The edge route's local names are trusted domains from the first

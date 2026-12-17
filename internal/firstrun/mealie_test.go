@@ -88,7 +88,7 @@ func TestMealieRoutinePinnedToVerifiedVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Version != MealieVerified || !strings.HasSuffix(m.Services[0].Image, ":v"+MealieVerified) {
+	if m.Version != MealieVerified || !strings.Contains(m.Services[0].Image, ":v"+MealieVerified+"@") {
 		t.Fatalf("mealie is %s but its first-run routine was verified against %s. Before bumping: re-check the login, password and user update API and startup-info isFirstLogin, then update MealieVerified (S448).", m.Version, MealieVerified)
 	}
 	if m.FirstRun == nil || m.FirstRun.Routine != catalog.FirstRunMealie {
@@ -120,7 +120,7 @@ func TestCWARoutinePinnedToVerifiedVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Version != CWAVerified || !strings.HasSuffix(m.Services[0].Image, ":v"+CWAVerified) {
+	if m.Version != CWAVerified || !strings.Contains(m.Services[0].Image, ":v"+CWAVerified+"@") {
 		t.Fatalf("calibre-web-automated is %s but its first-run routine was verified against %s. Before bumping: re-check app.db table user and the seeded admin password, then update CWAVerified (S448).", m.Version, CWAVerified)
 	}
 	for _, want := range []string{"check_password_hash(row[1], \"admin123\")", "AND password = ?", "os.setuid"} {

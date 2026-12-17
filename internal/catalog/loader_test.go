@@ -17,7 +17,7 @@ category: media
 icon: mdi:plex
 services:
 - name: jellyfin
-  image: jellyfin/jellyfin:10.10.3
+  image: jellyfin/jellyfin:10.10.3@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
   exposes: web
 requirements:
   memorymb: 1024

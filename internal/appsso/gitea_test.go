@@ -42,7 +42,7 @@ func realGitea(t *testing.T) catalog.Manifest {
 func TestGiteaSignInPinnedToVerifiedVersion(t *testing.T) {
 	m := realGitea(t)
 	image := m.Services[0].Image
-	if m.Version != giteaSignInVerified || !strings.HasSuffix(image, ":"+giteaSignInVerified) {
+	if m.Version != giteaSignInVerified || !strings.Contains(image, ":"+giteaSignInVerified+"@") {
 		t.Fatalf("gitea is %s (%s) but its Authentik sign-in script (the inline onapply/onoff script in catalog/gitea.yaml) "+
 			"was verified against %s. Before bumping: re-verify the login_source table and columns in /data/gitea/gitea.db, "+
 			"the oauth2.Source JSON fields (models/auth, services/auth/source/oauth2), `gitea --version` and when Gitea registers OAuth providers, "+

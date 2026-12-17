@@ -8,6 +8,8 @@ import {
 } from '@angular/common/http/testing';
 import { Updates } from './updates';
 
+const DIGEST = 'sha256:' + 'ab'.repeat(32);
+
 const ROWS = [
   {
     package: 'jellyfin',
@@ -19,7 +21,8 @@ const ROWS = [
           Service: 'jellyfin',
           Current: 'jellyfin/jellyfin:12.1',
           Target: 'jellyfin/jellyfin:12.2',
-          Source: 'manifest',
+          Source: 'registry',
+          Digest: DIGEST,
         },
       ],
       Backup: true,
@@ -86,6 +89,29 @@ describe('Updates', () => {
     expect(text()).toContain('Not installed');
   });
 
+  it('shows the digest a proposed tag is pinned to (ADR-068)', () => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/updates').flush(ROWS);
+    fixture.detectChanges();
+    expect(text()).toContain(DIGEST);
+  });
+
+  it('shows why a plan was refused when no digest could be resolved', () => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/updates').flush([
+      {
+        package: 'jellyfin',
+        installed: true,
+        plan: { Package: 'jellyfin', Services: [], Backup: false, BackupWhy: '', Affected: [], Warnings: [] },
+        refused: 'jellyfin: update plan refused: cannot resolve a digest',
+      },
+    ]);
+    fixture.detectChanges();
+    expect(text()).toContain('Update plan refused');
+    expect(text()).toContain('cannot resolve a digest');
+    expect(text()).not.toContain('Already current');
+  });
+
   it('groups apps that are not installed instead of repeating a row for each', () => {
     fixture.detectChanges();
     http.expectOne('/api/v1/updates').flush(ROWS);
@@ -111,7 +137,10 @@ describe('Updates', () => {
     fixture.detectChanges();
     fixture.componentInstance['apply']('jellyfin');
     const apply = http.expectOne('/api/v1/updates/jellyfin/apply');
-    expect(apply.request.body).toMatchObject({ backup: true });
+    expect(apply.request.body).toMatchObject({
+      backup: true,
+      targets: { jellyfin: 'jellyfin/jellyfin:12.2' },
+    });
     apply.flush({ id: 9 });
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('app-operation-progress a[href="/admin/operations/9"]')).not.toBeNull();

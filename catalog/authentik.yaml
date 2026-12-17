@@ -20,7 +20,7 @@ category: identity
 icon: mdi:key
 services:
 - name: server
-  image: ghcr.io/goauthentik/server:2026.8.3
+  image: ghcr.io/goauthentik/server:2026.8.3@sha256:ab9b4e8cc4ab3f8d1198d2db6aeea66bafea1963b3f2843589e0d163f97d9849
   publisher: upstream
   exposes: web
   containerport: 9000
@@ -47,7 +47,7 @@ services:
     uid: 1000
     gid: 1000
 - name: worker
-  image: ghcr.io/goauthentik/server:2026.8.3
+  image: ghcr.io/goauthentik/server:2026.8.3@sha256:ab9b4e8cc4ab3f8d1198d2db6aeea66bafea1963b3f2843589e0d163f97d9849
   publisher: upstream
   exposes: ""
   command: [worker]
@@ -73,7 +73,7 @@ services:
     uid: 1000
     gid: 1000
 - name: postgresql
-  image: docker.io/library/postgres:16-alpine
+  image: docker.io/library/postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
   publisher: upstream
   exposes: ""
   environment:

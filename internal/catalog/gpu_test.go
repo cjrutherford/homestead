@@ -268,12 +268,12 @@ func serviceBlock(t *testing.T, compose, name string) string {
 func TestImmichGoldenNVIDIA(t *testing.T) {
 	plan := immichGPUPlan(t, accel.Acceleration{Kind: accel.NVENC, Devices: []string{"/dev/nvidia0"}}, "")
 	ml := serviceBlock(t, plan.Compose.ComposeYAML, "machine-learning")
-	if !strings.Contains(ml, "image: ghcr.io/immich-app/immich-machine-learning:v3.3.0-cuda\n") ||
+	if !strings.Contains(ml, "image: "+curatedImmichImage(t, "ghcr.io/immich-app/immich-machine-learning:v3.3.0-cuda")+"\n") ||
 		!strings.Contains(ml, "driver: nvidia") || strings.Contains(ml, "group_add") {
 		t.Fatalf("ml:\n%s", ml)
 	}
 	server := serviceBlock(t, plan.Compose.ComposeYAML, "server")
-	if !strings.Contains(server, "image: ghcr.io/immich-app/immich-server:v3.3.0\n") || !strings.Contains(server, "driver: nvidia") {
+	if !strings.Contains(server, "image: "+curatedImmichImage(t, "ghcr.io/immich-app/immich-server:v3.3.0")+"\n") || !strings.Contains(server, "driver: nvidia") {
 		t.Fatalf("server:\n%s", server)
 	}
 	if db := serviceBlock(t, plan.Compose.ComposeYAML, "database"); strings.Contains(db, "nvidia") {
@@ -282,7 +282,7 @@ func TestImmichGoldenNVIDIA(t *testing.T) {
 	var found bool
 	for _, gpu := range plan.GPUs {
 		if gpu.Service == "machine-learning" {
-			found = gpu.Use == GPUCompute && gpu.Image == "ghcr.io/immich-app/immich-machine-learning:v3.3.0-cuda"
+			found = gpu.Use == GPUCompute && gpu.Image == curatedImmichImage(t, "ghcr.io/immich-app/immich-machine-learning:v3.3.0-cuda")
 		}
 	}
 	if !found || len(plan.GPUs) != 2 {
@@ -301,7 +301,7 @@ func TestImmichGoldenAMD(t *testing.T) {
       - "44"
       - "992"
 `
-	if !strings.Contains(ml, "image: ghcr.io/immich-app/immich-machine-learning:v3.3.0-rocm\n") || !strings.Contains(ml, wantML) {
+	if !strings.Contains(ml, "image: "+curatedImmichImage(t, "ghcr.io/immich-app/immich-machine-learning:v3.3.0-rocm")+"\n") || !strings.Contains(ml, wantML) {
 		t.Fatalf("ml:\n%s", ml)
 	}
 	// VAAPI for server: render nodes only, no /dev/kfd, base image.
@@ -312,7 +312,7 @@ func TestImmichGoldenAMD(t *testing.T) {
       - "44"
 `
 	if !strings.Contains(server, wantServer) || strings.Contains(server, "kfd") ||
-		!strings.Contains(server, "image: ghcr.io/immich-app/immich-server:v3.3.0\n") {
+		!strings.Contains(server, "image: "+curatedImmichImage(t, "ghcr.io/immich-app/immich-server:v3.3.0")+"\n") {
 		t.Fatalf("server:\n%s", server)
 	}
 }
@@ -320,7 +320,7 @@ func TestImmichGoldenAMD(t *testing.T) {
 func TestImmichIntelUsesRenderNodesAndOpenVINO(t *testing.T) {
 	plan := immichGPUPlan(t, accel.Acceleration{Kind: accel.QSV, Devices: []string{"/dev/dri/renderD128"}, GIDs: []uint32{44}}, "")
 	ml := serviceBlock(t, plan.Compose.ComposeYAML, "machine-learning")
-	if !strings.Contains(ml, "v3.3.0-openvino\n") || strings.Contains(ml, "kfd") || !strings.Contains(ml, "/dev/dri/renderD128") {
+	if !strings.Contains(ml, "v3.3.0-openvino@sha256:") || strings.Contains(ml, "kfd") || !strings.Contains(ml, "/dev/dri/renderD128") {
 		t.Fatalf("ml:\n%s", ml)
 	}
 }
@@ -334,9 +334,9 @@ func TestImmichGPUOffKeepsCPUImage(t *testing.T) {
 
 func TestComputeMissingVendorKeepsBaseImageWithNote(t *testing.T) {
 	m := validManifest()
-	m.Services[0].Image = "example/ml:1.0.0"
+	m.Services[0].Image = "example/ml:1.0.0" + testDigest
 	m.Services[0].GPU = GPUCompute
-	m.Services[0].GPUImages = map[string]string{VendorNVIDIA: "example/ml:1.0.0-cuda"}
+	m.Services[0].GPUImages = map[string]string{VendorNVIDIA: "example/ml:1.0.0-cuda" + testDigest}
 	req := installRequest()
 	req.Manifest = m
 	req.Host.Accel = accel.Acceleration{Kind: accel.VAAPI, Devices: []string{"/dev/dri/renderD128"}, GIDs: []uint32{44}}
@@ -353,19 +353,21 @@ func TestComputeMissingVendorKeepsBaseImageWithNote(t *testing.T) {
 func TestGPUImagesValidation(t *testing.T) {
 	base := func() Manifest {
 		m := validManifest()
-		m.Services[0].Image = "example/ml:1.0.0"
+		m.Services[0].Image = "example/ml:1.0.0" + testDigest
 		m.Services[0].GPU = GPUCompute
-		m.Services[0].GPUImages = map[string]string{VendorNVIDIA: "example/ml:1.0.0-cuda"}
+		m.Services[0].GPUImages = map[string]string{VendorNVIDIA: "example/ml:1.0.0-cuda" + testDigest}
 		return m
 	}
 	if err := base().Validate(); err != nil {
 		t.Fatalf("valid: %v", err)
 	}
 	cases := map[string]func(*Manifest){
-		"needs gpu: compute":      func(m *Manifest) { m.Services[0].GPU = GPUVideo },
-		"is unknown":              func(m *Manifest) { m.Services[0].GPUImages = map[string]string{"apple": "example/ml:1.0.0-x"} },
-		"must be example/ml":      func(m *Manifest) { m.Services[0].GPUImages[VendorNVIDIA] = "example/other:1.0.0-cuda" },
-		"tag starting \"1.0.0-\"": func(m *Manifest) { m.Services[0].GPUImages[VendorNVIDIA] = "example/ml:1.1.0-cuda" },
+		"needs gpu: compute": func(m *Manifest) { m.Services[0].GPU = GPUVideo },
+		"is unknown": func(m *Manifest) {
+			m.Services[0].GPUImages = map[string]string{"apple": "example/ml:1.0.0-x" + testDigest}
+		},
+		"must be example/ml":      func(m *Manifest) { m.Services[0].GPUImages[VendorNVIDIA] = "example/other:1.0.0-cuda" + testDigest },
+		"tag starting \"1.0.0-\"": func(m *Manifest) { m.Services[0].GPUImages[VendorNVIDIA] = "example/ml:1.1.0-cuda" + testDigest },
 	}
 	for want, mutate := range cases {
 		m := base()
@@ -377,8 +379,8 @@ func TestGPUImagesValidation(t *testing.T) {
 }
 
 func TestGPUVariantOf(t *testing.T) {
-	svc := Service{Image: "ghcr.io/x/ml:v2", GPU: GPUCompute, GPUImages: map[string]string{
-		VendorNVIDIA: "ghcr.io/x/ml:v2-cuda", VendorAMD: "ghcr.io/x/ml:v2-rocm"}}
+	svc := Service{Image: "ghcr.io/x/ml:v2@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", GPU: GPUCompute, GPUImages: map[string]string{
+		VendorNVIDIA: "ghcr.io/x/ml:v2-cuda" + testDigest, VendorAMD: "ghcr.io/x/ml:v2-rocm" + testDigest}}
 	for running, want := range map[string]string{
 		"ghcr.io/x/ml:v1-cuda": VendorNVIDIA, "ghcr.io/x/ml:v2-rocm": VendorAMD, "ghcr.io/x/ml:v1": "", "ghcr.io/x/other:v1-cuda": "",
 	} {
@@ -387,4 +389,31 @@ func TestGPUVariantOf(t *testing.T) {
 			t.Fatalf("%s = %q %v", running, got, ok)
 		}
 	}
+}
+
+// testDigest pins a fixture image the way the catalog does (ADR-068).
+const testDigest = "@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+// curatedImmichImage returns the pinned form of an Immich image as the
+// curated manifest writes it, so golden checks follow digest refreshes.
+func curatedImmichImage(t *testing.T, unpinnedRef string) string {
+	t.Helper()
+	m, err := loadCurated(t).Get("immich")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all []string
+	for _, svc := range m.Services {
+		all = append(all, svc.Image)
+		for _, v := range svc.GPUImages {
+			all = append(all, v)
+		}
+	}
+	for _, image := range all {
+		if unpinned(image) == unpinnedRef {
+			return image
+		}
+	}
+	t.Fatalf("immich names no image %s", unpinnedRef)
+	return ""
 }

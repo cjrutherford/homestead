@@ -1,4 +1,4 @@
-.PHONY: fuzz guide-build release deb test test-py test-go build lint lint-scripts coverage-floor staticcheck gosec vulncheck dashboard-install dashboard-build dashboard-test dashboard-e2e dashboard-embed install uninstall check
+.PHONY: fuzz guide-build release deb test test-py test-go build lint lint-scripts coverage-floor catalog-digests staticcheck gosec vulncheck dashboard-install dashboard-build dashboard-test dashboard-e2e dashboard-embed install uninstall check
 
 test: test-py test-go
 
@@ -63,6 +63,11 @@ fuzz:
 # S532: fails when the code reaches a known vulnerability in Go or a module.
 vulncheck:
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+
+# Pin every pulled catalog image to its registry digest (ADR-068).
+# Needs network access; review the resulting manifest diff.
+catalog-digests:
+	bash scripts/catalog-digests
 
 coverage-floor:
 	bash scripts/coverage-floor.sh

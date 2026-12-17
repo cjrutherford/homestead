@@ -83,9 +83,10 @@ func TestRewriteImagesUpdatesEveryMatchingServiceImage(t *testing.T) {
 	if err := os.WriteFile(path, []byte(compose), 0o640); err != nil {
 		t.Fatal(err)
 	}
+	authentikImage := manifest.Services[0].Image
 	moves := []ServiceUpdate{
-		{Service: "server", Current: "ghcr.io/goauthentik/server:2026.8.3", Target: "ghcr.io/goauthentik/server:2026.9.0", Source: SourceRegistry},
-		{Service: "worker", Current: "ghcr.io/goauthentik/server:2026.8.3", Target: "ghcr.io/goauthentik/server:2026.9.0", Source: SourceRegistry},
+		{Service: "server", Current: authentikImage, Target: "ghcr.io/goauthentik/server:2026.9.0@" + fakeDigest("a"), Source: SourceRegistry},
+		{Service: "worker", Current: authentikImage, Target: "ghcr.io/goauthentik/server:2026.9.0@" + fakeDigest("a"), Source: SourceRegistry},
 	}
 	if err := rewriteImages(dir, moves, func(m ServiceUpdate) string { return m.Current }, func(m ServiceUpdate) string { return m.Target }); err != nil {
 		t.Fatalf("rewriteImages: %v", err)

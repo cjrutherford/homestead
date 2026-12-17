@@ -1430,7 +1430,7 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
 - S359 Memos stores the client secret in its own database (`data/memos_prod.db`, backed up with the app) and in the private secret file. The provider is read-only in Memos while managed.
 - S359 Live check on VM 2 pending (see the slice file's "Verify live"). Memos cannot run under a path, so it keeps a name of its own (`memos.<zone>`). Not configured: S3 storage, webhooks, instance access mode, group-based sign-in denial beyond Authentik app groups.
 - S360 Image signature and build-attestation verification at install or update is not built; provenance is checked by hand at slice time (ADR-056 §5) and most publishers, LinuxServer.io included, publish none.
-- S360 Manifests pin tags, not digests (update discovery compares tags, S343). A rebuilt tag is only noticed at review time; digest pinning with drift detection is deferred.
+- S360 Manifests pin tags, not digests (update discovery compares tags, S343). Closed by S555 (ADR-068): every pulled catalog image is `tag@digest`.
 - S360 Multi-arch, maintenance and source checks are human-verified and recorded in each slice file; no registry automation checks them, and existing packages were not backfilled with digests or platform lists.
 - S360 The publisher is not shown to the owner in `apps show`, the plan or the dashboard; only the manifest and the catalog test carry it.
 - S360 The LinuxServer `FILE__` secret convention versus the ADR-052 secret entrypoint is confirmed per package in S361-S366, not decided here.
@@ -1752,3 +1752,6 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S542: a failed move restores the first-start files and restarts the stack only when the move had not yet rewritten the stack's configuration. If the configuration step itself or the final `up` fails, the app stays stopped (the error says so); restoring the old configuration from a backup and starting it is not done.
 - S544: an app's own session (the cookie it sets after an OIDC sign-in) cannot be ended through Authentik; a disabled person keeps it until the app expires it. Ending it needs a per-app step (as with the Nextcloud admin drop).
 - S545: after Confirm on the Sign-in page the page's own status panel (not the link panel) stays on "Set up, but not linked" until reloaded, the same as after Unlink; share one refresh between the two.
+- S539 (G-5): closed by S555 (ADR-068). Catalog images are pinned by digest and the update plan resolves new tags' digests at plan time.
+- S555: Docker Hub and other registries rate-limit anonymous HEAD requests; `make catalog-digests` and the plan resolve one image at a time with no retry or backoff.
+- S555: images that existing installs already run are not re-pulled by digest until their next re-render or update; nothing verifies a running container's image against the pinned digest beyond drift detection.

@@ -712,6 +712,8 @@ export interface ServiceUpdate {
   Current: string;
   Target: string;
   Source: string;
+  /** sha256 digest Target is pinned to (ADR-068). */
+  Digest?: string;
 }
 
 /**
@@ -745,6 +747,8 @@ export interface PackageUpdate {
   plan: UpdatePlan;
   /** Build state of locally built craft images the plan moves (S279). */
   craft?: CraftUpdate[];
+  /** Why no plan was made: a proposed tag could not be pinned to a digest (ADR-068). */
+  refused?: string;
 }
 
 /** GET /api/v1/platform/updates — latest verification record per component. */

@@ -60,6 +60,7 @@ make lint               # staticcheck (staticcheck.conf) + gofmt check + go vet 
 make vulncheck          # govulncheck: fails if the code reaches a known Go/module vulnerability (S532)
 make gosec              # gosec security lint, part of make lint; exclusions and reasons in the Makefile (S539)
 make coverage-floor     # go test -cover; fails if a package drops below coverage-floors.txt (S534)
+make catalog-digests   # pin every catalog manifest image to its registry digest; needs network, review the diff (S555, ADR-068)
 make fuzz FUZZTIME=30s  # native Go fuzz targets for untrusted parsers, each for FUZZTIME; nightly CI runs 60s (S535)
 make dashboard-install  # pnpm install --frozen-lockfile in dashboard/
 make dashboard-build    # ng production build in dashboard/

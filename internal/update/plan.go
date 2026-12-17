@@ -3,9 +3,9 @@ package update
 import (
 	"fmt"
 	"sort"
-	"strings"
 
 	"homestead/internal/catalog"
+	"homestead/internal/imageref"
 )
 
 // ServiceUpdate is one service's version move: current running image,
@@ -18,6 +18,9 @@ type ServiceUpdate struct {
 	Current string
 	Target  string
 	Source  string
+	// Digest is the sha256 digest Target is pinned to (ADR-068); the plan
+	// preview shows it and apply uses exactly this reference.
+	Digest string
 }
 
 // UpdatePlan is the reviewable change set for one package: per-service
@@ -56,25 +59,28 @@ type ServiceProvenance struct {
 // manifest declares database exports or backup paths; affected lists
 // updated services. Empty moves plan cleanly — nothing to do reads as
 // nothing, never as failure.
-func PlanUpdate(manifest catalog.Manifest, running map[string]string, registry map[string][]string) (UpdatePlan, error) {
+//
+// resolver turns each proposed registry tag into a digest at plan time
+// (ADR-068); a tag that cannot be resolved refuses the plan.
+func PlanUpdate(manifest catalog.Manifest, running map[string]string, registry map[string][]string, resolver DigestResolver) (UpdatePlan, error) {
 	discoveries := map[string]Discovery{}
 	for service, tags := range registry {
 		discoveries[service] = Discovery{Service: service, Registry: RegistryUnknown, Tags: tags}
 	}
-	return PlanUpdateFromDiscoveries(manifest, running, discoveries)
+	return PlanUpdateFromDiscoveries(manifest, running, discoveries, resolver)
 }
 
 // PlanUpdateFromDiscoveries is PlanUpdate over full registry results: the
 // same plan, plus per-service provenance recording which registry
 // answered. Callers that only hold tags keep using PlanUpdate.
-func PlanUpdateFromDiscoveries(manifest catalog.Manifest, running map[string]string, discoveries map[string]Discovery) (UpdatePlan, error) {
+func PlanUpdateFromDiscoveries(manifest catalog.Manifest, running map[string]string, discoveries map[string]Discovery, resolver DigestResolver) (UpdatePlan, error) {
 	registry := map[string][]string{}
 	for service, discovery := range discoveries {
 		if discovery.Err == nil {
 			registry[service] = discovery.Tags
 		}
 	}
-	plan, err := planUpdate(manifest, running, registry)
+	plan, err := planUpdate(manifest, running, registry, resolver)
 	if err != nil {
 		return UpdatePlan{}, err
 	}
@@ -110,7 +116,7 @@ func provenanceOf(manifest catalog.Manifest, discoveries map[string]Discovery) [
 	return out
 }
 
-func planUpdate(manifest catalog.Manifest, running map[string]string, registry map[string][]string) (UpdatePlan, error) {
+func planUpdate(manifest catalog.Manifest, running map[string]string, registry map[string][]string, resolver DigestResolver) (UpdatePlan, error) {
 	if err := manifest.Validate(); err != nil {
 		return UpdatePlan{}, err
 	}
@@ -132,7 +138,11 @@ func planUpdate(manifest catalog.Manifest, running map[string]string, registry m
 		}
 		source := SourceManifest
 		if newer := NewerTags(tagOf(target), registry[service.Name]); len(newer) > 0 {
-			target = imageWithTag(target, newer[0])
+			pinned, err := pinNewTag(resolver, target, newer[0])
+			if err != nil {
+				return UpdatePlan{}, &RefusedError{Reason: fmt.Sprintf("%s: %v", service.Name, err)}
+			}
+			target = pinned
 			source = SourceRegistry
 		}
 		if current == target {
@@ -140,6 +150,7 @@ func planUpdate(manifest catalog.Manifest, running map[string]string, registry m
 		}
 		plan.Services = append(plan.Services, ServiceUpdate{
 			Service: service.Name, Current: current, Target: target, Source: source,
+			Digest: digestOf(target),
 		})
 		if majorBump(current, target) {
 			plan.Warnings = append(plan.Warnings,
@@ -158,22 +169,53 @@ func planUpdate(manifest catalog.Manifest, running map[string]string, registry m
 	return plan, nil
 }
 
-// tagOf extracts the tag from a pinned image reference.
+// tagOf extracts the tag from an image reference, digest or not.
 func tagOf(image string) string {
-	if index := strings.LastIndex(image, ":"); index >= 0 {
-		return image[index+1:]
+	ref, err := imageref.Parse(image)
+	if err != nil {
+		return ""
 	}
-	return ""
+	return ref.Tag
 }
 
-// imageWithTag swaps an image reference's tag, preserving registry
-// paths and digests left of the final colon.
-func imageWithTag(image, tag string) string {
-	if index := strings.LastIndex(image, ":"); index >= 0 {
-		return image[:index+1] + tag
+// digestOf extracts the digest an image reference is pinned to.
+func digestOf(image string) string {
+	ref, err := imageref.Parse(image)
+	if err != nil {
+		return ""
 	}
-	return image + ":" + tag
+	return ref.Digest
 }
+
+// pinNewTag moves an image reference to a newer registry tag and pins it
+// to that tag's digest, resolved now (ADR-068). With no resolver, or when
+// the registry cannot say, the plan is refused: there is no fallback to a
+// bare tag.
+func pinNewTag(resolver DigestResolver, image, tag string) (string, error) {
+	ref, err := imageref.Parse(image)
+	if err != nil {
+		return "", err
+	}
+	next := ref.WithTag(tag)
+	if resolver == nil {
+		return "", fmt.Errorf("update: no registry digest resolver; refusing to plan %s unpinned", next)
+	}
+	digest, err := resolver.ResolveDigest(next.String())
+	if err != nil {
+		return "", fmt.Errorf("update plan refused: cannot resolve a digest for %s: %w", next, err)
+	}
+	if !imageref.ValidDigest(digest) {
+		return "", fmt.Errorf("update plan refused: resolver returned a malformed digest %q for %s", digest, next)
+	}
+	return next.WithDigest(digest).String(), nil
+}
+
+// RefusedError marks an update plan refused because a proposed tag could
+// not be pinned to a digest (ADR-068). It is the registry's answer, not a
+// broken manifest, so listings can show it per package.
+type RefusedError struct{ Reason string }
+
+func (e *RefusedError) Error() string { return e.Reason }
 
 // majorBump reports major version changes between image tags: the
 // first numeric component differing with an upgrade on the left.

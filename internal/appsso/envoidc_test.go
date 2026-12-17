@@ -30,7 +30,7 @@ func (s *appSecrets) Delete(n string) error    { delete(s.m, n); return nil }
 func envManifest() catalog.Manifest {
 	return catalog.Manifest{
 		Name: "envapp", Title: "Env App",
-		Services: []catalog.Service{{Name: "app", Image: "envapp:1", Exposes: "web"}},
+		Services: []catalog.Service{{Name: "app", Image: "envapp:1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Exposes: "web"}},
 		Secrets: []catalog.SecretDecl{{Name: "oidc_client_secret",
 			Consumers: []catalog.SecretConsumer{{Service: "app", Env: "OIDC_CLIENT_SECRET_FILE"}}}},
 		SSO: catalog.SSODeclaration{Class: catalog.SSOOptional, Protocols: []identity.Capability{identity.CapabilityOIDC},

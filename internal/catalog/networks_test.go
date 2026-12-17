@@ -15,7 +15,7 @@ func recommendManifest() Manifest {
 		Warnings: []string{"Admin surface carries full control."},
 	})
 	manifest.Services = append(manifest.Services, Service{
-		Name: "admin", Image: "jellyfin/admin:1.0.0", Exposes: "admin",
+		Name: "admin", Image: "jellyfin/admin:1.0.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Exposes: "admin",
 	})
 	return manifest
 }

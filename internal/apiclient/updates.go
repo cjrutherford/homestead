@@ -10,6 +10,8 @@ type ServiceUpdate struct {
 	Current string `json:"Current"`
 	Target  string `json:"Target"`
 	Source  string `json:"Source"`
+	// Digest is the sha256 digest Target is pinned to (ADR-068).
+	Digest string `json:"Digest,omitempty"`
 }
 
 // UpdatePlan is the reviewable change set for one package.
@@ -52,6 +54,9 @@ type PackageUpdate struct {
 	// Craft is the build status of any locally built craft image the
 	// plan moves (S279).
 	Craft []CraftUpdate `json:"craft,omitempty"`
+	// Refused is why no plan was made: a proposed tag could not be
+	// pinned to a registry digest (ADR-068).
+	Refused string `json:"refused,omitempty"`
 }
 
 // UpdatesList returns per-package review rows (S243): drift plans
@@ -70,8 +75,10 @@ func (c *Client) UpdatesList(ctx context.Context) ([]PackageUpdate, error) {
 // ApplyUpdate starts an approved update, returning the operation id
 // for progress streams. Backup-gated plans refuse without backup
 // requested; current packages report id zero with a detail string.
-func (c *Client) ApplyUpdate(ctx context.Context, name string, backup bool, dbPassword string) (int64, string, error) {
-	return c.ApplyUpdateCraft(ctx, name, backup, dbPassword, nil)
+// targets maps each service to the digest-pinned image the owner
+// reviewed; the daemon refuses when the fresh plan differs (ADR-068).
+func (c *Client) ApplyUpdate(ctx context.Context, name string, backup bool, dbPassword string, targets map[string]string) (int64, string, error) {
+	return c.ApplyUpdateCraft(ctx, name, backup, dbPassword, targets, nil)
 }
 
 // CraftApply carries the optional inputs of an update that rebuilds a
@@ -86,12 +93,12 @@ type CraftApply struct {
 }
 
 // ApplyUpdateCraft is ApplyUpdate with craft inputs (nil for none).
-func (c *Client) ApplyUpdateCraft(ctx context.Context, name string, backup bool, dbPassword string, craft *CraftApply) (int64, string, error) {
+func (c *Client) ApplyUpdateCraft(ctx context.Context, name string, backup bool, dbPassword string, targets map[string]string, craft *CraftApply) (int64, string, error) {
 	var out struct {
 		ID     int64  `json:"id"`
 		Detail string `json:"detail"`
 	}
-	body := map[string]any{"backup": backup, "db_password": dbPassword}
+	body := map[string]any{"backup": backup, "db_password": dbPassword, "targets": targets}
 	if craft != nil {
 		body["craft"] = craft
 	}

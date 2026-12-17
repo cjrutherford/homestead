@@ -13,6 +13,7 @@ import (
 	"homestead/internal/docker"
 	"homestead/internal/exposure"
 	"homestead/internal/identity"
+	"homestead/internal/imageref"
 	"homestead/internal/storage"
 )
 
@@ -208,23 +209,38 @@ func (s Service) GPUImageFor(kind accel.Kind) (string, bool) {
 // repository as Image and a tag carrying that variant's suffix. Updates
 // use it to move a GPU variant to the new release's variant (S514).
 func (s Service) GPUVariantOf(running string) (vendor string, ok bool) {
-	repo, tag, found := strings.Cut(running, ":")
-	baseRepo, baseTag, _ := strings.Cut(s.Image, ":")
-	if !found || repo != baseRepo {
+	run, err := imageref.Parse(running)
+	base, baseErr := imageref.Parse(s.Image)
+	if err != nil || baseErr != nil || run.Tag == "" || run.Name() != base.Name() {
 		return "", false
 	}
+	tag, baseTag := run.Tag, base.Tag
 	for _, v := range []string{VendorNVIDIA, VendorAMD, VendorIntel} {
 		variant, has := s.GPUImages[v]
 		if !has {
 			continue
 		}
-		_, variantTag, _ := strings.Cut(variant, ":")
+		variantRef, err := imageref.Parse(variant)
+		if err != nil {
+			continue
+		}
+		variantTag := variantRef.Tag
 		suffix := strings.TrimPrefix(variantTag, baseTag)
 		if suffix != "" && strings.HasSuffix(tag, suffix) {
 			return v, true
 		}
 	}
 	return "", false
+}
+
+// requireDigest refuses a pulled image reference without a sha256 digest
+// (ADR-068): what installs is exactly what was reviewed.
+func requireDigest(image string) error {
+	ref, err := imageref.Parse(image)
+	if err != nil || ref.Digest == "" {
+		return fmt.Errorf("image %q must be pinned by digest (repository:tag@sha256:<64 hex>); run make catalog-digests (ADR-068)", image)
+	}
+	return nil
 }
 
 // Validate checks service shape and endpoint linkage.
@@ -242,13 +258,21 @@ func (s Service) Validate(endpoints map[string]bool) error {
 		if s.GPU != GPUCompute {
 			return fmt.Errorf("catalog: service %q: gpuimages needs gpu: %s", s.Name, GPUCompute)
 		}
-		baseRepo, baseTag, _ := strings.Cut(s.Image, ":")
+		base, _ := imageref.Parse(s.Image)
+		baseRepo, baseTag := base.Name(), base.Tag
 		for vendor, image := range s.GPUImages {
 			if vendor != VendorNVIDIA && vendor != VendorAMD && vendor != VendorIntel {
 				return fmt.Errorf("catalog: service %q: gpuimages vendor %q is unknown (nvidia, amd, intel)", s.Name, vendor)
 			}
-			repo, tag, found := strings.Cut(image, ":")
-			if !found || repo != baseRepo || baseTag == "" || !strings.HasPrefix(tag, baseTag+"-") {
+			variant, err := imageref.Parse(image)
+			if err != nil || variant.Tag == "" {
+				return fmt.Errorf("catalog: service %q: gpuimages %s image %q must pin a tag", s.Name, vendor, image)
+			}
+			if err := requireDigest(image); err != nil {
+				return fmt.Errorf("catalog: service %q: gpuimages %s: %w", s.Name, vendor, err)
+			}
+			repo, tag := variant.Name(), variant.Tag
+			if repo != baseRepo || baseTag == "" || !strings.HasPrefix(tag, baseTag+"-") {
 				return fmt.Errorf("catalog: service %q: gpuimages %s image %q must be %s with a tag starting %q", s.Name, vendor, image, baseRepo, baseTag+"-")
 			}
 		}
@@ -268,9 +292,20 @@ func (s Service) Validate(endpoints map[string]bool) error {
 			return fmt.Errorf("catalog: service %q has an empty entrypoint argument", s.Name)
 		}
 	}
-	image, tag, found := strings.Cut(s.Image, ":")
-	if !found || image == "" || tag == "" || tag == "latest" {
-		return fmt.Errorf("catalog: image %q must pin a non-latest tag", s.Image)
+	// Locally built craft and bridge images are exempt from the digest
+	// rule; validateCraftServices holds them to their own form and refuses
+	// a registry-qualified craft name.
+	craftNamed := strings.Contains(s.Image, "homestead/craft-") || strings.Contains(s.Image, "homestead/everything-")
+	if !craftNamed || strings.HasSuffix(s.Image, ":latest") {
+		imageRef, err := imageref.Parse(s.Image)
+		if err != nil || imageRef.Tag == "" || imageRef.Tag == "latest" {
+			return fmt.Errorf("catalog: image %q must pin a non-latest tag", s.Image)
+		}
+	}
+	if !craftNamed {
+		if err := requireDigest(s.Image); err != nil {
+			return fmt.Errorf("catalog: service %q: %w", s.Name, err)
+		}
 	}
 	switch s.Publisher {
 	case "", PublisherUpstream, PublisherLinuxServer:

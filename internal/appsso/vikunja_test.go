@@ -41,7 +41,7 @@ func realVikunja(t *testing.T) catalog.Manifest {
 // it before bumping the package.
 func TestVikunjaSignInPinnedToVerifiedVersion(t *testing.T) {
 	m := realVikunja(t)
-	if m.Version != vikunjaSignInVerified || !strings.HasSuffix(m.Services[0].Image, ":"+vikunjaSignInVerified) {
+	if m.Version != vikunjaSignInVerified || !strings.Contains(m.Services[0].Image, ":"+vikunjaSignInVerified+"@") {
 		t.Fatalf("vikunja is %s (%s) but its Authentik sign-in file shape was verified against %s. Before bumping: re-check "+
 			"the config file search path, auth.openid.providers keys, the /auth/openid/<key> callback and that providers cannot come from "+
 			"*_FILE variables (pkg/config in go-vikunja/vikunja), then set vikunjaSignInVerified here (ADR-052, S357).",

@@ -85,7 +85,7 @@ func TestSchedulerRunsBackupEndToEnd(t *testing.T) {
 	manifest := catalog.Manifest{
 		Name: "app", Version: "1.0.0", Title: "App", Blurb: "App.", Description: "App.",
 		Category: "media", Icon: "mdi:image",
-		Services:     []catalog.Service{{Name: "web", Image: "example/web:1.0.0"}},
+		Services:     []catalog.Service{{Name: "web", Image: "example/web:1.0.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}},
 		Requirements: catalog.Requirements{MemoryMB: 64},
 		Exposure: exposure.PackageExposure{Package: "app", Endpoints: []exposure.EndpointExposure{
 			{Endpoint: "web", Recommended: "local"},

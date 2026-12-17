@@ -37,7 +37,7 @@ func sqliteManifest() catalog.Manifest {
 	return catalog.Manifest{
 		Name: "photos", Version: "1.0.0", Title: "Photos", Blurb: "Photos.",
 		Description: "Photos.", Category: "media", Icon: "mdi:image",
-		Services:     []catalog.Service{{Name: "db", Image: "example/db:1.0.0"}},
+		Services:     []catalog.Service{{Name: "db", Image: "example/db:1.0.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}},
 		Requirements: catalog.Requirements{MemoryMB: 64},
 		Exposure: exposure.PackageExposure{Package: "photos", Endpoints: []exposure.EndpointExposure{
 			{Endpoint: "web", Recommended: "local"},

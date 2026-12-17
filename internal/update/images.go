@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"homestead/internal/imageref"
 )
 
 // DockerHubAPI lists tags without authentication: the Docker Hub half of
@@ -133,18 +135,14 @@ func NewerTags(pinned string, tags []string) []string {
 // under library, qualified names pass through, and ghcr (or any
 // registry host) refuses with a clear error instead of a wrong URL.
 func dockerHubRepo(image string) (string, error) {
-	name := image
-	if index := strings.Index(name, ":"); index >= 0 {
-		name = name[:index]
+	ref, err := imageref.Parse(image)
+	if err != nil || !ref.IsDockerHub() {
+		return "", fmt.Errorf("update: %q is not a Docker Hub image", image)
 	}
-	if strings.Contains(name, "/") {
-		first := name[:strings.Index(name, "/")]
-		if strings.Contains(first, ".") || strings.Contains(first, ":") {
-			return "", fmt.Errorf("update: %q is not a Docker Hub image", image)
-		}
-		return name, nil
+	if !strings.Contains(ref.Repository, "/") {
+		return "library/" + ref.Repository, nil
 	}
-	return "library/" + name, nil
+	return ref.Repository, nil
 }
 
 // hubPage decodes one tag-listing page.

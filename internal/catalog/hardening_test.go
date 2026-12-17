@@ -46,7 +46,7 @@ func TestMergeSecurityOpt(t *testing.T) {
 
 func TestGenerateNoNewPrivilegesDefaultAndOptOut(t *testing.T) {
 	m := validManifest()
-	m.Services = append(m.Services, Service{Name: "db", Image: "postgres:16.4"})
+	m.Services = append(m.Services, Service{Name: "db", Image: "postgres:16.4@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"})
 	files, err := Generate(m, Generation{})
 	if err != nil {
 		t.Fatal(err)
