@@ -198,6 +198,8 @@ export interface PackageSummary {
   setup?: 'running' | 'stopped';
   /** S529: the last recorded update check found a newer version; absent when none ran. */
   update?: { version?: string; checked_at: string };
+  /** S552: the app's sign-in was made before access groups, so every Authentik user can sign in. */
+  sign_in_open?: boolean;
 }
 
 /** S324 (ADR-048): the steps the owner approved with an install. */
@@ -710,6 +712,8 @@ export interface ServiceUpdate {
   Current: string;
   Target: string;
   Source: string;
+  /** sha256 digest Target is pinned to (ADR-068). */
+  Digest?: string;
 }
 
 /**
@@ -743,6 +747,8 @@ export interface PackageUpdate {
   plan: UpdatePlan;
   /** Build state of locally built craft images the plan moves (S279). */
   craft?: CraftUpdate[];
+  /** Why no plan was made: a proposed tag could not be pinned to a digest (ADR-068). */
+  refused?: string;
 }
 
 /** GET /api/v1/platform/updates — latest verification record per component. */
@@ -943,6 +949,16 @@ export interface AuditEntry {
   override: boolean;
   override_reason: string;
   created_at: string;
+}
+
+/** GET /api/v1/audit/verify — the audit hash chain recomputed (S554). */
+export interface AuditVerifyResult {
+  intact: boolean;
+  count: number;
+  head: string;
+  broken_at: number;
+  reason: string;
+  copied_through: number;
 }
 
 /** GET /api/v1/dockge — expert-interface link with access policy. */
@@ -2019,6 +2035,10 @@ export class ApiService {
 
   auditList(limit: number): Observable<AuditEntry[]> {
     return this.http.get<AuditEntry[]>(`/api/v1/audit?limit=${limit}`);
+  }
+
+  auditVerify(): Observable<AuditVerifyResult> {
+    return this.http.get<AuditVerifyResult>('/api/v1/audit/verify');
   }
 
   dockge(domain: string): Observable<DockgeLink> {

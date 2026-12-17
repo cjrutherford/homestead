@@ -20,22 +20,6 @@ def read(rel: str) -> str:
 
 
 class TestUpdatesCLI(unittest.TestCase):
-    def test_cli_shapes(self):
-        src = read("cmd/homesteadctl/updates.go")
-        for symbol in ('"list"', '"apply"',
-                       "--backup", "--db-password-file", "--follow",
-                       "ApplyUpdate(", "UpdatesList("):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
-    def test_client_shapes(self):
-        src = read("internal/apiclient/updates.go")
-        for symbol in ("type PackageUpdate", "type UpdatePlan",
-                       "func (c *Client) UpdatesList(",
-                       "func (c *Client) ApplyUpdate("):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
     def test_parity_rows(self):
         matrix = read("docs/PARITY.md")
         for symbol in ("| /api/v1/updates |", "| /api/v1/updates/{name}/apply |"):

@@ -3,6 +3,11 @@ name: ci
 on:
   push:
   pull_request:
+  # S532: a nightly run on main catches breakage that needs no commit:
+  # tests that depend on the date, and newly published vulnerabilities.
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
 
 jobs:
   go:
@@ -11,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.26"
+          go-version-file: go.mod
       # Node (node:sqlite) runs the app sign-in scripts and service workers.
       - uses: actions/setup-node@v4
         with:
@@ -36,11 +41,15 @@ jobs:
           sudo install -m 0755 "$dir/caddy" /usr/local/bin/caddy
           for t in node minisign age nft caddy php; do command -v "$t"; done
       - run: make lint
+      - run: make vulncheck
       - run: make lint-scripts
       - run: make build
       # nft is left out of this list: `nft --check` needs CAP_NET_ADMIN, so
       # the nft tests run as root in the next step.
-      - run: make test
+      - run: make test-py
+      # S534: runs the Go tests once with coverage and fails on a test
+      # failure or a package below its floor in coverage-floors.txt.
+      - run: make coverage-floor
         env:
           HOMESTEAD_REQUIRE_TOOLS: node,minisign,age,caddy,php
       - name: nft tests as root
@@ -64,6 +73,19 @@ jobs:
           version: 12.9.1
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.26"
+          go-version-file: go.mod
       - run: make dashboard-install dashboard-test dashboard-build
       - run: make dashboard-embed guide-build && go build -tags embeddash ./...
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: dashboard
+      - run: make dashboard-e2e
+
+  fuzz:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make fuzz FUZZTIME=60s

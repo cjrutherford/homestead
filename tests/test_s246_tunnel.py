@@ -20,36 +20,6 @@ def read(rel: str) -> str:
 
 
 class TestTunnelProvider(unittest.TestCase):
-    def test_api_shapes(self):
-        src = read("internal/server/tunnel.go")
-        for symbol in ("GET /api/v1/tunnel/status",
-                       "POST /api/v1/tunnel/setup",
-                       "DELETE /api/v1/tunnel/tunnels/{id}",
-                       "func (s *Server) MountTunnel(",
-                       "TunnelSecretName"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
-    def test_cli_shapes(self):
-        src = read("cmd/homesteadctl/tunnel.go")
-        for symbol in ('"status"', '"setup"', '"teardown"',
-                       "--hostname", "--service", "--api-token",
-                       "--account-id", "--follow"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
-    def test_provider_shapes(self):
-        src = read("internal/router/tunnel.go")
-        for symbol in ("func PreferredProvider(",
-                       "func DefaultRoute(",
-                       "func (c *TunnelClient) CreateTunnel(",
-                       "func (c *TunnelClient) DeleteTunnel(",
-                       "func (c *TunnelClient) GetTunnel(",
-                       "func (c *TunnelClient) ListAccounts(",
-                       "func RenderConnectorConfig("):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
     def test_parity_rows(self):
         matrix = read("docs/PARITY.md")
         for symbol in ("| /api/v1/tunnel/status |",

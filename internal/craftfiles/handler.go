@@ -179,12 +179,6 @@ func sameOrigin(r *http.Request, scheme, host string) bool {
 	return true
 }
 
-func (h *Handler) log(msg string, args ...any) {
-	if h.Log != nil {
-		h.Log.Warn("craft files: "+msg, args...)
-	}
-}
-
 // authorize resolves the craft cookie; it answers 401 itself on failure.
 func (h *Handler) authorize(w http.ResponseWriter, r *http.Request) (*Session, bool) {
 	id := edgeFrom(r.Context())
@@ -224,7 +218,7 @@ func (h *Handler) denyFile(r *http.Request, app string, status int) {
 }
 
 func clearCookie(w http.ResponseWriter, id edgeIdentity) {
-	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: "", Path: id.cookiePath(), MaxAge: -1,
+	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: "", Path: id.cookiePath(), MaxAge: -1, // #nosec G124 -- Secure follows the origin scheme because plain-HTTP LAN access is supported (ADR-020); credential cookies are HttpOnly and SameSite
 		Expires: time.Unix(0, 0), HttpOnly: true, Secure: id.scheme == "https", SameSite: http.SameSiteStrictMode})
 }
 
@@ -261,7 +255,7 @@ func (h *Handler) exchange(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid or expired launch code", http.StatusUnauthorized)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure follows the origin scheme because plain-HTTP LAN access is supported (ADR-020); credential cookies are HttpOnly and SameSite
 		Name: CookieName, Value: token, Path: id.cookiePath(), Expires: sess.Expires(),
 		MaxAge:   int(time.Until(sess.Expires()).Seconds()) + 1,
 		HttpOnly: true, Secure: id.scheme == "https", SameSite: http.SameSiteStrictMode,

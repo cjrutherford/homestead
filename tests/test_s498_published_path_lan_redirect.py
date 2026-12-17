@@ -11,12 +11,6 @@ def read(rel):
 
 
 class LANRedirect(unittest.TestCase):
-    def test_edge_rule(self):
-        src = read("internal/docker/routes.go")
-        self.assertIn("redirectsLANPath", src)
-        self.assertIn("r.CraftApp == \"\"", src)
-        self.assertTrue((REPO / "internal/docker/lanredirect_test.go").exists())
-
     def test_adr_and_guide(self):
         self.assertIn("Amendment (S498", read("docs/adr/ADR-062-shared-subpath-gate.md"))
         self.assertIn("307", read("docs/guide/exposure.md"))

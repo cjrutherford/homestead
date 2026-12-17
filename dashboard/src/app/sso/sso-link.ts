@@ -6,7 +6,7 @@ import { REAUTH_INVALID, REAUTH_REQUIRED } from '../core/reauth';
 import { StateMessage } from '../state/state-message';
 import { Dialog } from '../ui/dialog';
 import { Loading } from '../ui/loading';
-import { SsoService, SsoState } from './sso.service';
+import { PendingLinkAccount, SsoService, SsoState } from './sso.service';
 
 /** Wording for a failed link or unlink; a cancelled password prompt is not an error. */
 export function linkErrorMessage(err: HttpErrorResponse, action: string): string | null {
@@ -66,6 +66,19 @@ export function linkErrorMessage(err: HttpErrorResponse, action: string): string
               </div>
             </app-dialog>
           }
+        } @else if (pending(); as p) {
+          <p>
+            Authentik returned the account <strong>{{ p.username || 'with no user name' }}</strong>
+            @if (p.email) {
+              (<code>{{ p.email }}</code>)
+            }. Link it only if it is yours. Linking lets this account sign in to this dashboard as the owner.
+          </p>
+          <div class="dialog-actions">
+            <button type="button" class="primary" [disabled]="busy()" [attr.aria-busy]="busy() ? 'true' : null" (click)="confirmPending()">
+              Confirm this account
+            </button>
+            <button type="button" class="quiet" [disabled]="busy()" (click)="discardPending()">Discard</button>
+          </div>
         } @else {
           <p>
             Not linked. Linking sends you to Authentik to sign in once, then ties that account to
@@ -86,6 +99,8 @@ export class SsoLink implements OnInit {
   protected readonly loading = signal(true);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+  /** The account Authentik returned for a link, waiting for the owner's decision (S545). */
+  protected readonly pending = signal<PendingLinkAccount | null>(null);
 
   ngOnInit(): void {
     this.refresh();
@@ -100,11 +115,44 @@ export class SsoLink implements OnInit {
       next: (state) => {
         this.loading.set(false);
         this.state.set(state);
+        if (state.configured && !state.linked) {
+          this.loadPending();
+        }
       },
       error: (err: HttpErrorResponse) => {
         this.loading.set(false);
         this.error.set(linkErrorMessage(err, 'Loading sign-in') ?? 'Could not load sign-in.');
       },
+    });
+  }
+
+  private loadPending(): void {
+    this.sso.ssoLinkPending().subscribe({
+      next: (r) => this.pending.set(r.pending),
+      error: () => this.pending.set(null),
+    });
+  }
+
+  protected confirmPending(): void {
+    this.begin();
+    this.sso.ssoLinkConfirm().subscribe({
+      next: (state) => {
+        this.busy.set(false);
+        this.pending.set(null);
+        this.state.set(state);
+      },
+      error: (err: HttpErrorResponse) => this.fail(err, 'Confirming the link'),
+    });
+  }
+
+  protected discardPending(): void {
+    this.begin();
+    this.sso.ssoLinkDiscard().subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.pending.set(null);
+      },
+      error: (err: HttpErrorResponse) => this.fail(err, 'Discarding the account'),
     });
   }
 

@@ -152,6 +152,7 @@ header `X-Homestead-Reauth`, for the routes in `stepUpRoutes`
 | `POST /api/v1/sso/link`, `DELETE /api/v1/sso/link` | handler, for **every** session (link and unlink always need a fresh password) |
 | `POST /api/v1/sso/plan`, `POST /api/v1/sso/approve`, `POST /api/v1/sso/apply`, `DELETE /api/v1/sso` | boundary, `oidc` sessions |
 | `POST /api/v1/secrets/rekey`, `POST /api/v1/backups/identity/export` | boundary, `oidc` sessions |
+| `POST /api/v1/backups/recipients`, `DELETE /api/v1/backups/recipients/{fingerprint}`, `POST /api/v1/firewall/apply`, `POST /api/v1/tunnel/setup`, `DELETE /api/v1/tunnel/tunnels/{id}`, `POST /api/v1/platform/updates/apply`, `POST /api/v1/platform/updates/rollback`, `POST`, `PUT` and `DELETE` on the craft and platform `trust-keys` routes (S547) | boundary, `oidc` sessions; on a public name a fresh Authentik step-up replaces the password |
 
 A missing password answers 403 with `X-Homestead-Error: reauth-required`, a
 wrong one 403 `reauth-invalid`, a locked account 429 `reauth-locked` (never

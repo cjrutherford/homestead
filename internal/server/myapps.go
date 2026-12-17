@@ -79,16 +79,6 @@ func appAddresses(m catalog.Manifest, all []docker.Route) (local, public string,
 	return fmt.Sprintf("%s://%s/", scheme, route.DisplayHost()), public, true
 }
 
-// appURL is the address of an app for one request. public says the request
-// arrived on a public dashboard name, which prefers the public address.
-func appURL(m catalog.Manifest, all []docker.Route, public bool) (string, bool) {
-	local, pub, ok := appAddresses(m, all)
-	if public && pub != "" {
-		return pub, ok
-	}
-	return local, ok
-}
-
 // list builds the list. grants nil means the owner's (every app, role
 // "owner"); otherwise only apps with a grant, in the grant's role.
 func (src myAppsSource) list(public bool, grants map[string]string) ([]MyApp, error) {

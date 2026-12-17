@@ -31,6 +31,8 @@ homesteadctl scheduler jobs
 
 Every backup is encrypted with the `age` format. Run files contain a plain `backup.json` that says what is inside and holds no secrets.
 
+Each night, a little after the app backups, Homestead also copies the new audit log entries to the backup disk, in an `audit/` folder (`audit-<first>-<last>.jsonl.age`, encrypted to the same recipients). They let Homestead tell if someone rewrote the audit log since the last copy: `homesteadctl audit verify` or the **Check integrity** button on the Audit page compares the log with them. They are for comparison only; nothing restores the log from them. If a copy fails, Doctor warns and the next night tries again.
+
 ## The recovery key
 
 Backups are encrypted to the appliance's own recovery key, and to any owner keys you add. If the appliance disk is lost, the backups can be opened only with a key you kept elsewhere. **Export the recovery key once, store it offline** (a USB stick in a drawer), and acknowledge that you did. Doctor warns until you have.

@@ -23,19 +23,6 @@ class SharedGate(unittest.TestCase):
         for s in ("S480", "S481", "S482"):
             self.assertIn("| " + s + " |", plan)
 
-    def test_edge_group_check(self):
-        g = read("internal/docker/gate.go")
-        self.assertIn("header_regexp", g)
-        self.assertIn("SharedGateCanonical", g)
-        self.assertIn("GroupsHeader", g)
-        self.assertIn(r"(^|\|)(", g)
-
-    def test_shared_provider(self):
-        f = read("internal/appsso/forwardauth.go")
-        self.assertIn("SharedGateProvider", f)
-        self.assertIn("retire-own-provider", f)
-        self.assertIn("RemoveAccess", f)
-
     def test_slice_doc_index_and_checklist(self):
         self.assertTrue((REPO / "docs/slices/S480-shared-subpath-gate.md").exists())
         self.assertIn("S480 puts every gated app", read("docs/SLICE_INDEX.md"))

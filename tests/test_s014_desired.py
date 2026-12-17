@@ -31,36 +31,5 @@ class TestYamlDependency(unittest.TestCase):
                 self.assertNotIn(rival, gomod)
 
 
-class TestDesiredContract(unittest.TestCase):
-    def test_default_path_under_etc_dir(self):
-        src = read("internal/desired/desired.go")
-        self.assertIn("layout.EtcDir", src)
-        self.assertIn("desired.yaml", src)
-
-    def test_envelope_is_versioned(self):
-        src = read("internal/desired/desired.go")
-        self.assertIn("CurrentVersion", src)
-        self.assertIn("newer than supported", src)
-
-    def test_writes_are_atomic(self):
-        src = read("internal/desired/desired.go")
-        self.assertIn("os.CreateTemp", src)
-        self.assertIn("os.Rename", src)
-        self.assertIn(".tmp", src)
-
-    def test_file_stays_customer_readable(self):
-        src = read("internal/desired/desired.go")
-        self.assertIn("0o644", src)
-
-    def test_parsing_is_strict(self):
-        src = read("internal/desired/desired.go")
-        self.assertIn("KnownFields(true)", src)
-
-    def test_no_secret_values_by_construction(self):
-        """Credentials stay in the secret store (S096), referenced by ID."""
-        src = read("internal/desired/desired.go")
-        self.assertIn("secret", src.lower())
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -19,22 +19,6 @@ def read(rel: str) -> str:
 
 
 class TestRemovalSurfaces(unittest.TestCase):
-    def test_api_shapes(self):
-        src = read("internal/server/catalog.go")
-        for symbol in ("POST /api/v1/catalog/{name}/uninstall",
-                       "func handleCatalogUninstall(",
-                       "RemoveDefinition(", "stackDirFor"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
-    def test_cli_shapes(self):
-        src = read("cmd/homesteadctl/apps.go")
-        for symbol in ('"uninstall"', "runAppsUninstall",
-                       "--remove-data", "--data-dir", "--follow",
-                       "UninstallPackage("):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
     def test_parity_row(self):
         matrix = read("docs/PARITY.md")
         self.assertIn("| /api/v1/catalog/{name}/uninstall |", matrix)

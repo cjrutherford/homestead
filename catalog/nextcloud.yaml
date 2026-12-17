@@ -15,7 +15,12 @@ category: files
 icon: mdi:cloud
 services:
 - name: nextcloud
-  image: nextcloud:35.0.1-apache
+  image: nextcloud:35.0.1-apache@sha256:8f2f0e93aca5e9457019933936dea1f313052e72c696b4aecb31580a208b859f
+  # Capabilities (S557, confidence medium): cap_drop ALL. Official entrypoint
+  # starts as root, rsyncs the code to /var/www/html with chown to www-data,
+  # then apache binds port 80 as root and runs workers as www-data.
+  hardening:
+    capabilities: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, KILL, NET_BIND_SERVICE]
   publisher: upstream
   exposes: web
   # The edge route's local names are trusted domains from the first

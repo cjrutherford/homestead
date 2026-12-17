@@ -835,3 +835,44 @@ func TestPersonCannotStepUp(t *testing.T) {
 	_, err := h.m.Callback(ctxb(), state, code, "", state)
 	wantCode(t, err, CodeUnlinked)
 }
+
+// S545: the callback holds the account; it is not a link until confirmed.
+func TestLinkCallbackOnlyHoldsAPendingAccount(t *testing.T) {
+	h := newHarness(t)
+	h.configure()
+	start, _ := h.m.CreateLinkIntent(ctxb(), 7, "owner", "127.0.0.1:8080", "")
+	code, state := h.idp.authorize(start.URL)
+	if _, err := h.m.Callback(ctxb(), state, code, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := h.m.Status(); st.Linked {
+		t.Fatal("the callback linked")
+	}
+	if _, ok, _ := h.m.PendingAccountFor(7); !ok {
+		t.Fatal("nothing pending")
+	}
+	if _, ok, _ := h.m.PendingAccountFor(8); ok {
+		t.Fatal("another identity sees the pending link")
+	}
+	// A newer callback replaces the pending account; expiry refuses it.
+	start, _ = h.m.CreateLinkIntent(ctxb(), 7, "owner", "127.0.0.1:8080", "")
+	code, state = h.idp.authorize(start.URL)
+	if _, err := h.m.Callback(ctxb(), state, code, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	_ = h.m.DB.QueryRow(`SELECT COUNT(*) FROM sso_link_pending`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("pending rows = %d, want 1", n)
+	}
+	h.now = h.now.Add(StateTTL + time.Second)
+	if _, err := h.m.ConfirmLink("owner", 7); !errors.Is(err, ErrNoPending) {
+		t.Fatalf("confirm after expiry = %v", err)
+	}
+	if st, _ := h.m.Status(); st.Linked {
+		t.Fatal("an expired pending link linked")
+	}
+	if err := h.m.DiscardLink("owner", 7); !errors.Is(err, ErrNoPending) {
+		t.Fatalf("discard of nothing = %v", err)
+	}
+}

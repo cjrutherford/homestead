@@ -22,7 +22,7 @@ category: testing
 icon: mdi:test
 services:
 - name: web
-  image: example/web:1.0.0
+  image: example/web:1.0.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
   exposes: web
 requirements:
   memorymb: 64

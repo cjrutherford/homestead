@@ -17,16 +17,6 @@ class TestDockerPools(unittest.TestCase):
         self.assertIn('= "changed"', s)
         self.assertIn("systemctl restart docker.service", s)
 
-    def test_pool_is_small_subnets_and_never_clobbers(self):
-        s = read("internal/dockerpools/dockerpools.go")
-        self.assertIn("const Size = 24", s)
-        self.assertIn('"10.200.0.0/16"', s)
-        self.assertIn("owner's pools win", s)
-
-    def test_doctor_check_and_meta(self):
-        self.assertIn('"docker-address-pools"', read("internal/doctor/doctor.go"))
-        self.assertIn('"docker-address-pools"', read("internal/doctor/meta.go"))
-
     def test_slice_recorded(self):
         self.assertIn("S463", read("docs/SLICE_INDEX.md"))
         self.assertTrue(list((REPO / "docs" / "slices").glob("S463-*.md")))

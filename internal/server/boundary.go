@@ -143,6 +143,7 @@ var routeClasses = map[string]RouteClass{
 	"POST /api/v1/admins/password":                        ClassSession,
 	"GET /api/v1/admins/lockout":                          ClassSession,
 	"GET /api/v1/audit":                                   ClassSession,
+	"GET /api/v1/audit/verify":                            ClassSession,
 	"GET /api/v1/scheduler/jobs":                          ClassSession,
 	"GET /api/v1/drift/schedule":                          ClassSession,
 	"POST /api/v1/drift/schedule":                         ClassSession,
@@ -284,6 +285,9 @@ var routeClasses = map[string]RouteClass{
 	"POST /api/v1/sso/link":                              ClassSession,
 	"POST /api/v1/sso/step-up":                           ClassSession,
 	"DELETE /api/v1/sso/link":                            ClassSession,
+	"GET /api/v1/sso/link":                               ClassSession,
+	"POST /api/v1/sso/link/confirm":                      ClassSession,
+	"POST /api/v1/sso/link/discard":                      ClassSession,
 	"DELETE /api/v1/sso":                                 ClassSession,
 	"GET /api/v1/dashboard/address":                      ClassSession,
 	"PUT /api/v1/dashboard/address":                      ClassSession,
@@ -326,6 +330,8 @@ const (
 var stepUpRoutes = map[string]stepUpMode{
 	"POST /api/v1/sso/link":                               stepUpHandler,
 	"DELETE /api/v1/sso/link":                             stepUpHandler,
+	"POST /api/v1/sso/link/confirm":                       stepUpHandler,
+	"POST /api/v1/sso/link/discard":                       stepUpHandler,
 	"POST /api/v1/sso/plan":                               stepUpBoundary,
 	"POST /api/v1/sso/approve":                            stepUpBoundary,
 	"POST /api/v1/sso/apply":                              stepUpBoundary,
@@ -344,18 +350,46 @@ var stepUpRoutes = map[string]stepUpMode{
 	"POST /api/v1/people/{id}/mfa-reset":             stepUpBoundary,
 	"POST /api/v1/people/{id}/remove":                stepUpBoundary,
 	"POST /api/v1/people/{id}/resolve":               stepUpBoundary,
+	// Exposure and trust (S547, G-4): who may reach the appliance, what it
+	// runs, and which keys it trusts.
+	"POST /api/v1/backups/recipients":                 stepUpBoundary,
+	"DELETE /api/v1/backups/recipients/{fingerprint}": stepUpBoundary,
+	"POST /api/v1/firewall/apply":                     stepUpBoundary,
+	"POST /api/v1/tunnel/setup":                       stepUpBoundary,
+	"DELETE /api/v1/tunnel/tunnels/{id}":              stepUpBoundary,
+	"POST /api/v1/platform/updates/apply":             stepUpBoundary,
+	"POST /api/v1/platform/updates/rollback":          stepUpBoundary,
+	"POST /api/v1/craft/trust-keys":                   stepUpBoundary,
+	"PUT /api/v1/craft/trust-keys/{id}":               stepUpBoundary,
+	"DELETE /api/v1/craft/trust-keys/{id}":            stepUpBoundary,
+	"POST /api/v1/platform/trust-keys":                stepUpBoundary,
+	"PUT /api/v1/platform/trust-keys/{id}":            stepUpBoundary,
+	"DELETE /api/v1/platform/trust-keys/{id}":         stepUpBoundary,
 }
 
 // publicStepUpRoutes are the step-up routes a public dashboard name accepts
 // on a fresh Authentik step-up instead of the local password (ADR-049 §1).
 var publicStepUpRoutes = map[string]bool{
-	"POST /api/v1/catalog/{name}/install-admin":      true,
-	"POST /api/v1/catalog/{name}/setup/resume-admin": true,
-	"PUT /api/v1/people/{id}/apps/{app}/admin":       true,
-	"POST /api/v1/people/{id}/password-reset":        true,
-	"POST /api/v1/people/{id}/mfa-reset":             true,
-	"POST /api/v1/people/{id}/remove":                true,
-	"POST /api/v1/people/{id}/resolve":               true,
+	"POST /api/v1/catalog/{name}/install-admin":       true,
+	"POST /api/v1/catalog/{name}/setup/resume-admin":  true,
+	"PUT /api/v1/people/{id}/apps/{app}/admin":        true,
+	"POST /api/v1/people/{id}/password-reset":         true,
+	"POST /api/v1/people/{id}/mfa-reset":              true,
+	"POST /api/v1/people/{id}/remove":                 true,
+	"POST /api/v1/people/{id}/resolve":                true,
+	"POST /api/v1/backups/recipients":                 true,
+	"DELETE /api/v1/backups/recipients/{fingerprint}": true,
+	"POST /api/v1/firewall/apply":                     true,
+	"POST /api/v1/tunnel/setup":                       true,
+	"DELETE /api/v1/tunnel/tunnels/{id}":              true,
+	"POST /api/v1/platform/updates/apply":             true,
+	"POST /api/v1/platform/updates/rollback":          true,
+	"POST /api/v1/craft/trust-keys":                   true,
+	"PUT /api/v1/craft/trust-keys/{id}":               true,
+	"DELETE /api/v1/craft/trust-keys/{id}":            true,
+	"POST /api/v1/platform/trust-keys":                true,
+	"PUT /api/v1/platform/trust-keys/{id}":            true,
+	"DELETE /api/v1/platform/trust-keys/{id}":         true,
 }
 
 // ReauthHeader carries the local password for fresh re-authentication.
@@ -705,15 +739,7 @@ func (b *boundary) logClaimStateError(err error) {
 	}
 }
 
-// report counts a rejection. It only touches memory: the
-// ticker in run flushes counts as one audit entry per route and reason
-// per window, so a polling dashboard cannot flood audit and requests
-// never write audit.
-func (b *boundary) report(pattern, reason string) {
-	b.reportFrom(nil, pattern, reason)
-}
-
-// reportFrom is report for a request: edge requests are counted apart
+// reportFrom counts a rejection for a request: edge requests are counted apart
 // and record the forwarded client addresses (bounded) in the audit entry.
 func (b *boundary) reportFrom(r *http.Request, pattern, reason string) {
 	now := b.now()

@@ -13,18 +13,23 @@ import (
 	"homestead/internal/doctor"
 	"homestead/internal/secret"
 	"homestead/internal/storage"
+	"homestead/internal/store"
 )
 
 func TestBackupEncryptionDoctorWarnsWhileOnlyApplianceRecipient(t *testing.T) {
-	env := newRecipientEnv(t)
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
 	srv := New("127.0.0.1:0")
-	srv.MountDoctor(backupEncryptionDoctorCheck(env.st))
+	srv.MountDoctor(backupEncryptionDoctorCheck(st))
 	rec := serveRequest(t, srv, http.MethodGet, "/api/v1/doctor", nil)
 	body := rec.Body.String()
 	if !strings.Contains(body, `"backup-encryption"`) || !strings.Contains(body, "appliance identity") {
 		t.Fatalf("doctor body = %s", body)
 	}
-	checks := backupEncryptionDoctorCheck(env.st)()
+	checks := backupEncryptionDoctorCheck(st)()
 	if len(checks) != 1 || checks[0].Status != doctor.StatusWarn {
 		t.Fatalf("checks = %+v", checks)
 	}

@@ -40,6 +40,15 @@ func RestoreDefinition(plan RestorePlan, identities ...age.Identity) (operation.
 			},
 		})
 	}
+	if plan.Snapshot != nil {
+		snapshot := *plan.Snapshot
+		def.Steps = append(def.Steps, operation.StepDef{
+			Name: "restore-database:" + snapshot.Target(),
+			Run: func(ctx context.Context) error {
+				return restoreSnapshot(snapshot, identities)
+			},
+		})
+	}
 	def.Steps = append(def.Steps, operation.StepDef{
 		Name: "verify",
 		Run: func(ctx context.Context) error {
@@ -151,6 +160,14 @@ func verifyRestore(plan RestorePlan, identities []age.Identity) error {
 		if err != nil {
 			return fmt.Errorf("backup: verify %q: %w", entry.Target, err)
 		}
+		if plan.Snapshot != nil && entry.Target == plan.Snapshot.TreeTarget {
+			// The database was replaced by its snapshot: the tree's live
+			// copy and its journal files are not comparable.
+			for _, name := range append([]string{plan.Snapshot.Path}, suffixed(plan.Snapshot.Path)...) {
+				delete(want, name)
+				delete(got, name)
+			}
+		}
 		if len(want) != len(got) {
 			return fmt.Errorf("backup: verify %q: %d files, want %d", entry.Target, len(got), len(want))
 		}
@@ -161,4 +178,12 @@ func verifyRestore(plan RestorePlan, identities []age.Identity) error {
 		}
 	}
 	return nil
+}
+
+func suffixed(name string) []string {
+	var out []string
+	for _, suffix := range journalSuffixes {
+		out = append(out, name+suffix)
+	}
+	return out
 }

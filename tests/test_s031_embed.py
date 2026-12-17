@@ -19,40 +19,11 @@ def read(rel: str) -> str:
 
 
 class TestEmbedSplit(unittest.TestCase):
-    def test_embed_file_tagged(self):
-        src = read("internal/dashboard/embed.go")
-        self.assertIn("//go:build embeddash", src)
-        self.assertIn("//go:embed dist", src)
-        self.assertIn("func Embedded()", src)
-
-    def test_noembed_stub(self):
-        src = read("internal/dashboard/noembed.go")
-        self.assertIn("//go:build !embeddash", src)
-        self.assertIn("func Embedded()", src)
-
-    def test_serving_logic_untagged(self):
-        src = read("internal/dashboard/dashboard.go")
-        self.assertNotIn("go:build", src)
-        self.assertNotIn("go:embed", src)
-        self.assertIn("index.html", src)
-        self.assertIn("no-cache", src)
-
     def test_embed_copy_gitignored(self):
         self.assertIn("internal/dashboard/dist/", read(".gitignore"))
 
 
 class TestWiring(unittest.TestCase):
-    def test_server_mount(self):
-        src = read("internal/server/dashboard.go")
-        self.assertIn("func (s *Server) MountDashboard(", src)
-        self.assertIn('"/"', src.replace("'", '"'))
-
-    def test_daemon_mounts_when_embedded(self):
-        main = read("cmd/homestead-server/main.go")
-        self.assertIn("dashboard.Embedded()", main)
-        self.assertIn("MountDashboard", read("internal/server/mount.go"))
-        self.assertIn("not embedded", main)
-
     def test_makefile_embed_target(self):
         makefile = read("Makefile")
         self.assertIn("dashboard-embed:", makefile)

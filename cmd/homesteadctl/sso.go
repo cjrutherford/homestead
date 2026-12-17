@@ -301,6 +301,16 @@ func ssoPassword(file string, stderr io.Writer) (string, error) {
 }
 
 func runSSOLink(ctx context.Context, client *apiclient.Client, args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 {
+		switch args[0] {
+		case "pending":
+			return runSSOLinkPending(ctx, client, stdout, stderr)
+		case "confirm":
+			return runSSOLinkConfirm(ctx, client, args[1:], stdout, stderr)
+		case "discard":
+			return runSSOLinkDiscard(ctx, client, args[1:], stdout, stderr)
+		}
+	}
 	set := flag.NewFlagSet("sso link", flag.ContinueOnError)
 	set.SetOutput(stderr)
 	origin := set.String("origin", "", "which sign-in address the browser returns to (default: this machine)")
@@ -318,6 +328,80 @@ func runSSOLink(ctx context.Context, client *apiclient.Client, args []string, st
 	}
 	fmt.Fprintf(stdout, "open this address in your browser within %s (one use) and sign in to Authentik:\n%s\n",
 		time.Until(intent.ExpiresAt).Round(time.Second), intent.URL)
+	fmt.Fprintln(stdout, "next: the account you sign in with waits for you. Check it with `homesteadctl sso link pending`, then run `homesteadctl sso link confirm` (or `discard`).")
+	return exitOK
+}
+
+func printPendingLink(stdout io.Writer, p *sso.PendingAccount) {
+	fmt.Fprintf(stdout, "waiting for you: Authentik account %q (%s)\n", p.Username, p.Email)
+	fmt.Fprintf(stdout, "expires in %s\n", time.Until(p.ExpiresAt).Round(time.Second))
+}
+
+func runSSOLinkPending(ctx context.Context, client *apiclient.Client, stdout, stderr io.Writer) int {
+	out, err := client.SSOLinkPending(ctx)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if out.Pending == nil {
+		fmt.Fprintln(stdout, "no Authentik account is waiting to be confirmed")
+		return exitOK
+	}
+	printPendingLink(stdout, out.Pending)
+	return exitOK
+}
+
+func runSSOLinkConfirm(ctx context.Context, client *apiclient.Client, args []string, stdout, stderr io.Writer) int {
+	set := flag.NewFlagSet("sso link confirm", flag.ContinueOnError)
+	set.SetOutput(stderr)
+	file := set.String("password-file", "", "file holding the local owner password (default: prompt)")
+	yes := set.Bool("yes", false, "confirm without asking")
+	if err := set.Parse(args); err != nil {
+		return exitUsage
+	}
+	cur, err := client.SSOLinkPending(ctx)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if cur.Pending == nil {
+		return fail(stderr, fmt.Errorf("no Authentik account is waiting to be confirmed: run `homesteadctl sso link` first"))
+	}
+	printPendingLink(stdout, cur.Pending)
+	if !*yes {
+		fmt.Fprint(stderr, "Link this account as your sign-in? [y/N] ")
+		line := readLineUnbuffered(os.Stdin)
+		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
+			fmt.Fprintln(stdout, "not confirmed; nothing was linked (discard it with `homesteadctl sso link discard`)")
+			return exitOK
+		}
+	}
+	pw, err := ssoPassword(*file, stderr)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	st, err := client.SSOLinkConfirm(ctx, pw)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	fmt.Fprintln(stdout, "linked; you can now sign in with Authentik")
+	printSSO(stdout, st)
+	return exitOK
+}
+
+func runSSOLinkDiscard(ctx context.Context, client *apiclient.Client, args []string, stdout, stderr io.Writer) int {
+	set := flag.NewFlagSet("sso link discard", flag.ContinueOnError)
+	set.SetOutput(stderr)
+	file := set.String("password-file", "", "file holding the local owner password (default: prompt)")
+	if err := set.Parse(args); err != nil {
+		return exitUsage
+	}
+	pw, err := ssoPassword(*file, stderr)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if err := client.SSOLinkDiscard(ctx, pw); err != nil {
+		return fail(stderr, err)
+	}
+	fmt.Fprintln(stdout, "discarded; nothing was linked")
 	return exitOK
 }
 
@@ -339,4 +423,24 @@ func runSSOUnlink(ctx context.Context, client *apiclient.Client, args []string, 
 	fmt.Fprintln(stdout, "unlinked; sign-in with Authentik no longer works until you link again")
 	printSSO(stdout, st)
 	return exitOK
+}
+
+// readLineUnbuffered reads one line a byte at a time, so the password prompt
+// that may follow still sees the rest of standard input.
+func readLineUnbuffered(r io.Reader) string {
+	var b strings.Builder
+	one := make([]byte, 1)
+	for {
+		n, err := r.Read(one)
+		if n == 1 {
+			if one[0] == '\n' {
+				break
+			}
+			b.WriteByte(one[0])
+		}
+		if err != nil {
+			break
+		}
+	}
+	return b.String()
 }

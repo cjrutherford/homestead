@@ -41,7 +41,7 @@ category: media
 icon: mdi:image
 services:
 - name: web
-  image: example/immich:1.0.0
+  image: example/immich:1.0.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
   exposes: web
   containerport: 2283
 serve: host
@@ -435,7 +435,7 @@ category: testing
 icon: mdi:test
 services:
 - name: web
-  image: example/demo:1.0.0
+  image: example/demo:1.0.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
   exposes: web
   containerport: 8080
 requirements:

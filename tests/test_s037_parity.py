@@ -49,7 +49,7 @@ def server_routes():
     # conflict with API patterns in Go's mux); the handler serves GET and
     # HEAD and rejects the rest, so both rows stand for the one Handle.
     catchall_pattern = re.compile(r'\.Handle\("/"')
-    for path in SERVER.glob("*.go"):
+    for path in SERVER.rglob("*.go"):
         if path.name.endswith("_test.go"):
             continue
         text = path.read_text(encoding="utf-8")

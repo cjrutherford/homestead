@@ -119,12 +119,70 @@ func New(s *store.Store, keyPath string) (*Store, error) {
 	if err := st.migrateLegacyBackupIdentity(); err != nil {
 		return nil, fmt.Errorf("secret: migrate backup identity: %w", err)
 	}
+	if err := st.bindUnboundRows(); err != nil {
+		return nil, fmt.Errorf("secret: bind names: %w", err)
+	}
 	return st, nil
+}
+
+// aadFor returns the additional data a row of that name is sealed with
+// (ADR-066).
+func aadFor(name string) []byte { return []byte("homestead/secret/v1/" + name) }
+
+// bindUnboundRows re-seals every row with aad = 0 under its own key
+// version with the name bound, in one transaction. Idempotent: bound
+// rows are untouched.
+func (s *Store) bindUnboundRows() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows, err := s.db.Query(`SELECT name, nonce, ciphertext, ` + versionExpr + ` FROM secrets WHERE aad = 0`)
+	if err != nil {
+		return err
+	}
+	var all []rowRef
+	for rows.Next() {
+		var ref rowRef
+		if err := rows.Scan(&ref.name, &ref.nonce, &ref.ct, &ref.version); err != nil {
+			rows.Close()
+			return err
+		}
+		all = append(all, ref)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	if len(all) == 0 {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() // no-op after Commit
+	for _, ref := range all {
+		plain, err := s.open(ref.version, 0, ref.name, ref.nonce, ref.ct)
+		if err != nil {
+			return fmt.Errorf("row %q: %w", ref.name, err)
+		}
+		nonce, ct, err := s.seal(ref.version, ref.name, plain)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(
+			`UPDATE secrets SET nonce = ?, ciphertext = ?, key_version = ?, aad = 1 WHERE name = ?`,
+			nonce, ct, ref.version, ref.name,
+		); err != nil {
+			return fmt.Errorf("row %q: %w", ref.name, err)
+		}
+	}
+	return tx.Commit()
 }
 
 // seal encrypts one value under a fresh random nonce with the key of the
 // given version. Callers hold mu.
-func (s *Store) seal(version int, value string) (nonce, ciphertext []byte, err error) {
+func (s *Store) seal(version int, name, value string) (nonce, ciphertext []byte, err error) {
 	key, ok := s.keys[version]
 	if !ok {
 		return nil, nil, fmt.Errorf("secret: key version %d unavailable", version)
@@ -137,7 +195,7 @@ func (s *Store) seal(version int, value string) (nonce, ciphertext []byte, err e
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, nil, fmt.Errorf("secret: nonce: %w", err)
 	}
-	return nonce, gcm.Seal(nil, nonce, []byte(value), nil), nil
+	return nonce, gcm.Seal(nil, nonce, []byte(value), aadFor(name)), nil
 }
 
 func newGCM(key [32]byte) (cipher.AEAD, error) {
@@ -154,7 +212,7 @@ func newGCM(key [32]byte) (cipher.AEAD, error) {
 
 // open decrypts one row with the key version it records, failing closed
 // on tampering or key mismatch. Callers hold mu.
-func (s *Store) open(version int, nonce, ciphertext []byte) (string, error) {
+func (s *Store) open(version, aad int, name string, nonce, ciphertext []byte) (string, error) {
 	key, ok := s.keys[version]
 	if !ok {
 		return "", fmt.Errorf("secret: key version %d unavailable", version)
@@ -163,7 +221,11 @@ func (s *Store) open(version int, nonce, ciphertext []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	plain, err := gcm.Open(nil, nonce, ciphertext, nil)
+	var data []byte
+	if aad == 1 {
+		data = aadFor(name)
+	}
+	plain, err := gcm.Open(nil, nonce, ciphertext, data)
 	if err != nil {
 		return "", fmt.Errorf("secret: decrypt failed")
 	}
@@ -252,17 +314,17 @@ func (s *Store) set(name, value string) error {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	version := s.current
-	nonce, ciphertext, err := s.seal(version, value)
+	nonce, ciphertext, err := s.seal(version, name, value)
 	if err != nil {
 		return err
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	if _, err := s.db.Exec(
-		`INSERT INTO secrets (name, nonce, ciphertext, updated_at, key_version)
-		 VALUES (?, ?, ?, ?, ?)
+		`INSERT INTO secrets (name, nonce, ciphertext, updated_at, key_version, aad)
+		 VALUES (?, ?, ?, ?, ?, 1)
 		 ON CONFLICT(name) DO UPDATE SET nonce = excluded.nonce,
 		 ciphertext = excluded.ciphertext, updated_at = excluded.updated_at,
-		 key_version = excluded.key_version`,
+		 key_version = excluded.key_version, aad = 1`,
 		name, nonce, ciphertext, now, version,
 	); err != nil {
 		return fmt.Errorf("secret: set %q: %w", name, err)
@@ -278,17 +340,17 @@ func (s *Store) Get(name string) (string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var nonce, ciphertext []byte
-	var version int
+	var version, aad int
 	err := s.db.QueryRow(
-		`SELECT nonce, ciphertext, `+versionExpr+` FROM secrets WHERE name = ?`, name,
-	).Scan(&nonce, &ciphertext, &version)
+		`SELECT nonce, ciphertext, `+versionExpr+`, aad FROM secrets WHERE name = ?`, name,
+	).Scan(&nonce, &ciphertext, &version, &aad)
 	if err == sql.ErrNoRows {
 		return "", ErrNotFound
 	}
 	if err != nil {
 		return "", fmt.Errorf("secret: get %q: %w", name, err)
 	}
-	return s.open(version, nonce, ciphertext)
+	return s.open(version, aad, name, nonce, ciphertext)
 }
 
 // Delete removes one secret, idempotent: absent names converge to nil so

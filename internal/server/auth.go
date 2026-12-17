@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"homestead/internal/server/httpx"
 	"net/http"
 	"strings"
 	"time"
@@ -46,11 +47,11 @@ func (s *Server) MountAuth(svc *auth.Service, auditSvc *audit.Service) {
 // ErrorCodeHeader carries a stable machine-readable error code on
 // responses whose status alone is ambiguous.
 const (
-	ErrorCodeHeader                 = "X-Homestead-Error"
+	ErrorCodeHeader                 = httpx.ErrorCodeHeader
 	ErrorCodeInvalidCurrentPassword = "invalid-current-password"
 	// ErrorCodeOlderRelease marks a platform apply or rollback refused
 	// only because it moves to an older counter without the owner override.
-	ErrorCodeOlderRelease = "older-release-needs-override"
+	ErrorCodeOlderRelease = httpx.ErrorCodeOlderRelease
 )
 
 func (s *Server) handleAdminSetup(svc *auth.Service, auditSvc *audit.Service) http.HandlerFunc {
@@ -263,12 +264,12 @@ func setSessionCookies(w http.ResponseWriter, r *http.Request, session auth.Sess
 // from request headers.
 func setSessionCookiesAs(w http.ResponseWriter, secure bool, session auth.Session) {
 	sessName, csrfName := cookieNames(secure)
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure follows the origin scheme because plain-HTTP LAN access is supported (ADR-020); credential cookies are HttpOnly and SameSite
 		Name: sessName, Value: session.Token, Path: "/",
 		Expires: session.ExpiresAt, HttpOnly: true, Secure: secure,
 		SameSite: http.SameSiteStrictMode,
 	})
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure follows the origin scheme because plain-HTTP LAN access is supported (ADR-020); credential cookies are HttpOnly and SameSite
 		Name: csrfName, Value: session.CSRFToken, Path: "/",
 		Expires: session.ExpiresAt, HttpOnly: false, Secure: secure,
 		SameSite: http.SameSiteStrictMode,
@@ -298,7 +299,7 @@ func clearSessionCookies(w http.ResponseWriter, r *http.Request) {
 		if !secure && strings.HasPrefix(name, "__Host-") {
 			continue
 		}
-		http.SetCookie(w, &http.Cookie{
+		http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure follows the origin scheme because plain-HTTP LAN access is supported (ADR-020); credential cookies are HttpOnly and SameSite
 			Name: name, Value: "", Path: "/", MaxAge: -1, Expires: time.Unix(0, 0),
 			HttpOnly: name == SessionCookieName || name == HostSessionCookieName, Secure: secure,
 			SameSite: http.SameSiteStrictMode,

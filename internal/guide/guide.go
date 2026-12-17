@@ -78,7 +78,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(name, ".html") {
 			hd.Set("Content-Type", "text/html; charset=utf-8")
 		}
-		_, _ = w.Write(data)
+		_, _ = w.Write(data) // #nosec G705 -- the body is a daemon-owned asset or JSON for a non-HTML content type, not reflected request input
 		return
 	}
 	http.ServeContent(w, r, name, st.ModTime(), rs)

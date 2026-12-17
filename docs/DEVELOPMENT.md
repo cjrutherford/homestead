@@ -6,7 +6,7 @@ S002 repository bootstrap. Toolchains and layout for local development.
 
 | Tool | Required | Notes |
 |------|----------|-------|
-| Go | 1.26+ | `go build`, `go test`, `go vet` — no external Go dependencies yet (stdlib only) |
+| Go | 1.26.12+ (`toolchain` in `go.mod`; `GOTOOLCHAIN=auto` fetches it) | `go build`, `go test`, `go vet`; `make lint` and `make vulncheck` fetch pinned staticcheck and govulncheck with `go run` (network on first use) |
 | Node.js | ≥ 22.22.3 (24 LTS recommended) | Angular 22 requirement; older Node cannot run the dashboard toolchain |
 | pnpm | 12.x (pinned `pnpm@12.9.1` via `packageManager`) | Dashboard package manager; `corepack prepare pnpm --activate` or standalone |
 | Python | 3.x | Constitution/ADR/bootstrap conformance tests in `tests/` |
@@ -17,6 +17,8 @@ S002 repository bootstrap. Toolchains and layout for local development.
 cmd/homestead-server/   homestead-server binary (HTTP skeleton in S010; see ADR-001)
 cmd/homesteadctl/       CLI: status/version/config over the API (S018; ADR-004)
 internal/server/        daemon HTTP surface: health/version + graceful shutdown (S010)
+internal/server/httpx/  shared HTTP seams (Mux, JSON, DecodeBody) for handler-group subpackages (S537)
+internal/server/<group>/ handler groups split out of internal/server: recipients, platform (S537)
 internal/layout/        authoritative filesystem layout + provisioner (S012)
 internal/store/         versioned SQLite operational state (S013; ADR-003)
 internal/desired/       versioned YAML desired-state storage (S014; ADR-003)
@@ -37,6 +39,16 @@ docs/                   product, architecture, ADRs, slices, development guide
 assets/                 brand assets
 ```
 
+### Handler-group subpackages (S537)
+
+New handler groups go in `internal/server/<group>` and never import
+`internal/server`. A group exposes `Mount(mux httpx.Mux, d Deps)`, where `Deps`
+lists only the logger, store, paths and an `Owner` callback it needs; the
+server keeps a thin `(s *Server) MountX(...)` adapter (see `mount_platform.go`)
+that fills `Deps` and passes `s.mux`, so every route is still recorded and
+classified. Tests live with the group; the adapter is covered through
+`s.Handler()` in `mount_s537_test.go`. See `docs/slices/S537-server-subpackages.md`.
+
 ## Commands
 
 ```bash
@@ -44,11 +56,35 @@ make test               # all tests: Python conformance + go test ./...
 make test-py            # Python conformance tests only
 make test-go            # go test ./... only
 make build              # go build ./...
-make lint               # gofmt check + go vet (S002 lint baseline)
+make lint               # staticcheck (staticcheck.conf) + gofmt check + go vet (S002, S532)
+make vulncheck          # govulncheck: fails if the code reaches a known Go/module vulnerability (S532)
+make gosec              # gosec security lint, part of make lint; exclusions and reasons in the Makefile (S539)
+make coverage-floor     # go test -cover; fails if a package drops below coverage-floors.txt (S534)
+make catalog-digests   # pin every catalog manifest image to its registry digest; needs network, review the diff (S555, ADR-068)
+make fuzz FUZZTIME=30s  # native Go fuzz targets for untrusted parsers, each for FUZZTIME; nightly CI runs 60s (S535)
 make dashboard-install  # pnpm install --frozen-lockfile in dashboard/
 make dashboard-build    # ng production build in dashboard/
+make dashboard-e2e      # Playwright smoke test of the embedded dashboard against a throwaway daemon (S536)
 make check              # lint + build + test
 ```
+
+## Dashboard browser smoke test (S536)
+
+`make dashboard-e2e` builds the dashboard, embeds it, builds
+`bin/homestead-server-e2e` (`-tags embeddash`) and runs Playwright (chromium
+only) in `dashboard/`. One-time browser install:
+`cd dashboard && pnpm exec playwright install chromium` (CI adds `--with-deps`).
+It needs Node 24 for the Angular build.
+
+- `dashboard/e2e/global-setup.ts` starts the binary in a temp dir on
+  `127.0.0.1:18480` (`HOMESTEAD_E2E_PORT`), claims it, creates the owner and
+  skips the setup walkthrough through the API, and removes everything on exit.
+  Docker is never reached (`DOCKER_HOST` points at a missing socket).
+- Re-run without rebuilding:
+  `cd dashboard && HOMESTEAD_E2E_SERVER=$PWD/../bin/homestead-server-e2e pnpm exec playwright test`
+  (`--headed`, `--debug`, or `pnpm exec playwright show-report` for traces).
+- A system browser can stand in for the download:
+  `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/google-chrome`.
 
 ## Running homestead-server (S010 skeleton)
 
@@ -2598,18 +2634,10 @@ suffixes, IP literals) never face public ACME, direct challenges count
 only for public names on public exposure, recommendations automate
 there and go internal elsewhere, and rendering refuses automatic mode
 on private names instead of deploying routes Caddy could never bring
-up. DNS-01 (S102) and the internal CA (S104) cover the rest. Dockge (S210)
-in `internal/docker` deploys the expert Compose interface as ordinary
-Compose artifacts under the dockge stack directory — `compose.yaml`
-(pinned `louislam/dockge:1.5.0`, UI on 5001, engine socket and data
-volumes, the stacks directory mounted at the same path inside and
-out so experts see Homestead-managed stacks beside their own, root
-file ownership) — runnable with vanilla `docker compose` per the
-recovery rule. No credentials are generated; login arises on first
-start. `DockgeDeployDefinition` plans ensure-platform-network,
-write-stack, up, and verify (container running). The socket and
-stacks mounts grant full engine control by design; who may reach
-the interface belongs to the administration link (S211). The link
+up. DNS-01 (S102) and the internal CA (S104) cover the rest. Dockge (S210) once had a stack writer and deploy plan in
+`internal/docker`. Nothing wired them in, and they published 5001 with
+the Docker socket and a first-visitor login, so S550 deleted them
+(threat model G-6). Owners who want Dockge run it themselves. The link
 (S211), also in `internal/docker` with `GET /api/v1/dockge` and a
 dashboard Advanced page, exposes the interface under its assessed
 access policy: the route constructor hard-codes local exposure with
@@ -2843,8 +2871,22 @@ per-service `environment:` map; a variable may not be both.
 - **Go module path is `homestead`** (bare). No VCS remote exists in the planning
   packet, so no org URL is claimed. When a remote is chosen, rename the module in
   `go.mod` plus the `homestead/internal/...` import prefixes (one mechanical change).
-- **Lint baseline is `gofmt` + `go vet`.** Adopting `golangci-lint` (or another
-  aggregator) belongs to a later slice; do not add ad-hoc linters per slice.
+- **The Python suite (`tests/`) is a policy suite** (S533). It checks documents,
+  ADRs, PARITY, the catalog, scripts, packaging and CI, and it runs scripts. It
+  does not assert that text exists in product source: test behaviour with
+  `go test` or the dashboard specs. A Python test may read `internal/`, `cmd/`,
+  `dashboard/` or `images/` only for a reason listed in
+  `tests/test_s533_suite_policy.py` (parity, drift, build, ban, safety).
+- **Lint baseline is `staticcheck` + `gofmt` + `go vet`; `govulncheck` gates CI** (S532).
+  Both tools run pinned through `go run`, so they add nothing to `go.mod`. The
+  staticcheck checks are in `staticcheck.conf`; do not add ad-hoc linters per slice.
+  S539 added pinned `gosec` to `make lint`: rule exclusions live in the Makefile
+  (`GOSEC_EXCLUDE`, each with its reason) and `.gosec.json`; a single accepted
+  finding gets `// #nosec Gxxx -- reason` on its line, never a blanket exclusion.
+  The threat model is `docs/THREAT_MODEL.md`; update it when a slice adds a
+  trust boundary.
+  CI also runs nightly (06:17 UTC) so date-dependent tests and newly published
+  vulnerabilities fail within a day without a commit.
 - **Direct Go dependencies need an owning slice** (ADR-001): `modernc.org/sqlite`
   (S013, pure Go — cgo drivers would break the static daemon),
   `gopkg.in/yaml.v3` (S014, pure Go), and `golang.org/x/crypto` (S020 bcrypt,

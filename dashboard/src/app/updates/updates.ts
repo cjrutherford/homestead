@@ -78,6 +78,15 @@ export class Updates implements OnInit {
     }));
   }
 
+  private reviewedTargets(name: string): Record<string, string> {
+    const row = this.rows().find((r) => r.package === name);
+    const targets: Record<string, string> = {};
+    for (const move of row?.plan.Services ?? []) {
+      targets[move.Service] = move.Target;
+    }
+    return targets;
+  }
+
   apply(name: string): void {
     this.busy.set(true);
     this.error.set(null);
@@ -87,6 +96,9 @@ export class Updates implements OnInit {
       .applyUpdate(name, {
         backup: this.withBackup()[name] ?? false,
         db_password: this.dbPasswords()[name] ?? '',
+        // The digest-pinned images the owner reviewed; the daemon refuses
+        // when the fresh plan differs (ADR-068).
+        targets: this.reviewedTargets(name),
         ...(this.craftInputs()[name] ? { craft: this.craftInputs()[name] } : {}),
       })
       .subscribe({

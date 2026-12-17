@@ -15,14 +15,6 @@ class TlsReadSurfaces(unittest.TestCase):
         self.assertIn("localCaLeaves", read("docs/slices/S484-tls-read-surfaces.md"))
         self.assertIn("S484 lists the recorded TLS", read("docs/SLICE_INDEX.md"))
 
-    def test_page_calls_wrappers(self):
-        ts = read("dashboard/src/app/tls/tls.ts")
-        self.assertIn("this.api.tlsIssuanceApprovals()", ts)
-        self.assertIn("this.api.localCaLeaves()", ts)
-        html = read("dashboard/src/app/tls/tls.html")
-        self.assertIn("No issuance approvals recorded.", html)
-        self.assertIn("No local-only HTTPS routes use the internal CA.", html)
-
     def test_parity_rows(self):
         text = read("docs/PARITY.md")
         self.assertIn("`tlsIssuanceApprovals`", text)

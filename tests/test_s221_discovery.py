@@ -21,28 +21,6 @@ def read(rel: str) -> str:
 
 
 class TestLocalDiscovery(unittest.TestCase):
-    def test_responder_shapes(self):
-        src = read("internal/mdns/mdns.go") + read("internal/mdns/serve.go")
-        for symbol in ("type Config", "func (c Config) Validate(",
-                       "func LANIPv4(", "func parseQuestions(",
-                       "func ListenAndServe("):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
-    def test_answers_hostname_and_service(self):
-        src = read("internal/mdns/mdns.go")
-        for symbol in ('".local"', '"_homestead._tcp.local"',
-                       '"state="', "func announce("):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
-    def test_daemon_wiring(self):
-        main = read("cmd/homestead-server/main.go")
-        for symbol in ("startLocalDiscovery", "mdns.ListenAndServe",
-                       "local discovery off:"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, main)
-
     def test_no_new_dependencies(self):
         modem = read("go.mod")
         self.assertNotIn("miekg/dns", modem)

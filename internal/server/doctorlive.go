@@ -18,6 +18,7 @@ import (
 	"homestead/internal/cert"
 	"homestead/internal/docker"
 	"homestead/internal/doctor"
+	"homestead/internal/people"
 	"homestead/internal/router"
 	"homestead/internal/secret"
 	"homestead/internal/sso"
@@ -50,6 +51,9 @@ type DoctorLiveConfig struct {
 	Names      *LocalNames
 	Local      *cert.LocalTLS
 	CatalogDir string
+	// People is the People service, read when the probe runs (it is made
+	// after the probes are wired). Nil, or without hooks, means no check.
+	People func() *people.Service
 }
 
 func liveFix(text, link, command string) *doctor.Fix {
@@ -78,6 +82,7 @@ func doctorLiveProbes(c DoctorLiveConfig) func() []doctor.Probe {
 			{Name: "edge-certificate", Group: doctor.GroupCertificates, Timeout: 10 * time.Second, Run: func(ctx context.Context) []doctor.Check { return probeEdgeCertificates(ctx, c) }},
 			{Name: "authentik", Group: doctor.GroupSignIn, Run: func(ctx context.Context) []doctor.Check { return probeAuthentik(ctx, c) }},
 			{Name: "authentik-outpost", Group: doctor.GroupSignIn, Timeout: 12 * time.Second, Run: func(ctx context.Context) []doctor.Check { return gatedAppChecks(ctx, c) }},
+			{Name: "gitea-login-block", Group: doctor.GroupApps, Timeout: 12 * time.Second, Run: func(ctx context.Context) []doctor.Check { return giteaLoginChecks(ctx, c) }},
 			{Name: "gated-app-host-block", Group: doctor.GroupSignIn, Timeout: 12 * time.Second, Run: func(ctx context.Context) []doctor.Check { return gateBlockChecks(ctx, c) }},
 		}
 		entries, err := catalog.Load(c.CatalogDir)
@@ -591,15 +596,28 @@ func appAccessDoctorChecks(st *store.Store, catalogDir string) func() []doctor.C
 			if err != nil || !ok {
 				continue
 			}
+			title := name
+			if m, err := entries.Get(name); err == nil && m.Title != "" {
+				title = m.Title
+			}
 			check := doctor.Check{Name: "app-access:" + name, Status: doctor.StatusOK, Detail: name + " sign-in is limited to its Authentik groups"}
 			if rec.Access == nil {
 				check.Status = doctor.StatusWarn
-				check.Detail = name + " is open to every Authentik user"
+				check.Title = title + " access"
+				check.Detail = title + " sign-in is open to everyone with an Authentik account. Re-plan its sign-in to limit it to the people you choose."
+				check.Fix = liveFix("Open the app and choose Re-plan sign-in, then review and approve the plan. Nothing changes until you do.", "/admin/catalog/"+name, "homesteadctl apps sign-in plan "+name)
 			}
 			out = append(out, check)
 		}
 		return out
 	}
+}
+
+// signInOpen is true when the app has a recorded sign-in with no access
+// groups, which is how a sign-in from before S314 looks (S552, G-1).
+func signInOpen(st *store.Store, name string) bool {
+	rec, ok, err := (appsso.Records{DB: st.DB()}).Get(name)
+	return err == nil && ok && rec.Access == nil
 }
 
 // ---- apps ----

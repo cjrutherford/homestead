@@ -3,7 +3,8 @@
 // Every security-relevant action records who (actor), what (action), the
 // reviewed input (plan), and how it ended (outcome plus detail), including
 // explicit owner overrides of safety recommendations (S125 pattern).
-// Records are append-only: no update or delete path exists by design.
+// Records are append-only: no update or delete path exists by design, and
+// each carries a SHA-256 chain hash so edits show up in Verify (S554, ADR-067).
 // Actor vocabulary: administrator usernames, "root" (socket/local root
 // flows), "system" (daemon-initiated), "anonymous" (unauthenticated).
 // Callers pass the actor explicitly — there is no ambient identity yet;
@@ -64,9 +65,17 @@ func (s *Service) Record(entry Entry) (Entry, error) {
 	if err != nil {
 		return Entry{}, err
 	}
-	id, _, err := insertEntry(s.db, entry)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Entry{}, fmt.Errorf("audit: record: %w", err)
+	}
+	defer tx.Rollback() // no-op after Commit
+	id, _, err := insertEntry(tx, entry)
 	if err != nil {
 		return Entry{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Entry{}, fmt.Errorf("audit: record: %w", err)
 	}
 	return s.Get(id)
 }
@@ -114,10 +123,14 @@ func prepare(entry Entry) (Entry, error) {
 	return entry, nil
 }
 
+// execer is the part of *sql.Tx the chained insert needs.
 type execer interface {
 	Exec(query string, args ...any) (sql.Result, error)
+	QueryRow(query string, args ...any) *sql.Row
 }
 
+// insertEntry appends the row and its chain hash. It must run inside a
+// transaction so the previous hash it reads cannot change before commit.
 func insertEntry(db execer, entry Entry) (int64, string, error) {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	res, err := db.Exec(
@@ -131,6 +144,18 @@ func insertEntry(db execer, entry Entry) (int64, string, error) {
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
+		return 0, "", fmt.Errorf("audit: record: %w", err)
+	}
+	var prev []byte
+	err = db.QueryRow(`SELECT hash FROM audit_entries WHERE id < ? ORDER BY id DESC LIMIT 1`, id).Scan(&prev)
+	if err != nil && err != sql.ErrNoRows {
+		return 0, "", fmt.Errorf("audit: record: %w", err)
+	}
+	if len(prev) != store.AuditHashSize {
+		prev = make([]byte, store.AuditHashSize)
+	}
+	hash := store.AuditEntryHash(prev, id, now, entry.Actor, entry.Action, entry.Outcome, entry.Detail)
+	if _, err := db.Exec(`UPDATE audit_entries SET prev_hash = ?, hash = ? WHERE id = ?`, prev, hash, id); err != nil {
 		return 0, "", fmt.Errorf("audit: record: %w", err)
 	}
 	return id, now, nil

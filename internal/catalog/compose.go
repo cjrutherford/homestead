@@ -250,6 +250,11 @@ type composeService struct {
 	// readiness (S516).
 	Healthcheck *composeHealthcheck             `yaml:"healthcheck,omitempty"`
 	DependsOn   map[string]composeDependsOnCond `yaml:"depends_on,omitempty"`
+	// SecurityOpt carries no-new-privileges:true by default (S551).
+	SecurityOpt []string `yaml:"security_opt,omitempty"`
+	// CapDrop is [ALL] and CapAdd the manifest's add-back list (S557).
+	CapDrop []string `yaml:"cap_drop,omitempty"`
+	CapAdd  []string `yaml:"cap_add,omitempty"`
 }
 
 type composeHealthcheck struct {
@@ -422,6 +427,11 @@ func Generate(manifest Manifest, generation Generation) (StackFiles, error) {
 				}
 			}
 		}
+		rendered.SecurityOpt = mergeSecurityOpt(rendered.SecurityOpt, manifestService(manifest, name).NoNewPrivilegesOn())
+		if svc := manifestService(manifest, name); svc.DropCapabilitiesOn() {
+			rendered.CapDrop = []string{"ALL"}
+			rendered.CapAdd = mergeCapAdd(rendered.CapAdd, svc.AddedCapabilities())
+		}
 		rendered.Environment, rendered.Secrets = serviceSecretWiring(manifest, name)
 		if svc := manifestService(manifest, name); svc.Healthcheck != nil || len(svc.DependsOn) > 0 {
 			if h := svc.Healthcheck; h != nil {
@@ -501,6 +511,47 @@ func Generate(manifest Manifest, generation Generation) (StackFiles, error) {
 		EntrypointScripts: EntrypointScriptsFor(manifest),
 		Images:            stackImages(manifest),
 	}, nil
+}
+
+// NoNewPrivilegesOpt is the compose security_opt every generated service
+// carries unless its manifest opts out (S551, G-7).
+const NoNewPrivilegesOpt = "no-new-privileges:true"
+
+// mergeSecurityOpt adds NoNewPrivilegesOpt to an existing security_opt
+// list when on, skipping a list that already sets no-new-privileges; when
+// off it removes any no-new-privileges entry.
+func mergeSecurityOpt(existing []string, on bool) []string {
+	var out []string
+	has := false
+	for _, opt := range existing {
+		if strings.HasPrefix(opt, "no-new-privileges") {
+			has = true
+			if !on {
+				continue
+			}
+		}
+		out = append(out, opt)
+	}
+	if on && !has {
+		out = append(out, NoNewPrivilegesOpt)
+	}
+	return out
+}
+
+// mergeCapAdd appends add to an existing cap_add list, skipping names
+// already present (S557).
+func mergeCapAdd(existing, add []string) []string {
+	out := append([]string(nil), existing...)
+	for _, c := range add {
+		dup := false
+		for _, o := range out {
+			dup = dup || o == c
+		}
+		if !dup {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // serviceEntrypoint returns the image entrypoint a service must declare
@@ -585,7 +636,7 @@ func WriteStack(dir string, files StackFiles, secrets SecretStore) error {
 // Scripts are 0755 and hold paths, never values (S342).
 func writeEntrypointScripts(dir string, scripts []EntrypointScript) error {
 	for _, script := range scripts {
-		if err := os.WriteFile(filepath.Join(dir, script.File), []byte(script.Body), 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, script.File), []byte(script.Body), 0o755); err != nil { // #nosec G306 -- entrypoint scripts must be executable and hold paths, never values (S342)
 			return fmt.Errorf("catalog: write %s: %w", script.File, err)
 		}
 	}

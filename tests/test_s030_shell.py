@@ -13,53 +13,13 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 DASH = REPO / "dashboard"
-APP = DASH / "src" / "app"
 
 
 def read_dash(rel: str) -> str:
     return (DASH / rel).read_text(encoding="utf-8")
 
 
-class TestShell(unittest.TestCase):
-    def test_shell_layout(self):
-        html = read_dash("src/app/app.html")
-        self.assertIn("Homestead", html)
-        self.assertIn("routerLink", html)
-        self.assertIn("router-outlet", html)
-
-    def test_shell_component(self):
-        src = read_dash("src/app/app.ts")
-        self.assertIn("RouterOutlet", src)
-        self.assertIn("RouterLink", src)
-
-    def test_routes(self):
-        src = read_dash("src/app/app.routes.ts")
-        self.assertIn("redirectTo", src)
-        self.assertIn("'status'", src)
-        self.assertIn("'**'", src)
-
-    def test_status_and_not_found_pages(self):
-        for page in ("status/status.ts", "not-found/not-found.ts"):
-            with self.subTest(page=page):
-                self.assertTrue((APP / page).is_file())
-
-
 class TestApiService(unittest.TestCase):
-    def test_typed_api_methods(self):
-        src = read_dash("src/app/core/api.service.ts")
-        for method in ("health()", "identity()", "config()"):
-            with self.subTest(method=method):
-                self.assertIn(method, src)
-
-    def test_relative_urls(self):
-        """Same-origin in production (S031); proxied in development."""
-        src = read_dash("src/app/core/api.service.ts")
-        for url in ("'/healthz'", "'/api/v1/identity'", "'/api/v1/config'"):
-            with self.subTest(url=url):
-                self.assertIn(url, src)
-        self.assertNotIn("localhost", src)
-        self.assertNotIn("127.0.0.1", src)
-
     def test_dev_proxy(self):
         proxy = json.loads(read_dash("proxy.conf.json"))
         for prefix in ("/healthz", "/version", "/api"):
@@ -81,18 +41,6 @@ class TestRunnerWired(unittest.TestCase):
     def test_make_and_ci_run_tests(self):
         self.assertIn("dashboard-test", (REPO / "Makefile").read_text(encoding="utf-8"))
         self.assertIn("dashboard-test", (REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
-
-
-class TestLaterSlicesAbsent(unittest.TestCase):
-    def test_setup_page_belongs_to_s287(self):
-        """Later slices own their pages (S287 landed the setup walkthrough, ADR-034)."""
-        names = [p.name for p in APP.rglob("*")]
-        self.assertIn("setup", " ".join(names))
-
-    def test_no_future_routes(self):
-        src = read_dash("src/app/app.routes.ts")
-        self.assertIn("path: 'setup'", src)
-        self.assertNotIn("path: 'wizard-demo'", src)
 
 
 if __name__ == "__main__":

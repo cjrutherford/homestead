@@ -284,11 +284,11 @@ func (s *Store) change(oldID, text, label, actor string) (TrustKey, error) {
 	emb := s.class.embedded()
 	if p.KeyID == emb.KeyID && p.Encoded() == emb.PublicKey {
 		// The embedded key is restored, not duplicated.
-		if _, err := tx.Exec(`DELETE FROM `+s.class.removed+` WHERE key_id = ?`, emb.KeyID); err != nil {
+		if _, err := tx.Exec(`DELETE FROM `+s.class.removed+` WHERE key_id = ?`, emb.KeyID); err != nil { // #nosec G202 -- the interpolated text is a fixed internal identifier or an escaped literal, never request data
 			return TrustKey{}, fmt.Errorf("release: restore embedded key: %w", err)
 		}
 	} else {
-		if _, err := tx.Exec(`INSERT INTO `+s.class.keys+` (key_id, public_key, label, actor, created_at) VALUES (?, ?, ?, ?, ?)`,
+		if _, err := tx.Exec(`INSERT INTO `+s.class.keys+` (key_id, public_key, label, actor, created_at) VALUES (?, ?, ?, ?, ?)`, // #nosec G202 -- the interpolated text is a fixed internal identifier or an escaped literal, never request data
 			p.KeyID, p.Encoded(), strings.TrimSpace(label), actor, now.Format(time.RFC3339Nano)); err != nil {
 			if strings.Contains(err.Error(), "constraint") {
 				return TrustKey{}, ErrKeyExists
@@ -306,7 +306,7 @@ func (s *Store) change(oldID, text, label, actor string) (TrustKey, error) {
 }
 
 func removeIn(tx *sql.Tx, c trustClass, id string) error {
-	res, err := tx.Exec(`DELETE FROM `+c.keys+` WHERE key_id = ?`, id)
+	res, err := tx.Exec(`DELETE FROM `+c.keys+` WHERE key_id = ?`, id) // #nosec G202 -- the interpolated text is a fixed internal identifier or an escaped literal, never request data
 	if err != nil {
 		return fmt.Errorf("release: remove key: %w", err)
 	}
@@ -314,7 +314,7 @@ func removeIn(tx *sql.Tx, c trustClass, id string) error {
 		return nil
 	}
 	if id == c.embedded().KeyID {
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO `+c.removed+` (key_id) VALUES (?)`, id); err != nil {
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO `+c.removed+` (key_id) VALUES (?)`, id); err != nil { // #nosec G202 -- the interpolated text is a fixed internal identifier or an escaped literal, never request data
 			return fmt.Errorf("release: remove embedded key: %w", err)
 		}
 		return nil

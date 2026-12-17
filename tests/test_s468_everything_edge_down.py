@@ -1,6 +1,5 @@
 """S468 - a stopped Everything container shows the offline page, not a bare 502."""
 
-import shutil
 from _tools import require_tool
 import subprocess
 import unittest

@@ -127,7 +127,6 @@ type env struct {
 	pub     ed25519.PublicKey
 	priv    ed25519.PrivateKey
 	keyID   [8]byte
-	files   release.Inputs
 	execSHA func(pid int) (string, error)
 }
 

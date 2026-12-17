@@ -43,7 +43,7 @@ func realMemos(t *testing.T) catalog.Manifest {
 // bumping the package.
 func TestMemosSignInPinnedToVerifiedVersion(t *testing.T) {
 	m := realMemos(t)
-	if m.Version != memosSignInVerified || !strings.HasSuffix(m.Services[0].Image, ":"+memosSignInVerified) {
+	if m.Version != memosSignInVerified || !strings.Contains(m.Services[0].Image, ":"+memosSignInVerified+"@") {
 		t.Fatalf("memos is %s (%s) but its Authentik sign-in file was verified against %s. Before bumping: re-check "+
 			"the configuration directory and file rules, the identityProviders and removed shapes (a managed provider "+
 			"that vanishes from the files fails the plan), the /auth/callback redirect and the SSO user creation rules "+

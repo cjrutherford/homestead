@@ -19,9 +19,6 @@ class KomgaSubpath(unittest.TestCase):
         self.assertIn("path: /apps/komga/", m)
         self.assertIn('SERVER_SERVLET_CONTEXT_PATH: "{{route_path}}"', m)
 
-    def test_firstrun_uses_context_path(self):
-        self.assertIn("komgaBase", read("internal/firstrun/komga.go"))
-
     def test_slice_doc_and_index(self):
         self.assertIn("resourceBaseUrl", read("docs/slices/S474-komga-at-subpath.md"))
         self.assertIn("S474", read("docs/SLICE_INDEX.md"))

@@ -119,6 +119,11 @@ func policyJobs(st *store.Store, catalogDir string, secrets catalog.SecretStore,
 			},
 		})
 	}
+	// The audit copy (S554) follows the app backups; it is a job of its own
+	// so a failed copy never fails them.
+	if policy.Enabled {
+		jobs = append(jobs, auditCopyJob(st, secrets, now, policy, at))
+	}
 	return jobs, nil
 }
 

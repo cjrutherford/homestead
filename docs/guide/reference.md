@@ -14,7 +14,7 @@ Global options: `--server URL` (the daemon address, default `http://127.0.0.1:80
 | `homesteadctl admin` | Set up, recover, change password, lockout state | Account |
 | `homesteadctl login` | Sign in | Login |
 | `homesteadctl logout` | Sign out | Account |
-| `homesteadctl sso` | Authentik sign-in: status, plan, approve, apply, link, unlink, access, disable | Sign-in |
+| `homesteadctl sso` | Authentik sign-in: status, plan, approve, apply, link (then `link pending`, `link confirm`, `link discard`), unlink, access, disable | Sign-in |
 | `homesteadctl setup` | Setup wizard status, steps, skip and unskip | Setup |
 | `homesteadctl secrets` | Secret store key status and re-key | Secrets |
 
@@ -56,7 +56,7 @@ Global options: `--server URL` (the daemon address, default `http://127.0.0.1:80
 |---|---|---|
 | `homesteadctl doctor` | All checks; `--live` adds probes | Doctor |
 | `homesteadctl docker` | Docker engine health | Doctor |
-| `homesteadctl audit` | The audit log | Audit |
+| `homesteadctl audit` | The audit log; `verify` checks that no entry was changed or removed | Audit |
 | `homesteadctl operations` | List, get and follow running operations | Operations |
 
 ## Where the full list lives

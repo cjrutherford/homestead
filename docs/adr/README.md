@@ -121,3 +121,7 @@ Conformance is checked automatically by `tests/test_s001_adr_framework.py`.
 | ADR-062 | One Shared Authentik Gate for Apps at a Subpath | Accepted |
 | ADR-063 | Debian Package Platform Updates | Accepted |
 | ADR-064 | Container GPU Passthrough | Accepted |
+| ADR-065 | The Owner Confirms the Authentik Link | Accepted |
+| ADR-066 | Secrets Are Bound to Their Name | Accepted |
+| ADR-067 | Tamper-Evident Audit Log With a Backup Copy | Accepted |
+| ADR-068 | Catalog Images Pinned by Digest | Accepted |

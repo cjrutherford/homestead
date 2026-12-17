@@ -1,5 +1,9 @@
 # Deferred Features Ledger
 
+Triaged in S538 (2026-12-17): closed and obsolete entries were removed (see
+git history before S538), and the open ones are ranked in `docs/BACKLOG.md`.
+When a slice closes an entry, delete it here and on the backlog.
+
 - Custom Homestead ISO / installer media
 - Disk partitioning and formatting
 - RAID/ZFS/Btrfs creation and management
@@ -15,10 +19,6 @@
   bundle has supporting navigation and catalog art but no editable source for
   the existing corn mark. The current PNG and favicon remain in use. The
   proposed static marketing landing page is also not deployed.
-- Connector binary installation: closed in S308 (ADR-042); `bootstrap.sh`
-  installs cloudflared from Cloudflare's pinned-key apt repository. S246
-  setup still refuses with instructions when it is absent
-  (`--no-cloudflared`).
 - Docker engine installation: closed in S308 (ADR-042); `bootstrap.sh`
   installs Docker from Docker's pinned-key apt repository. The S071
   `docker.install` operation (`internal/docker/install.go`) stays unwired;
@@ -28,8 +28,6 @@
   `internal/dashboard/dist` was already built (Node.js 24 and pnpm); otherwise
   the daemon is API-only. S509's local Debian packages include the dashboard,
   but package publication is not part of the release workflow.
-- Closed in S290: pre-S246 tunnels can be adopted with `tunnel setup
-  --adopt ID` (ADR-041 §2).
 - AdGuard Home install-wizard automation (`POST /control/install/configure`):
   needed before friendly names (S086) work end-to-end against a fresh
   instance; kept out of S085 as version-brittle and unverifiable without
@@ -41,14 +39,6 @@
 - Overlay-view DNS application: S098 computes overlay effective tables,
   but no overlay DNS provider exists to receive them; overlay names are
   served through local DNS until a provider lands.
-- Internal CA distribution: closed by S280 (ADR-030). The CA is persisted,
-  leaves are issued through the edge, the root downloads with a verified
-  fingerprint, and the per-OS runbook is docs/architecture/INTERNAL_CA_TRUST.md.
-  Still out of scope: MDM or automatic device enrolment (installing the root
-  stays manual by owner decision); an ACME server for local names; DANE or
-  Certificate Transparency for local names; trust-store injection for native
-  apps (they need their own handling); name constraints follow the fixed local
-  suffix set, not an owner-chosen suffix.
 - Certificate issuance gaps left by S278: only ACME dns-01 issuance has an
   owner-approved flow; http-01/tls-alpn-01 stay Caddy-native and are not
   fingerprinted. The internal CA the baseline (S222) mints is now
@@ -93,12 +83,6 @@
   (`docs/architecture/BACKUP_RESTORE_RUNBOOK.md`) restores with plain
   `age`; restore execution is still package-level only (no API route),
   and SSH-key recipients are not accepted (ADR-022 names X25519 only).
-- App data on anonymous volumes: KVM validation (2026-10-12) found
-  generated catalog stacks render no `volumes:`, so app data lives in
-  anonymous Docker volumes rather than mounted storage, and scheduled
-  backups find no sources. Planned as S276 (declared placement for new
-  installs) and S277 (migration of existing installs plus a backup
-  source guard).
 - Private registry discovery: S343 adds GHCR through its anonymous pull
   token, and Docker Hub stays anonymous. Images on private registries or
   private GHCR repositories report a refusal (the image may be private)
@@ -151,15 +135,9 @@
   stopped stack reads as a state, not drift, because Homestead persists
   no per-stack desired run state; an accidentally stopped stack is
   indistinguishable until that state exists.
-- ~~Theme selection~~ closed by S282: themes follow `prefers-color-scheme`,
-  with a persisted manual choice (system, light, dark, high contrast) on the
-  Account page.
 - Visual regression automation: the validation board is checked
   structurally in unit tests; screenshot comparison and an automated
   375px overflow check need a browser harness.
-- Docker Engine bootstrap: S220 installs the Homestead kernel
-  only; engine installation on clean machines (S071 owns the
-  operation) has no bootstrap wiring yet.
 - Remote bootstrap source: no canonical repository URL exists,
   so bootstrap runs from a checkout; curl-pipe installation
   waits on distribution work.
@@ -171,21 +149,9 @@
   authority and serves local-only edge hosts from it. Serving management TLS
   from the daemon itself did not fall out of the edge work and remains
   deferred; management stays on the local/overlay listener over HTTP.
-- Domain onboarding surface: S223 gates, proves, and records in
-  code only; API, CLI, and dashboard affordances for connecting
-  a domain belong to later slices.
-- Split-DNS surfaces: S224 establishes and records in code
-  only; API, CLI, and dashboard affordances belong to later
-  slices.
 - Overlay view application: S225 reviews validated overlay
   intent, but no overlay DNS provider exists to receive it;
   applying overlay answers belongs to a later slice.
-- Certificate issuance: S226 decides and records strategy only;
-  fetching certificates (ACME orders, DNS-01 TXT orchestration,
-  manual material intake) belongs to later slices.
-- Exposure apply surfaces: S227 approves and applies in code
-  only; S245 adds API and CLI review, approval, and apply,
-  leaving the dashboard affordance for a later slice.
 - Validation surfaces and external vantage: S228 validates from
   the appliance with caller-named management hosts; scheduled
   re-validation, status surfaces, and best-vantage external
@@ -285,14 +251,6 @@
   reconciliation retries for about four minutes, then leaves the pending
   row for the next daemon start. Nextcloud and
   Jellyfin declare no secrets.
-- Storage unregister and unassign (closed in S288: routes, CLI and Storage page
-  actions exist; impact is judged by `<mount>/<package>` directories, as below).
-  Re-assigning a class is refused with a 409 package list
-  until acknowledged; impact is judged by `<old mount>/<package>`
-  directories of installed stacks and, when the catalog is available, by the
-  storage classes installed apps' manifests require (S288 review fix); an
-  unreadable disk refuses with a 409. S276 per-path declarations are still
-  not consulted.
 - Audit server-side query (S269): `GET /api/v1/audit` accepts only
   `limit` (max 1000), so the dashboard Audit page filters (actor, action,
   outcome, time range) and pages client-side over the loaded window, and
@@ -312,15 +270,6 @@
 
 ## Craft build pipeline (S279, ADR-028)
 
-- Production craft signing key: closed 2026-10-17. The binary embeds the
-  HAI craft key `B03DB3F5AA66DB3E` (published as `catalog/craft/craft.pub`;
-  private half held offline by HAI). Still open: an offline, multi-person
-  key ceremony and a documented rotation drill; the platform release key
-  remains a placeholder.
-- storytold release source: recorded 2026-10-15 as
-  `https://github.com/storytold` (ADR-028). S249 added the first craft
-  package (WordCraft), its unsigned manifest and the catalog validation of
-  craft tags; S250 to S253 add the other apps.
 - CI automation of manifest generation and signing: `scripts/craft-manifest.sh`
   and `scripts/sign-craft-manifest.sh` are run by hand on the signer's
   machine.
@@ -359,9 +308,6 @@
 - Read-only root filesystem: still no catalog schema field. The craft image
   runs with a read-only root and `/tmp` tmpfs in tests, but Compose output
   does not set `read_only: true`, `cap_drop` or `no-new-privileges` for it.
-- Craft apps' document storage: documents live in the browser and download
-  to the device until the Nextcloud WebDAV wiring (S254, ADR-029); widened
-  exposure stays discouraged until then.
 - Runtime craft listing: catalog validation checks the tag shape and
   version; "listed in the signed craft manifest" is enforced at install and
   start by the recorded-build gate (a build exists only from a verified
@@ -497,16 +443,6 @@
 
 ## Design and CAD craft packages (S253)
 
-- **Craft apps start page (landed, S281; closed).** Craft Launcher was dropped
-  from the catalog on 2026-10-17 by owner decision (compiled-in upstream suite
-  list, GitHub download buttons, 14 `api.github.com` calls per load). The
-  Homestead-owned replacement is `GET /api/v1/craft/apps`, the CLI `craft apps`
-  command and the dashboard Craft apps page (ADR-031 option b);
-  see `docs/architecture/STATIC_CRAFT_PACKAGES.md`. Left out of S281: it is
-  not a standalone page for family members without a Homestead session
-  (ADR-031 cost of option b), it shows `installed` rather than live container
-  health (the Status and Apps pages carry that), and it does not show whether
-  Nextcloud files are available for a hooked app (the Craft files page does).
 - DesignCraft and CADCraft web zips ship no `NOTICE` and no `OFL-*.txt`,
   though DesignCraft's NOTICE lists SIL OFL 1.1 fonts and other
   third-party material embedded in the wasm and CADCraft's NOTICE discloses
@@ -518,7 +454,6 @@
   DesignCraft and CADCraft cannot be built outside a throwaway-key test until
   the owner signs it. A KVM appliance holding a baseline at counter 7 or
   higher from throwaway manifests refuses it.
-- KVM acceptance for both apps passed on 2026-10-17 (see `docs/DEVELOPMENT.md`).
 - No `SharedArrayBuffer`, COOP or COEP is needed by either
   (upstream `HOSTING.md`, the shipped JS and wasm strings); re-check on
   bumps. CADCraft is marked "early development" upstream and DesignCraft
@@ -641,11 +576,6 @@
   would replace it once the browser floor allows.
 - Several pages still lead with long prose and plain `<ul>` lists; page
   structure is S284.
-- S283 KVM review findings: (1) closed (post-S283 fix): install now creates the
-  `homestead-edge` network itself (idempotent, no proxy deployed), and a failed
-  install rolls back its record so the retry is allowed. (2) closed by S285: the dashboard has an Uninstall action. (3) The browser's own console still logs 404/422 network lines for the
-  not-set-up probes (TLS, Exposure, Backups destination); the pages show states,
-  but silencing the log needs a 200 "not set up" reply from the daemon.
 - S285 discoveries:
   - Closed after the S285 KVM review (Fix S285: give installed apps an address
     through the wizard): the wizard adds the app's route through the edge routes
@@ -699,14 +629,8 @@
   answers 409 (no current plan). Idempotence is shown by plan, approve, apply.
 - The audit entry for `sso.approve` shows `keep_token=[redacted]` (a boolean,
   redacted by the field-name rule).
-- Closed in S288: the CLI login command no longer prints the session token
-  (`--print-token` for scripts).
 - OIDC login for the CLI, RP-initiated logout, multiple links, non-owner SSO
   and disabling local login stay deferred (see the ADR-033 entry above).
-- Hardening: the link URL works as a bearer credential for whoever completes
-  it within its 10 minutes (the intent is bound to the admin and the state, as
-  ADR-033 designs). Bind the intent to the owner's browser, or have the
-  dashboard confirm the subject before the link is recorded.
 
 ## Post-claim setup walkthrough (S287)
 - The walkthrough sends the owner to the existing Tunnel, Exposure, Certificates,
@@ -733,7 +657,6 @@
   catalog pages have no "Back to setup" link; the apps step reads done as
   soon as an install starts, before it finishes; wizard_state has no
   in-repo factory-reset command (closed in S306: `scripts/factory-reset.sh`).
-- The KVM acceptance run for S287 is recorded in `docs/DEVELOPMENT.md`.
 
 ## S284 dashboard page passes
 
@@ -759,7 +682,6 @@
 - Expected API 4xx responses (backups/destination 422, tls/issuance/plans 404,
   exposure/review 404, wizards/firewall 404, logged-out 401s) appear in the
   browser console.
-- Catalog icons are letter placeholders.
 - Atkinson's slashed zero is visible in versions and IPs.
 - Config help text mentions "413"; Data page bullets and "(bind)" are jargon.
 - Mono hostnames break mid-word in narrow table cells.
@@ -782,14 +704,6 @@
   cannot be uninstalled through the API: the route answers 404 "not installed".
   Cleanup of the leftover records and folders is manual.
 - Existing deployments keep old tokens in their journal until it rotates.
-- Closed (S294, recorded in S300): `tunnel setup` no longer accepts
-  `--api-token` or `--account-id`; the retired flags refuse with usage help.
-- Closed by S301 (owner decision 2026-10-24): a tunnel is not set up before
-  claim. Claim on the local network or through an SSH forward of the
-  loopback port; a hand-laid tunnel, adopted after claim, is the documented
-  last resort (`docs/architecture/LOCAL_DASHBOARD.md`).
-- Closed in S290: a tunnel set up outside Homestead can be adopted with
-  `tunnel setup --adopt ID` (ADR-041 §2).
 - Dashboard names must fall under the internal root's permitted suffixes
   (`.lan`, `.local`, `.home.arpa`, `.internal`, `.localhost`); a name under the
   owner's own domain (split DNS) is refused (S289). Supporting one needs an ACME
@@ -956,8 +870,6 @@
 
 ## Dashboard design language (S309)
 
-- Field panels (state furrows around a group of facts) are used on Status and
-  Setup only; other pages keep plain panels until each is reviewed.
 - Approval stamps live in component memory: a reload drops the Approved stamp
   and its "by" and "when", because most plan APIs do not return who approved a
   plan or when. Persisting approvals needs an API field per plan.
@@ -977,14 +889,6 @@
 - Owners who stored "Match my system" keep it; owners with no stored choice
   who relied on the old system-follow default now get dark until they pick
   Match my system on Account.
-- ~~Operations rail step glyphs get halos only for failed steps; the rail's
-  own state dots and table state glyphs outside badges have no lamp halo yet.~~
-  Closed by S311: a failed work order's rail glyph has a halo too; table and
-  list states are badges, which are lamps.
-- ~~Fields (plates with state furrows) are still used on Status and Setup only,
-  so other pages' plain h2 sections sit flat on the ground until reviewed.~~
-  Closed by S311: every routed page's sections are fields, enforced by
-  `theme/lamplight.spec.ts`.
 
 ## Lamplight on every page (S311)
 
@@ -1003,10 +907,6 @@
 
 ## Edge certificate coverage and apps that set themselves up (S312)
 
-- The brief's first draft refused names more than one level below the zone;
-  the owner replaced that with a coverage warning (2026-10-26). The depth
-  acceptance criteria are met by coverage tests instead: the domain and
-  defaults are never rewritten, and an uncovered name warns.
 - Coverage lamps on status pages read Cloudflare on every status request,
   once per zone. A cache, or a lamp that refreshes after ordering a
   certificate without reloading, is not built.
@@ -1055,8 +955,6 @@
 - Drift is reported by the read-back (`apps sign-in access`, `sso access`) and
   never put back; there is no "Put back" action. ADR-043 §6 leaves a repair to
   a later slice.
-- Granting people and their groups is S317 (People page and CLI). Until then
-  the owner adds someone to `homestead-<app>-users` in Authentik by hand.
 - Other members of `homestead-owner` (added in Authentik) are left alone and
   only counted; Homestead adds the linked owner and never removes anyone.
 - There is no scheduled read-back; it runs when the owner asks. An
@@ -1082,9 +980,6 @@
 
 ## S315
 
-- Craft apps stay on host serving (`<app>.lan`): they are built to answer at
-  `/`, and a path for them would need each craft image changed and
-  re-signed. A later slice may move them.
 - Immich stays `serve: host` with its own CNAME (its web app does not
   support a sub-path); the coverage check still runs for its name.
 - The move is refused while the app has a public name; the owner takes the
@@ -1146,11 +1041,12 @@ People (ADR-043 §4–6): the People page and the people commands of the CLI.
   person. They are not part of the reviewed plan digest and not audited as
   part of the install; each grant is its own audited people action. No admin
   grant in the wizard: make someone an app admin afterwards on People.
-- Disabling a person sets them inactive in Authentik. Sessions they already
-  hold are not revoked; they last until they expire.
-- The audit record is written after the change. It is not fail-closed: if the
-  audit write fails after a reveal, the credential was still shown once.
-  Revealed values are never in the audit, logs or argv.
+- Disabling a person sets them inactive in Authentik and (S544) ends their
+  Authentik sessions and OAuth2 tokens; app-local sessions are not ended.
+- When a value is revealed, the audit is fail-closed (S549): if the record
+  cannot be written the value is withheld. The credential is already set in
+  Authentik by then, so the owner resets it again. Revealed values are never
+  in the audit, logs or argv.
 - Only the kept sealed token is used. A one-off token for the People page is
   not accepted.
 - The Authentik `akadmin` account and any other account Homestead did not
@@ -1173,7 +1069,6 @@ People (ADR-043 §4–6): the People page and the people commands of the CLI.
 
 Immich sets itself up (first-run routine).
 
-- Only Immich has a first-run routine; Jellyfin's startup wizard is S319.
 - The administrator's email is fixed (`admin@homestead.lan`). It is not the
   owner's Authentik email, so the owner's own Authentik sign-in creates a
   separate Immich account (made an administrator by the `immich_role` claim
@@ -1221,17 +1116,6 @@ Craft apps under one host, by path (ADR-045).
   craft-specific note that the file path still needs an operator session.
 - Craft apps share the dashboard's origin (ADR-045, Consequences).
 
-## S296 live check (2026-10-27)
-
-- VM 2's dashboard sign-in was planned at 13:52, before the tunnel (14:09),
-  so it covers only homestead.lan and homestead.local. On the public name
-  the login page offered neither the password nor Authentik. It now says
-  to re-plan Sign-in on the home network. The tunnel plan still only notes
-  the re-plan; folding the sign-in update into the tunnel approval would
-  change the owner's 2026-10-20 decision (a separate approval) and needs
-  the owner's answer first.
-  The owner answered on 2026-10-27; S322 (ADR-046) folds it in.
-
 ## S322 tunnel setup updates sign-in (2026-10-27)
 
 - Teardown leaves the public origin in sign-in. It is inert once the name
@@ -1261,11 +1145,6 @@ Craft apps under one host, by path (ADR-045).
 
 ## S324 the appliance runs the setup approved with an install (2026-10-27)
 
-- Craft apps still install with their own route names. ADR-048 §4 puts
-  them through the same setup at `/apps/<name>/` and links them to
-  Nextcloud automatically (S326). Done in S326.
-- Issuing the public certificate from the tunnel plan, and moving
-  applied apps to the public issuer (ADR-048 §5–§6), are S325.
 - The CLI cannot approve sign-in or people with an install. Only
   `apps install --public --approve-public D` sends an approval
   (`setup.public`). Sign-in is set up afterwards with
@@ -1330,11 +1209,6 @@ Craft apps under one host, by path (ADR-045).
   markers; no separate handling.
 
 ## S333 recovery flow and the add dialog (2026-10-28)
-- Forgot password: resolved by owner decision (2026-10-28, ADR-049
-  amendment). People ask the owner, who resets the password from People.
-  Authentik shows its "Forgot username or password?" link only from the
-  identification stage's own recovery flow, which Homestead leaves unset
-  (S336 shows a hint on the login page instead).
 - Deferred: outbound email for self-service recovery (identification,
   email, then the recovery flow's stages; needs Authentik's email
   settings and an owner decision).
@@ -1342,21 +1216,16 @@ Craft apps under one host, by path (ADR-045).
   during the administrator's API call that makes the link. Opening it
   without a link reaches the password prompt and then fails at the write
   stage (no pending user); nothing is changed. Not verified live.
-- Step-up for the generated password on a public dashboard name is S334.
 - Live check on VM 2 (re-plan shows the recovery flow, apply sets it on
   the brand, adding a person shows a working link). Not done: no VM access
   in this slice.
 
 ## S334 Authentik step-up on the public address (2026-10-28)
-- `auth_time` from a live Authentik was verified on VM 2 on 2026-10-28
-  (audit `sso.step-up` ok, then `people.mfa-reset` and
-  `people.password-reset` authorised). Resolved.
 - The step-up callback runs on a cross-site return, so the Strict session
   cookie is not sent. The browser is bound by the state cookie and the
   session by the id stored with the state; the session is re-checked
   (oidc, same owner, still live) when it is marked. A second browser that
   shares neither cookie cannot finish the flow.
-- The failed-step-up message (`?sso_error=`) is resolved in S335.
 - The step-up applies to the five People routes only. The other step-up
   routes (sso plan, approve, apply, disable, secrets rekey, identity
   export, secret reveal) stay unavailable on the public name; S335 makes
@@ -1371,11 +1240,6 @@ Craft apps under one host, by path (ADR-045).
   title sees it replaced when the plan is applied. Not verified live.
 
 ## S337 apps list (2026-10-28)
-- Person sessions, the owner-only boundary and the person allowlist for
-  `GET /api/v1/me/apps` are S338; until then the routes are owner session
-  class only.
-- The apps page itself, `/admin/` paths and redirects are S339. The
-  dashboard has only API client methods (`myApps`, `personApps`).
 - `--json` is new with S337; the other CLI commands have no JSON
   output. Adding it everywhere is open.
 - The list shows a local address even when the owner is on the overlay
@@ -1388,9 +1252,6 @@ Craft apps under one host, by path (ADR-045).
   Homestead but missing from the group) is not reported; it would flag every
   person before the owner re-plans. Membership is synced when a person
   changes and when the re-plan applies.
-- The person shell, the apps page and redirects away from owner pages are
-  S339. The dashboard only learns the role (`SessionService.role`) and
-  records `owner-only` answers without toast loops or session expiry.
 - The CLI shows no person sign-in status.
 - A person session shares the idle and absolute lifetimes of the owner's;
   no separate, shorter person lifetime.
@@ -1399,11 +1260,6 @@ Craft apps under one host, by path (ADR-045).
   list). Needs a kept token for the sign-in case.
 
 ## From S339 (the apps page)
-- Tiles show a large monogram of the app's title, as the catalog page does.
-  RESOLVED in S340: the bundled `mdi:` icons render; the monogram is the
-  fallback for an unknown name.
-- DEVELOPMENT.md history entries and ADRs still name pre-S339 paths such as
-  `/people`; they are records and were not rewritten.
 - The sidebar still shows on the root-level owner pages (setup, claim, login,
   sign-in, account); only `/` is chrome-free.
 ## Catalog expansion (2026-10-23)
@@ -1411,12 +1267,6 @@ Craft apps under one host, by path (ADR-045).
 The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
 `docs/SLICE_PLAN.md`. The Everything track remains planned, not implemented.
 
-- Puter/Everything apps: S367–S380 are packaged (ADR-057) and S381 is deferred; the note below is the original evaluation. The monorepo's apps are Vite SPAs that
-  load the Puter cloud SDK (`https://js.puter.com/v2/`) for identity and
-  storage, have no per-app Docker packaging, and overlap the existing craft
-  suite. Revisit only with an ADR for a second static-app source, a fork or
-  adapter that removes the Puter cloud dependency, or a self-hosted Puter
-  platform decision. S367 proposes the adapter in ADR-053; the person-scoped storage and authorization contract, daemon-independent operation and bridge-specific tests remain unproven.
 - Not planned for v1: mail servers (deliverability and port-25/abuse
   burden), Matrix/chat servers (federation and identity duplication),
   Home Assistant (needs host networking or device passthrough), object
@@ -1424,13 +1274,6 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
   add-ons (blocked on Nextcloud app management, not on another package).
 - qBittorrent: deferred until a supported VPN/network-mode design exists;
   the current schema cannot express `network_mode: service:vpn`.
-- Foundation items the planned apps still need are **scheduled work, not
-  deferrals**: the written community-image policy (S360). OIDC actuation
-  with the supervised secret-entrypoint wrapper (S342), GHCR update
-  discovery (S343), catalog bundles (S344) and MariaDB/MySQL backup export
-  (S352) have landed. The remaining order is in
-  `docs/CATALOG_EXPANSION.md` section 9; this ledger keeps only the work
-  that is genuinely unscheduled.
 - MariaDB/MySQL database password verification and rotation: S352 adds
   both engines as dump kinds and lets their manifests declare a
   `PasswordSecret` so scheduled backups resolve it, but `ALTER USER` and
@@ -1440,14 +1283,6 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
   database never disagree. Implement in the slice that first needs to
   rotate a MariaDB/MySQL password (BookStack ships a generated one that
   is not rotated), including the host part of the user grant.
-- SSO actuation surfaces: S342 lands the mechanism (catalog OIDC
-  declaration, Authentik client actuation, catalog-secret storage,
-  supervised secret export) but no owner-facing entry point. Provider
-  endpoint and API-token configuration, the API route and CLI command
-  that activate or deactivate one package's client, and the dashboard
-  control come with the slice that turns SSO on for an installed app.
-  Vaultwarden (S345, closed to local signup since S454) ships with optional OIDC declared,
-  so the missing surface blocks nothing today.
 - Vaultwarden's admin page: S345 installs with it off and no
   `ADMIN_TOKEN`, because a generated token would enable an administrative
   surface by default. Enabling it later — generating the token through
@@ -1460,33 +1295,16 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
   app or with the image's `manage.py changepassword`. A general "this secret
   must be supplied by the owner" declaration, or an install-time prompt
   that requires one, is not in the secret schema.
-- Mealie's seeded administrator: closed by S448. The first-run routine
-  replaces the seeded password and identity with a generated, revealable
-  password for homestead-admin@homestead.lan.
 - Uptime Kuma's monitor bootstrap: S351 installs the board with no
   monitors; the owner adds checks in the app. Pre-seeding one monitor per
   installed app and route (the "all local apps" intent) needs Homestead to
   create monitors through the app's API, which is not scheduled.
-- Audiobookshelf's OIDC setup: S353 declares optional OIDC, but the
-  issuer, client ID, and secret live in the app's SQLite server settings
-  and the image reads no OIDC environment variables. Until the SSO
-  actuation surface above lands, the owner configures OpenID Connect in
-  the app with the callback at `/auth/openid/callback`; local accounts
-  keep working.
 - Audiobookshelf metadata backup scope: `/metadata` is backed up whole,
   including covers, scan logs, and any app-created backups under
   `/metadata/backups`. Per-path exclusions inside a catalog backup source
   are not modeled, so an owner who enables large in-app backups should
   move the app's backup path or accept the extra size. The owner media
   volumes (`/audiobooks`, `/podcasts`) are never backup sources.
-- Navidrome reverse-proxy header authentication: S354 ships local accounts
-  as the documented exception. Upstream accepts a trusted user header
-  (`ND_REVERSEPROXYUSERHEADER`), but Homestead's edge does not inject an
-  identity header into app requests; wiring the edge to a trusted identity
-  source is deferred. The external metadata services (Last.fm, Deezer,
-  ListenBrainz) stay at upstream defaults; disabling them with
-  `ND_ENABLEEXTERNALSERVICES=false` is an owner setting, not a catalog
-  default.
 - Komga OIDC client actuation: S355 declares optional OIDC, but Komga
   reads a Spring client registration (`spring.security.oauth2.client`) in
   `application.yml` under `/config`: the issuer URI, redirect template, and
@@ -1508,9 +1326,6 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
   restore may need Calibre's database restore to rebuild the library
   catalog, and CWA's ingest settings fall back to defaults. A multi-export
   declaration is deferred.
-- Calibre-Web Automated OIDC client actuation: done in S415 (`env-oidc`
-  with an inline script that writes CWA's own `app.db`; see the S415 lines
-  below).
 - Calibre-Web Automated original-backup growth: `processed_books` under
   `/config` keeps the original of each file CWA processes, so the
   application backup grows with the library. Per-path exclusions inside a
@@ -1520,20 +1335,14 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
   no SSH port and deploys no keys. Enabling `ssh://` clones — an SSH port
   through the host or an overlay tunnel, authorized keys, and clone URLs
   that match — is an explicit owner decision not scheduled yet.
-- (Done in S444) Closing Gitea registration: the first run creates
-  `homestead-admin` and `DISABLE_REGISTRATION` is true from install.
 - SAML and LDAP client actuation, provider-side secret rotation, and
   authorisation-group mapping stay out of scope until a package needs
   them; the S342 mechanism is OIDC-only.
 
 ## Craft serve and DNS advertisement validation (S382)
 
-- S382 found the planned AdGuard route-reconcile design superseded: ADR-039 (S295) built the accepted local-name path. Names derive from the edge route table: the in-process mDNS responder announces `homestead.local` and `<label>.local` for each host route, and the optional `.lan` resolver (`internal/localdns`, off until the owner approves a plan) answers `homestead.lan` and each host route's `<label>.lan`. Craft apps are served by path (S320), so they add no names of their own. `docker.EnsureNameDefinition`, `jellyfin.LocalRewrite`, `docker.AdguardDeployDefinition` and `dns.EstablishSplitDNS` still have no reconcile caller; S382 does not wire them (a second DNS path). Removing or folding them into one path is cleanup left for a later slice.
-- S382 does not add an "advertised" state to the Craft apps start page: the page links `https://homestead.lan/apps/<app>/`, which resolves through mDNS on devices that do `.local`, or the `.lan` resolver or a router entry. A per-device claim cannot be made from the appliance. The Names page states which resolver is on.
 - S382 AAAA/IPv6 answers, multi-homed appliances beyond the per-subnet address choice in `internal/localdns`, and advertising the resolver to clients through DHCP stay out of scope.
 - S382 live-only: the 13-app build matrix and a second-client resolution proof are run by the owner on VM 2 from the slice runbook; mDNS does not cross the VM 2 NAT, so `.local` needs a device on the same L2 segment.
-
-- Audiobookshelf Authentik adapter (S385): its first-run recovery administrator is created by S384, but OIDC client provisioning, app-side actuation, group mapping, install-time approval, and live sign-in remain to be implemented and verified. Existing owner-created administrators must not be overwritten.
 
 - Catalog-wide install-time Authentik: packages without a Homestead adapter still need individually verified adapters, user provisioning, role mappings, and recovery behavior. Authentik-unavailable installs and stateless or unsupported apps need clear access handling. Server-side setup validates all selected people before grants, but sequential cross-service grants still need partial-failure recovery and cannot prevent account changes after validation.
 
@@ -1544,12 +1353,7 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
 - S399 skips the sign-in step when the Authentik API token is not kept (the public plan then tells the owner to re-plan sign-in); a one-time token field on the public apply request would let the same operation cover it.
 - S400: a move whose sign-in step fails (Authentik down) leaves the app moved with its sign-in on the old address; the owner re-plans from the app card. A one-time token field on the move apply request would let a move also cover the token-not-kept case.
 - S400: the craft files link is moved by address only. Nothing checks that Nextcloud answers at the new address before the link is updated; the Craft files page shows the link's readiness afterwards.
-- S401 (S400 review): a move that fails between its stop step and its up step (a seed write fails) leaves the app stopped, and the error does not say so. A failure path should bring the stack back up or name the stopped app.
-- S401 (S400 review): when the craft files link step fails, the move stops before its sign-in step, and the error only mentions the link. It should also say sign-in was not updated.
 - S402: the S342 `catalog.ActivateOIDC`/`DeactivateOIDC` code (`internal/catalog/oidcapply.go`) is superseded by the env-oidc adapter (ADR-052 amendment) and unused; remove it and its tests.
-- S402: per-app env-oidc slices: Mealie; Linkding (no discovery, derive the endpoints from the issuer); FreshRSS (two secrets); Komga (Java truststore); Paperless (secret inside a JSON setting).
-- S402: Navidrome and Uptime Kuma have no OIDC; sign them in through forward-auth (owner reopened this 2026-10-31). An ADR is needed first.
-- S402 (done in S403): an install from before an app declared its client secret now gets just that secret's wiring patched into its Compose file when sign-in is applied.
 - S403: the stack patch (`catalog.WireDeclaredSecret`) is for declared secrets consumed as file-path variables; it does not handle `export` consumers (entrypoint scripts) or secrets that need an owner or mode from another service. Other per-app slices should check this.
 - S403: Mealie's `BASE_URL` still follows the route host only; a path-served or multi-name Mealie may need it to follow the public name.
 - S404: rotating an env-oidc app's client secret does not re-sync Authentik; the configure response warns, and applying sign-in again fixes it. Chaining the re-sync needs the catalog to call the sign-in operation (an import cycle today).
@@ -1568,7 +1372,6 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
 - S411: the Java trust store is built from the appliance host's system CA bundle at sign-in apply only, so host CA updates reach Komga on the next re-apply.
 - S411: the Komga sign-in button and local-login coexistence are confirmed from source, not yet from a live VM.
 - S412: the sign-in plan states the FreshRSS admin rule but does not read the default user from the app; a plan could show the actual username once the app exposes it cheaply.
-- S412 (resolved by S445): FreshRSS is installed by Homestead, so sign-in no longer waits for a web installer.
 - S412: the combined CA bundle laid over FreshRSS's system CAs is built at sign-in apply only, so host CA updates reach it on the next re-apply.
 - S412: FreshRSS sign-in is confirmed from source, not yet from a live VM (mod_auth_openidc return URL behind the edge, auto-registration, off restoring the form login).
 - S413: Paperless-ngx sign-in gives everyone an ordinary account with no permissions; admin rights and group sync (`PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS`, needs matching Paperless groups created first) are not wired.
@@ -1587,8 +1390,11 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
 - S415: sign-in off clears the generic provider's client id, secret, discovery URL and admin group, and turns login type and group admin management off; it leaves the stored redirect host and button text, which are harmless.
 - S415: the Calibre-Web Automated sign-in script and restart are confirmed against the image's source and a v4.0.8 container's schema, not yet by a full live apply on VM 2 (restart timing, `/app/CWA_RELEASE` content, `groups` claim).
 - S416: Gitea sign-in depends on Gitea's internal `login_source` schema (nine columns, type 6 = OAuth2, the `oauth2.Source` JSON) and on `gitea --version`. Every Gitea package update must re-verify the script first; a pin test (`TestGiteaSignInPinnedToVerifiedVersion`) fails until it is, and the script refuses another version or a missing column. If Gitea gains a secret-file or stdin form of `admin auth add-oauth` or an admin API for sources, replace the script with it.
-- S416: per-person `none` is not enforced for Gitea: local passwords keep working, and sign-in has no required-claim gate. Local registration was closed in S444 with a first-run administrator; a `RequiredClaimName`/`RestrictedGroup` mapping from Homestead's `user` and `none` choices is also deferred.
+- S416: per-person `none` for Gitea is enforced by S556 (Gitea's `prohibit_login` on the person's account); what remains is that sign-in has no required-claim gate, and that an account Homestead cannot match to the person (a Gitea account linked under a different name and email) is not blocked. Local registration was closed in S444 with a first-run administrator; a `RequiredClaimName`/`RestrictedGroup` mapping from Homestead's `user` and `none` choices is also deferred.
 - S416: Gitea's client secret sits in plaintext in `gitea.db` (application storage and backups); the source has no secret-file form. Off clears it and deactivates the source but leaves the row, so linked accounts keep their link.
+- S552: the Gitea `none` remainder is closed by S556 (block on none, disable and remove; Doctor `gitea-login-block`). Remaining there: SSH keys and tokens are covered only if Gitea checks `prohibit_login` for them, which is recalled from Gitea's source and not yet verified live.
+- S556: the block script edits Gitea's `user` table (`prohibit_login`) and reads `external_login_user`/`login_source`; every Gitea update must re-verify it (`TestGiteaBlockPinnedToVerifiedVersion`). The script is checked by `sh -n` and a stubbed exec only, not yet against a live Gitea 28.2.0 container.
+- S556: a person adopted or restored with a Gitea grant already in place is brought in line by the ten-minute reconcile, not at once.
 - S416: Gitea sign-in off leaves `external_login_user` links and every account in place; a Gitea account created through Authentik has no local password until the person sets one.
 - S416: an Authentik group is mapped to Gitea administrators only; no group-to-organization or team mapping (`GroupTeamMap`) and no SSH key or avatar sync.
 - S416: Gitea reads its discovery document at startup, so Authentik must be reachable when the app restarts after apply; if it is not, Gitea logs the error and the source is not offered until the next restart. Homestead does not re-run the script by itself.
@@ -1601,7 +1407,6 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
 - S417 Audiobookshelf advanced permissions claim and the `guest` role are not mapped.
 - S417 Turning sign-in off leaves accounts created by it; they keep a link and can no longer sign in with OpenID.
 - S418 Forward-auth is wired for Navidrome only: MariaDB-backed apps, a second (non-embedded) outpost and other apps are not done (Kuma is S419).
-- S418 The trusted source was the edge subnet, not a /32 pin of the edge container; closed in S420 (edge /32, drift reported as re-plan and a Doctor warning).
 - S418 ADR-054 install-review does not yet show forward-auth apps (`installAccessMode` still says self-managed for Navidrome).
 - S418 `ReadAccounts` runs `docker cp` on every status call for an enabled gate; no cache.
 - S418 Owner username is not in the people table, so owner/local-account collisions are not checked; a person added later whose username matches an existing Navidrome account is only covered by a plan warning.
@@ -1624,12 +1429,10 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
 - S358 Sign-in is not enforced (`ACTUAL_OPENID_ENFORCE` unset): a server password set before sign-in stays as a second login. Turning sign-in off runs a verified script that deletes Actual's OpenID row from `account.sqlite`; an Actual update must re-verify it (pin test). With no prior password, off makes Actual ask for a new server password, and budgets stay owned by the OpenID user.
 - S358 Live check on VM 2 pending (see the slice file's "Verify live"). Actual cannot run under a path, so it keeps a name of its own (`actual-budget.<zone>`); bank-sync providers (GoCardless, SimpleFIN, Pluggy) are not configured.
 - S359 Memos takes no role from Authentik groups: people created at first Authentik sign-in are always ordinary users, and there is no Authentik-to-administrator mapping upstream. The administrator is the first account created in Memos with a password (a bootstrap user in the configuration file would need an extra generated secret; not wired). Linking an existing Memos account to Authentik is done by the owner in Memos settings.
-- (Superseded in S446) S359 left Memos's `GENERAL` instance setting alone. The sign-in file now manages it: password sign-in off and registration open while sign-in is on, registration closed and password sign-in on while it is off.
-- (Superseded in S446) S359 off-time guard: the off value of the file now also re-enables password sign-in, so the removal plan always leaves a sign-in method.
 - S359 Memos stores the client secret in its own database (`data/memos_prod.db`, backed up with the app) and in the private secret file. The provider is read-only in Memos while managed.
 - S359 Live check on VM 2 pending (see the slice file's "Verify live"). Memos cannot run under a path, so it keeps a name of its own (`memos.<zone>`). Not configured: S3 storage, webhooks, instance access mode, group-based sign-in denial beyond Authentik app groups.
 - S360 Image signature and build-attestation verification at install or update is not built; provenance is checked by hand at slice time (ADR-056 §5) and most publishers, LinuxServer.io included, publish none.
-- S360 Manifests pin tags, not digests (update discovery compares tags, S343). A rebuilt tag is only noticed at review time; digest pinning with drift detection is deferred.
+- S360 Manifests pin tags, not digests (update discovery compares tags, S343). Closed by S555 (ADR-068): every pulled catalog image is `tag@digest`.
 - S360 Multi-arch, maintenance and source checks are human-verified and recorded in each slice file; no registry automation checks them, and existing packages were not backfilled with digests or platform lists.
 - S360 The publisher is not shown to the owner in `apps show`, the plan or the dashboard; only the manifest and the catalog test carry it.
 - S360 The LinuxServer `FILE__` secret convention versus the ADR-052 secret entrypoint is confirmed per package in S361-S366, not decided here.
@@ -1651,7 +1454,6 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
 - S367: the bridge store is last-write-wins per key with no compare-and-set; Tasks heals concurrent edits by record-level merge, but a stricter revision check could be added later.
 - S367: Authentik provider and application provisioning for the bridge client (client id, secret file, redirect URI) is not done by the daemon; the bridge only consumes them.
 - S367: the Tasks service worker no longer caches the app root, index or any `_homestead/` path (navigations are network-only with a token-free offline page; hashed static assets stay cache-first), and the shim refreshes a stale CSRF token from `GET _homestead/session`. Consequence: the app shell does not load offline (a reload while offline shows the offline page); only an already-open page keeps its offline queue. A real-browser check exists (`scripts/everything/gate/run_browser_check.sh`, dev identity only) but the OIDC path in a real browser and the Safari/Firefox workers are untested.
-- S367: the Tasks logout button is hidden upstream; the shim `auth.signOut` was fixed by S368 (see the S368 line).
 - S367: the OIDC bridge gate (the six bridge gate tests against the fake-provider verifier) is not built; the gate still uses the development verifier, and OIDC is covered by Go tests with a fake provider.
 - S367: the bridge accepts only RS256 and ES256 ID tokens, requests only the `openid` scope and uses `sub`; Authentik providers without a signing key (HS256) are not supported.
 - S367: Tasks (upstream, shared with real Puter) mints a dataset epoch per device on first boot of an empty account. Two devices booting at the same moment each seed their own epoch and the later-minted one replaces the other wholesale (`store.js` `#mergeCloud`, "adopt whichever dataset was minted later"), so the loser device's pre-sync edits are dropped; both converge. The gate boots the second device after the first has synced and has a separate test pinning the simultaneous-boot behaviour. The bridge is not at fault (6/6 then 7/7 gate tests pass).
@@ -1661,7 +1463,6 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
 - S367: finished as a spike (owner decision 2026-11-02): Tasks runs on VM 2 under plain Docker Compose with a hand-made Authentik client and a separate Caddy container on port 8443. Not done and left for a later slice: an ADR and a catalog package for Everything apps, daemon-provisioned Authentik provider and application, an edge route at the appliance name (`/apps/tasks/`), access policy bindings (closed by default), Content-Security-Policy headers, and a cross-engine reproducible image (VM 2's Docker 26 and the local Docker 29 built different image IDs from the same source).
 - S368: the Tasks logout button is still hidden upstream (`env` is `app`); the shim's `auth.signOut` now POSTs the bridge logout with CSRF, so a later slice can show a Homestead sign-out control.
 - S368: the bridge `ORIGIN` is one `https://{{route_host}}`; a public-name origin (tunnel name) is not handled for Everything apps, so Tasks works at the appliance name only.
-- S368: the backup copies `data/` as is; a hook-based consistent SQLite snapshot (online backup before copy) is not wired.
 - S368: the Content-Security-Policy and the full sign-in flow are covered by Go and gate tests but have not been checked in a browser; the review plan is the check.
 - S368: bridge images are not byte-identical across Docker engines, are not in the update flow or `Prune`, and a new pinned archive or version bump is a manual catalog edit plus `sync-context.sh`.
 - S368: the dashboard and CLI craft status do not list bridge apps separately; they are built with the existing craft plan and build calls by app name.
@@ -1750,7 +1551,6 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
 - S380: receipts are limited to 8 MB each (the bridge's per-file limit; upstream allowed 10 MB). A PDF receipt cannot be previewed in the app (the page policy has no frame source); it can be downloaded. The headless check stores two image receipts (one just under 8 MB) and refuses one over; PDF receipts, the receipt viewer and download are not driven in a real browser.
 - S380: the browser keeps only the chosen theme (separated by person, not encrypted); everything else is on the appliance. The inline theme script reads one unprefixed key that is never written, so a person's theme applies after the app starts, not before first paint.
 - S380: the catalog icon is `mdi:piggy-bank-outline` (also Actual Budget's) because no receipt or cash icon is bundled in app-icons.ts; owner may bundle a better one.
-- S381 (`api-client`): deferred by the owner on 2026-11-02. It needs the bridge to make network requests for the person (`puter.net`), which no other Everything app has and which could reach the local network unless fenced. **Un-deferred by the owner on 2026-11-03 under ADR-058** (Accepted): any person with app access, public addresses only after DNS resolution with the connection pinned, redirects re-checked, size and time limits, every request logged. Packaged after the `net` slices (S434, S435) as S436.
 - S380: the headless check adds expenses and receipts; reports, statement import and reconciliation, the dashboard totals, CSV and JSON export, backup restore and sample data are covered only by upstream's 79 unit tests, not by the real bridge. Delete all data now removes the receipts folder recursively; that path is covered only by the pinned patch test, not driven in a real browser.
 - S423: the source offer was proven with Go tests, a Python test and a headless Chrome check against the dev bridge; it was not run on VM 2 or through Authentik, and the image build was run once for one app.
 - S423: only the bridge's own `GET` route serves the offer; a person who is not signed in gets a sign-in redirect (page) or 401 (tarball). That is a deliberate reading of AGPL section 13 (the offer is to the people who use the app, and all of them are signed in); the owner may widen it.
@@ -1758,43 +1558,31 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
 - S423: the Parametric offer links upstream source at the bundled version (replicad-opencascadejs 1.1.0 and Open CASCADE Technology) and the licence text served with the app; it does not ship the C++/Emscripten sources or a relinking kit, so a person who wants to replace the `.wasm` module builds it from upstream themselves.
 - S423: the Source link is a fixed corner link; it was checked for overlap in headless Chrome at one viewport for the three apps, not in every dialog or on small screens.
 - S423: the offer text and links are in English only and the tarball is rebuilt with each image, so its checksum changes when the recipe changes (it is reproducible for the same inputs).
-- S425: the registry has no remote surface yet; the daemon runs `people purge` on People removal in S427, and grants, read links and event streams join the purge as S426, S430 and S431 add them.
 - S425: a person whose token has no `preferred_username` signs in and can use the app but has no name; the one-line explanation in the page is added with the sharing UI (S428), and until then `getUser` answers "Homestead user".
 - S425: the 24-hour recheck of session age for shared operations arrives with the first shared operation (S428); nothing in this slice reads the age.
 - S425: the Homestead sign-in plan does not pass `-oidc-groups` yet; the bridge accepts it (flag or `HOMESTEAD_EVERYTHING_OIDC_GROUPS`) and the daemon wiring is left to the slice that changes the Everything package environment.
-- S425: the whoami and session answers no longer carry the `sub`; the development identity names people by subject for the gate only.
 - S426: the share-attempt rate limit (60 per hour per person per app) and the 24 hour session-age recheck for recipient operations are enforced where the first remote share operation lands (S428), since the store has no caller yet.
 - S426: kv `listSharedByMe`/`listShared` cursors, fs `readdir`/`stat`/`rename` through a grant, and `{handle}` list resolution are handler concerns left to the SDK slices; the store provides the resolved owner scope and key.
 - S426: no per-grant byte cap; a trusted writer can fill the owner's quota (as ADR-058 accepts).
 - S427: a pending purge is retried by a two-minute timer only, not at the moment the app starts; a stopped app that starts leaves up to two minutes of shared access.
 - S427: disabling a person in People does not purge (ADR-058 purges on removal and on app revoke only); Authentik refuses new sign-ins and shared operations need a session under 24 hours.
 - S427: a person who was never recorded in an app's `people` table (never signed in) matches nothing, so the purge reports done; a later purge of a name reused by someone else is guarded only by cancelling pending purges when access is granted again.
-- S428: the definition flag `sharing` is realised as the bridge's `-sharing` flag (env `SHARING=1`, default off); no package or catalog manifest sets it yet, so sharing stays disabled in every shipped app until S437 wires it (prepare_app does not read `sdk_surface.sharing` either).
 - S428: `puter.appID` is known only after the first `auth.getUser()` or share reply (or `config.appID`), because serving it synchronously would need a new meta tag in the app shell; S437 should check Tasks' use of it before the first `getUser`.
 - S428: `kv.unshare` of an unknown, foreign or already revoked handle answers `subject_does_not_exist` (what Tasks reads as "nothing left to stop"), not `kv_handle_not_found`.
 - S428: the share-attempt limiter is in memory per bridge process (a restart resets it); `kv.share.received` notifications and `kv:<handle>:*` events wait for S430.
-- S428: with the shim's `kv.share` defined, Tasks reports collaboration mode `kv` even while sharing is off; its UI stays hidden until S437 and a `kv_handles_disabled` reply falls back to links there.
 - S429: no per-grant byte cap: a trusted folder writer can fill the owner's quota (ADR-058 accepts this).
-- S429: `fs.share.received` / `fs.share.revoked` notifications wait for S430; recipients poll `fs.listShared`.
 - S429: `fs.getShares` reports only live direct and folder-inherited grants of the caller's own paths; grants made on a path that later changes between file and folder keep the type recorded at share time.
-- S429: Circuits (S439) and Parametric (S440) open and save shared files (browser-checked).
-- S429: no `fs.copy`/`fs.move`/`mkdir` exist in the shim, so nothing else needed grant support.
 - S430: events are in memory per bridge process. Changes made by another process (the `people purge` and `grants revoke` tools, import) reach streams only through the 25 s heartbeat re-check (streams end or drop the handle and send `gap`), not as live events.
 - S430: fs revocations caused by deleting or renaming a shared file send no `fs.share.revoked` notice; recipients see it on their next `fs.listShared`.
 - S430: an open stream re-validates the session each beat, which refreshes the session's last-seen time, so an open tab does not idle out (the absolute lifetime still applies).
-- S431: a link minted on the public name and the edge route for `read`/`view` are S433 (done).
 - S431: there is no per-app definition switch for read links and no `read_links` entry in `sdk_surface` yet; `fs.getReadURL` works on every Everything bridge. The packages' `refused` lists for Tasks and Notes still name it until S437 and S438 re-enable those UIs.
 - S431: rate-limit state is in memory per bridge process (a restart resets it). `X-Forwarded-For` is believed from loopback and private peers by default (`-trusted-proxies`); a bridge whose port is published to a LAN must set it to `none`. Not tested against a live Caddy.
 - S431: read links are not exported or imported (only a hash is stored, so a restored link could not be re-issued); the `links` tool and People purge are the only revokers besides deleting the file.
-- S431: the viewer route (`/_homestead/view/<token>`) is S432 (done).
-- S432: the public name and its edge route are S433 (done). The apps still show their own links until S437 and S438.
 - S432: only the two named formats have a renderer. Notes tables are flattened to cells in a row, math is shown as the text the snapshot carries, and Notes images, ink and embeds are a marker. Other formats (Circuits, Parametric, Contacts) need their own renderer slice.
 - S432: the viewer output is not cached and is rendered per request (bounded to 1 MiB of output and 4 MiB of HTML per outline); the per-client limiter is the only throttle.
 - S433: if the dashboard's public name changes or is removed, the app's stored public read origin and its tunnel route flag stay as they were; the owner must plan the removal and a new exposure by hand.
 - S433: a link minted on the public name needs the app itself to be reachable there with a session (an OIDC redirect URI and public sign-in for a published app); until an app is published with sign-in, links are minted on the local name and only opened on the public one.
-- S433: the viewer link is not yet shown in the Tasks and Notes UIs (S437, S438).
 - S433: the bridge decides that an origin is a public name by shape (https, a host name, no private suffix); a lookalike private name in the public form would be answered `read_links_not_exposed` rather than refused.
-- S434: the net operation, request/response header rules, size caps, per-person and per-app limits, `net_log` and the `net-log` tool are S435; the shim `puter.net.fetch` is S435/S436.
 - S435: the bridge switch (`-net` / `HOMESTEAD_EVERYTHING_NET=1`) is set by hand or by the `api-client` package (S436); the daemon does not yet turn it on from the app definition's `sdk_surface`.
 - S435: `net.fetch` limits are in memory (a bridge restart resets the per-minute, per-day and concurrency counts); the `net_log` keeps 30 days or 10,000 rows for the whole database, so a busy person can push out older rows of others. The daemon does not yet show `net_log` (the `net-log` tool is the owner's view).
 - S436: user scripts (pre-request and test scripts) run upstream in a sandboxed `srcdoc` iframe and blob workers; the page policy (no frame source, `default-src 'none'`) probably blocks them. Not observed in a browser and not patched to fail visibly; the review plan step 8 records what the owner sees.
@@ -1813,7 +1601,6 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
 - S439: two people editing the same project overwrite each other (upstream says so in the dialog); there is no live update or merge. Edit saves count against the owner's quota.
 - S439: the share dialog's email recipients are refused by the bridge (no emails); the error text is the bridge's code (`user_does_not_exist`, `cannot_share_with_self`) rather than a sentence.
 - S439: browser-checked with the development identity only; no live Authentik two-person run, and Firefox/Safari are untried. The upstream vitest suite on the patched tree is 206/207: the one failure, "links to the source code on GitHub", asserts the link the S375 patch removes.
-- S439: the shim now fails a `fs.write` the bridge answered 404 (a write through a revoked or unknown share) instead of reporting success; no other app relied on the old behaviour (gate and Go/Python tests pass).
 - S440: Parametric has no read links and its part files have no viewer renderer (S432); an outsider cannot see a part, only people with Parametric access who are shared with by name. A Parametric viewer is a later slice if the owner wants link sharing.
 - S440: a view-only share is opened by the app as a detached copy: Save makes a new part in the recipient's own Parts (named like the original), not a write to the owner's file. An edit share is a single file grant: the recipient overwrites the owner's file but cannot rename, delete or re-share it (the app's Rename on a shared part saves the content but shows "the file could not be renamed"). The `manage` choice is never offered (the bridge refuses it). Edit saves count against the owner's quota.
 - S440: two people editing the same part overwrite each other (upstream says so in the dialog); there is no live update or merge.
@@ -1831,14 +1618,11 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
 
 - Release trust (S443, from the platform run; PLAT-UPDATE-3, PLAT-DOCTOR-1): plain builds still embed the placeholder key, so Doctor shows release-trust amber on dev deploys; release builds embed the owner's key from `release/release.pub` (2026-11-08). Verify has nothing real to verify until the first signed release.
 
-- Curated install copy (found in S443): the dashboard spec `curated-copy.spec.ts` fails at HEAD because 17 catalog packages have no entry in `curated-copy.ts` (actual-budget, api-client, bookstack, circuits, contacts, expense, inventory, memos, notes, parametric, projects, records, solitaire, sudoku, tasks, three-d, time-tracking, vikunja). Pre-existing, not touched by S443; with ADR-059 most need only a "nothing to do on first run" line.
-
 - S444: the Gitea administrator's one-time password is read from `gitea admin user create --random-password` output because the command has no stdin/file password option; re-check on every Gitea bump.
 
 - S446: while Authentik sign-in is on, Memos password sign-in is off for ordinary users (the only way to refuse anonymous password sign-up, since registration must stay open for Authentik's first sign-in). People who sign in through Authentik therefore never have a password. The owner administers Memos as `homestead-admin` at `/auth/admin`; making the owner's own Authentik account an administrator is not possible (Memos never gives OIDC users a role, and links no account by name).
 - S446: Memos's declarative `users` (bootstrap users) were not used: the first-user API (`needsSetup`, CreateUser) was verified against 26.10.0 instead. Re-verify both on every Memos bump.
 - S447: Actual Budget's owner is seeded in its account database (users table) at install; verified against 26.10.0, re-verify on every bump (pin test `TestActualBudgetRoutinePinnedToVerifiedVersion`). Budgets made under the password login while sign-in is off belong to Actual's password account and are not moved to the owner when sign-in is turned on later (Actual moves them only when no named user exists).
-- S447: the dashboard curated first-login copy for 16 other packages (api-client, bookstack, circuits, contacts, expense, inventory, notes, parametric, projects, records, solitaire, sudoku, tasks, three-d, time-tracking, vikunja) is the generic "sign in or follow its setup instructions" line, true but not specific; write real copy in each app's own acceptance slice.
 - S448: Authentik 2026.8 sends `email_verified=false` for every user. Mealie's check is turned off in its package; other apps that require a verified email (Komga S411, Vaultwarden S414) have not been re-checked against it.
 - S449: the redirect is a 307 to the first public name; a client that does not follow redirects or drops credentials on a host change (curl -L with basic auth, webhook senders) must use the public name of a single-origin app. LAN use of these four apps needs the tunnel and internet while published (ADR-060).
 - S451: Navidrome's `/share/*` and `/rest` stay open at the gate by design (own credentials; share links are open once the owner creates one); there is no per-path policy yet for shares. Cloudflare analytics for the window Kuma was public are not readable by the appliance token and Caddy logs only errors, so whether its open paths were requested from outside cannot be told. Uptime Kuma's tunnel exposure is now also covered in Doctor only as a local-state check, not a live reach probe.
@@ -1874,8 +1658,6 @@ Found on VM 2 in the browser run; not fixed in this pass.
 
 - S467: Puter strings remain only in places a person does not reach on Homestead: sign-in-only screens, the hidden AI assistants (3D, Parametric, Contacts smart add), source comments, a few export-file headers, Records' upstream repo link, and the credit line "Built with Puter.js" (attribution kept on purpose). Add a phrase to `scripts/everything/wording.json` if one turns up in a live check.
 - S468: Notes, Circuits, Parametric, API Client, Records and 3D ship no service worker, so with the container stopped they still show Caddy's 502 (low). A fix would add a worker per app or an edge `handle_errors` page across the generated route shapes.
-- S469: done in S471 (`never_publish` removed; plan, install and Doctor read `publish`).
-- S470: (1) done in S471 (`cookie_path_root` warning; no manifest sets it yet, each package slice sets it after checking the app). (2) Existing sessions end at the S470 deploy (cookie rename).
 - S471: (1) A move that fails after the edge step (for example the sign-in re-plan) stops before the old name's removal, leaving an orphan connector entry and CNAME for a name no route carries; there is no one-step cleanup command (`apps public plan --off` finds no route name). Add a Doctor check or a resume. (2) Doctor's "public name with no matching approved plan" (ADR-061 section 6) is not added. (3) The move does not probe the new public address before removing the old name; `verify-path` checks the stored edge state only. (4) Read links (ADR-058) are not re-pointed because only Everything apps have them and those are already paths. (5) No packaged app uses the public-name move yet; S472 to S477 are its first users.
 - S479: (1) Rollback of a half-done move (put the app back on its old name) is not built: the app's settings (`app_url`, base path, host list, sign-in) already name the path, and no package has an inverse, so a rollback needs its own design and an owner decision. Finishing is built. (2) A leftover name no move left (a stray tunnel entry) is flagged by Doctor with `tunnel plan` as the fix, but no one-step removal exists. (3) Read-link re-pointing stays deferred: only Everything apps have read links and those are already paths. (4) The probe runs from the appliance, so it checks the public path through Cloudflare but not from other networks.
 
@@ -1898,7 +1680,6 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S493: `keygen.sh` needs `minisign` on the owner machine and was not run against the real binary here; S506 installs minisign in CI and makes the real-minisign test fail rather than skip there. Its logic is also tested with a stub. Retiring the embedded production key from a binary requires a new build; until then the Updates page can only remove it from the trusted list (it can be re-added).
 - S494: the guide has no search, no versioned archive of older guides and no PDF/print stylesheet (owner decision: none needed). Images must be local files in `docs/guide/`; remote images are dropped by design.
 - S494: `/guide/` needs a sign-in, so an anonymous visitor gets a bare 401 instead of a redirect to the login page; revisit if owners link to it from outside the dashboard. Plain builds (no `-tags embeddash`) and installs without `python3` have no guide (route not mounted, doctor does not flag it).
-- S494: the guide's written content is S495; every section page is a stub.
 - S499: every OIDC app's claim now lists only its own three groups (users, admins, owner) and answers to `profile` (the standard profile mapping is no longer bound). An app that must read a group outside its own set would need that said explicitly in its manifest; none does. The `groups` scope still works for apps that ask for it, because the profile mapping carries the groups claim. A future app that asks for `groups` WITHOUT `profile` would get no claims (none does).
 - S499: Komga's public-name denial: Casey's refusal shows in Komga's Authentik popup ("Permission denied"), not on Komga's login page; Komga's front end has no handler for a denied popup and Homestead cannot change that. Documented in the troubleshooting guide; a custom Authentik denial message was not built.
 - S497: `PAPERLESS_PROXY_SSL_HEADER` is in the manifest, so new installs have it; an install from before S497 keeps its Compose file without it until the owner sets it (the CLI `apps configure paperless-ngx --service webserver --set PAPERLESS_PROXY_SSL_HEADER='["HTTP_X_FORWARDED_PROTO", "https"]'`, done on VM 2) or an update re-renders it. Publishing Paperless-ngx on such an install shows a 403 CSRF error on the Authentik button until then; the public plan does not warn about it.
@@ -1934,8 +1715,45 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S524: the Nextcloud craft-files link base URL (`craftlink.go`), the move plan's craft-files target (`appmove.go`), the Dockge open link, app-sign-in redirect URIs and the trust host lists still use the `.lan` host, because they feed stored configuration or sign-in allow-lists. Switch them to the `.local` name only with a check that Authentik and Nextcloud accept it.
 - S524: `docs/DEVELOPMENT.md`, review checklists, architecture docs and the acceptance form still say `.lan` in places; they are maintainer-facing and were left.
 
-- S525: the Manage panel and detail hero moved to the app page in S526 (owner 2026-11-29: no side sheet; Get goes to the install page). The app card has no memory or storage fact.
 - S526: the app page has no Update ready fact; the Sign-in fact is omitted for forward-auth apps (no source field); there is no public/internet fact (needs the extra appPublic call); the Overview tab has no toggles or Who can use it row; owner 2026-11-29: no side sheet, Get goes to the install page.
 - S527: the Get step is a page at `/admin/catalog/:name/install` (owner 2026-11-29: no side sheet). Hostname, port, extra folders, extra networks, GPU and the Caddy setup dialog are only in Advanced options (`?steps=full` opens them directly). The short step asks for a storage mount only when no default exists, and shows no edit control for an assigned mount.
 - S529: the catalog shows "Update ready" only from the last recorded check (opening the Updates page records it); there is no scheduled background check, so a never-checked appliance shows no pill. A scheduled check needs its own slice and ADR.
 - S530: Craft files and the apps dashboard were not converted; they do not list catalog apps in the old list style. Craft cards have no Update ready pill (the craft apps API carries no update field).
+- S532: CI changes (nightly schedule, `make vulncheck`, `go-version-file: go.mod`, staticcheck in `make lint`) are unverified on GitHub Actions until the owner asks for a push. The Everything image was not fully rebuilt (it needs the staged upstream archive); its Go stage was built with the new golang:1.26.12-alpine digest.
+- S532: the dashboard has no lint step (no ESLint config in `dashboard/`); adding `angular-eslint` and a `dashboard-lint` target is its own slice.
+- S532: nothing alerts on a failed nightly run beyond GitHub's default workflow-failure email to the owner.
+- S533: Python tests kept only because they guard a safety invariant with no behaviour test yet (`# S533 keep`); each should become a Go, spec or script test and then leave the Python suite:
+  - `tests/test_s036_wizard.py` `test_claim_persists_steps_not_secrets`: claim wizard progress never stores tokens or passwords (`claim.spec.ts` does not check the saved payload).
+  - `tests/test_s254_craft_wrapper.py`: six checks on `images/craft/homestead/open.js` and `nginx.conf` (no inline script or style, postMessage source and origin checks, no held credential, client-side save-name validation, same-origin URLs only, nginx never proxies files and sends CSP and frame-ancestors); nothing runs the wrapper.
+  - `tests/test_s368_tasks_package.py` `test_recipe_is_outside_the_signed_craft_context`: base images pinned by digest and `npm ci --ignore-scripts` in `images/everything/Dockerfile`.
+- S533: some Go tests named as coverage for removed Python checks are themselves source-text checks (for example the S500 `_0_admin` check in `s507_test.go`); they were not reviewed.
+- S534: `GET /api/v1/backups/schedules/{package}` has no apiclient method (the CLI reads schedules from the listing); it is the only exemption in `contractExemptRows` in `internal/apiclient/contract_test.go`.
+- S534: the contract test proves the client calls documented routes with the documented methods; it uses canned responses, so request and response body shapes are not checked against the server's decoders. A round trip against the real `internal/server` handler per route would check them.
+- S534: the CI step that runs `make coverage-floor` in place of `make test` is unverified on GitHub Actions until a push. Floors are a ratchet; nothing raises them automatically.
+- S535: the DNS provider (Cloudflare, DigitalOcean, AdGuard) and ACME problem-document JSON decoding happens inline in HTTP client methods, with no standalone parse function, so it is not fuzzed. Extracting `decodeX([]byte)` helpers would let `make fuzz` cover them.
+- S535: `internal/catalog` `Load` (directory input) and `internal/config`/`internal/desired` `Load(path)` are not fuzzed; `desired.ParseExport` covers the owner-uploaded bytes path. The catalog is first-party and signed into the build.
+- S535: fuzz corpora are not cached between nightly CI runs, so each run starts from the seeds; the nightly fuzz job is unverified on GitHub Actions until a push.
+- S536: the smoke test does not install an app; install, the plan preview with real containers and uninstall need Docker and belong in the live acceptance run or a Docker-enabled CI job.
+- S536: public-name, tunnel and Authentik sign-in are not covered, so the People page is only checked in its "sign-in not set up" state and the owner is never seen listed.
+- S536: no person (non-owner) sign-in spec; it needs an Authentik stand-in.
+- S536: ESLint for the dashboard (and `dashboard/e2e/`) is still deferred.
+- S536: the CI Playwright steps are unverified on GitHub Actions until a push; `make dashboard-e2e` rebuilds the dashboard that the earlier CI steps already built.
+- S537: move `readlinks.go` and `migrations.go` into subpackages once the shared edge helpers (`loadEdgeRoutes`, `reconcileEdgeSet`, `stackDirFor`) and plan-error helpers (`refusePlan`, `writePlanError`, `errPlanChanged`) are exported through a small `internal/server/planx` seam; both were skipped as entangled (see docs/slices/S537-server-subpackages.md).
+- S537: remaining big groups still in package `server`, suggested order (least coupled first): `updates`, `people`, `doctorlive`, `catalog`, `sso`, `appsetup`, `apppublic`, `appmove`, `tunnel`, then `boundary` last (it wraps the mux and owns `operatorKey`).
+- S539 (G-2): the recovery socket password reset (`internal/server/recover.go`) writes no audit event; add one with the reset account and time.
+- S539 (G-4): trust-key, backup-recipient, tunnel, firewall and platform-apply routes are not in `stepUpRoutes` (`internal/server/boundary.go`), so a stolen public session can change them without step-up.
+- S539 (G-7): only read-only root and user mapping remain; S551 added no-new-privileges and S557 added `cap_drop: [ALL]` with per-service add-back lists. Add per-app read-only-root and user-mapping defaults with tests per app; the add-back lists await the live checks in docs/slices/S557-capability-drop.md.
+- S539 (G-10): closed by S554 (ADR-067). The audit log is hash-chained and each night's entries are copied to backup storage.
+- S554: the audit copies under `audit/` on backup storage are for comparison only: there is no audit restore, and nothing reads them back. Add a restore, or a compare command, only if the owner asks. Root can still rewrite the table and the chain together between two nightly copies; an off-appliance copy would close that window.
+- S554: the audit copy runs only while the nightly policy is on (not for apps with their own schedule alone), and a failed copy shows as an audit entry with outcome error plus a Doctor warning, not on a backup run's manifest.
+- S539: gosec excludes G304/G703 (path from variable/taint) tree-wide because every S539 hit was a CLI flag or a daemon-owned path; a new handler that joins request input into a path is not caught by gosec and must rely on review and the existing path tests.
+- S539: restore tar extraction has no per-file size cap (gosec G110 accepted); the archive is the owner's own encrypted backup, but a cap would bound a corrupted one.
+- S540: on shangrila the tunnel connector logs about 30 QUIC idle-timeout errors an hour and reconnects each time; consider offering `--protocol http2` (or auto-fallback) in the tunnel unit and a Doctor note when reconnects are frequent.
+- S540: Doctor has no read-only root path, so a host-side health check without an owner session cannot run it.
+
+- S542: a failed move restores the first-start files and restarts the stack only when the move had not yet rewritten the stack's configuration. If the configuration step itself or the final `up` fails, the app stays stopped (the error says so); restoring the old configuration from a backup and starting it is not done.
+- S544: an app's own session (the cookie it sets after an OIDC sign-in) cannot be ended through Authentik; a disabled person keeps it until the app expires it. Ending it needs a per-app step (as with the Nextcloud admin drop).
+- S545: after Confirm on the Sign-in page the page's own status panel (not the link panel) stays on "Set up, but not linked" until reloaded, the same as after Unlink; share one refresh between the two.
+- S539 (G-5): closed by S555 (ADR-068). Catalog images are pinned by digest and the update plan resolves new tags' digests at plan time.
+- S555: Docker Hub and other registries rate-limit anonymous HEAD requests; `make catalog-digests` and the plan resolve one image at a time with no retry or backoff.
+- S555: images that existing installs already run are not re-pulled by digest until their next re-render or update; nothing verifies a running container's image against the pinned digest beyond drift detection.

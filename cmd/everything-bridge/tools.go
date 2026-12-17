@@ -210,7 +210,7 @@ func runTool(cmd string, args []string, out, errw io.Writer) int {
 			return 2
 		}
 		c := http.Client{Timeout: 3 * time.Second}
-		res, err := c.Get("http://" + *listen + *base + everything.HealthPath)
+		res, err := c.Get("http://" + *listen + *base + everything.HealthPath) // #nosec G704 -- the URL is built from daemon-owned config or a validated plan, not request input
 		if err != nil {
 			return fail(err)
 		}

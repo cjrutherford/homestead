@@ -80,7 +80,7 @@ export function splitDescription(text: string): { lead: string; more: string } {
 export class AppPage {
   private readonly api = inject(ApiService);
   private readonly drafts = inject(InstallDrafts);
-  private readonly route = inject(ActivatedRoute);
+  protected readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly tabs = APP_TABS;

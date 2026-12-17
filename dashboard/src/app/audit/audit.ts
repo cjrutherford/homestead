@@ -1,7 +1,7 @@
 import { WhenPipe } from '../core/format-time';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ApiService, AuditEntry } from '../core/api.service';
+import { ApiService, AuditEntry, AuditVerifyResult } from '../core/api.service';
 import { StateMessage } from '../state/state-message';
 import { Loading } from '../ui/loading';
 
@@ -86,6 +86,9 @@ export class AuditLog implements OnInit {
   protected readonly since = signal('');
   protected readonly until = signal('');
   protected readonly page = signal(0);
+  protected readonly checking = signal(false);
+  protected readonly integrity = signal<AuditVerifyResult | null>(null);
+  protected readonly integrityError = signal<string | null>(null);
 
   protected readonly filtered = computed(() => {
     const actor = this.actor().trim().toLowerCase();
@@ -137,6 +140,23 @@ export class AuditLog implements OnInit {
         if (id !== this.requestId) return;
         this.loading.set(false);
         this.error.set(this.describe(failure));
+      },
+    });
+  }
+
+  /** Recomputes the hash chain and compares it with the last backup copy. */
+  checkIntegrity(): void {
+    this.checking.set(true);
+    this.integrityError.set(null);
+    this.api.auditVerify().subscribe({
+      next: (result) => {
+        this.checking.set(false);
+        this.integrity.set(result);
+      },
+      error: (failure: HttpErrorResponse) => {
+        this.checking.set(false);
+        this.integrity.set(null);
+        this.integrityError.set(this.describe(failure));
       },
     });
   }

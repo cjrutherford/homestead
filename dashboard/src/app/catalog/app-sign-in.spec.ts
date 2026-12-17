@@ -126,7 +126,7 @@ describe('AppSignIn (S298)', () => {
   it('warns that a sign-in without groups is open to every Authentik user, offers a re-plan, and reads who can sign in (S314)', () => {
     load(status({ enabled: true, open_to_all: true, token_kept: true }));
     expect(text()).toContain('Jellyfin is open to every Authentik user.');
-    expect(button('Review sign-in changes')).toBeDefined();
+    expect(button('Re-plan sign-in')).toBeDefined();
     button('Check who can sign in')!.click();
     const read = http.expectOne('/api/v1/catalog/jellyfin/sign-in/access');
     expect(read.request.body).toEqual({});
@@ -152,5 +152,15 @@ describe('AppSignIn (S298)', () => {
     expect(text()).toContain('not available: Set up dashboard sign-in');
     expect(el().querySelector('a[href="/sign-in"]')).not.toBeNull();
     expect(button('Set up sign-in with Authentik')).toBeUndefined();
+  });
+
+  it('starts the plan on its own when asked to re-plan an open sign-in (S552)', () => {
+    fixture.componentRef.setInput('autoReplan', true);
+    load(status({ enabled: true, open_to_all: true, token_kept: true }));
+    const plan = http.expectOne('/api/v1/catalog/jellyfin/sign-in/plan');
+    expect(plan.request.body).toEqual({ enabled: true });
+    plan.flush(PLAN);
+    fixture.detectChanges();
+    expect(button('Approve')).toBeDefined();
   });
 });

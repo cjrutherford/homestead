@@ -13,6 +13,7 @@ import (
 	"homestead/internal/docker"
 	"homestead/internal/exposure"
 	"homestead/internal/identity"
+	"homestead/internal/imageref"
 	"homestead/internal/storage"
 )
 
@@ -88,6 +89,98 @@ type Service struct {
 	// starts (compose `depends_on` with condition service_healthy). Each
 	// named service must declare a Healthcheck.
 	DependsOn []string `yaml:"dependson,omitempty"`
+	// Hardening opts the service out of a default container hardening
+	// option (S551, G-7). Unset keeps every default on.
+	Hardening *Hardening `yaml:"hardening,omitempty"`
+}
+
+// Hardening records the per-service container hardening settings. Every
+// generated service runs with security_opt no-new-privileges (S551) and
+// cap_drop ALL plus the add-back list in Capabilities (S557). Opting out
+// of either default, or adding a dangerous capability, needs a written
+// Reason naming what the image depends on.
+type Hardening struct {
+	// NoNewPrivileges false removes security_opt no-new-privileges:true
+	// from the service. Nil or true keeps it.
+	NoNewPrivileges *bool `yaml:"nonewprivileges,omitempty"`
+	// DropCapabilities false renders neither cap_drop nor cap_add. Nil or
+	// true keeps cap_drop ALL.
+	DropCapabilities *bool `yaml:"dropcapabilities,omitempty"`
+	// Capabilities is the add-back list rendered as cap_add after
+	// cap_drop ALL: Linux capability names, uppercase, without CAP_.
+	Capabilities []string `yaml:"capabilities,omitempty"`
+	// Reason is required when either default is opted out of or a
+	// dangerous capability is listed, and refused otherwise.
+	Reason string `yaml:"reason,omitempty"`
+}
+
+// knownCapabilities is the fixed allow-list of Linux capability names a
+// manifest may add back (capabilities(7), without the CAP_ prefix).
+var knownCapabilities = map[string]bool{
+	"AUDIT_CONTROL": true, "AUDIT_READ": true, "AUDIT_WRITE": true, "BLOCK_SUSPEND": true,
+	"BPF": true, "CHECKPOINT_RESTORE": true, "CHOWN": true, "DAC_OVERRIDE": true,
+	"DAC_READ_SEARCH": true, "FOWNER": true, "FSETID": true, "IPC_LOCK": true,
+	"IPC_OWNER": true, "KILL": true, "LEASE": true, "LINUX_IMMUTABLE": true,
+	"MAC_ADMIN": true, "MAC_OVERRIDE": true, "MKNOD": true, "NET_ADMIN": true,
+	"NET_BIND_SERVICE": true, "NET_BROADCAST": true, "NET_RAW": true, "PERFMON": true,
+	"SETFCAP": true, "SETGID": true, "SETPCAP": true, "SETUID": true, "SYSLOG": true,
+	"SYS_ADMIN": true, "SYS_BOOT": true, "SYS_CHROOT": true, "SYS_MODULE": true,
+	"SYS_NICE": true, "SYS_PACCT": true, "SYS_PTRACE": true, "SYS_RAWIO": true,
+	"SYS_RESOURCE": true, "SYS_TIME": true, "SYS_TTY_CONFIG": true, "WAKE_ALARM": true,
+}
+
+// dangerousCapabilities need a written reason when added back.
+var dangerousCapabilities = map[string]bool{"SYS_ADMIN": true, "NET_ADMIN": true, "SYS_PTRACE": true}
+
+// NoNewPrivilegesOn reports whether the service renders
+// no-new-privileges: true unless it explicitly opts out.
+func (s Service) NoNewPrivilegesOn() bool {
+	return s.Hardening == nil || s.Hardening.NoNewPrivileges == nil || *s.Hardening.NoNewPrivileges
+}
+
+// DropCapabilitiesOn reports whether the service renders cap_drop ALL
+// unless it explicitly opts out.
+func (s Service) DropCapabilitiesOn() bool {
+	return s.Hardening == nil || s.Hardening.DropCapabilities == nil || *s.Hardening.DropCapabilities
+}
+
+// AddedCapabilities returns the add-back list, empty when the service
+// opts out of dropping.
+func (s Service) AddedCapabilities() []string {
+	if s.Hardening == nil || !s.DropCapabilitiesOn() {
+		return nil
+	}
+	return s.Hardening.Capabilities
+}
+
+func (h *Hardening) validate(service string) error {
+	if h == nil {
+		return nil
+	}
+	noNewPrivsOff := h.NoNewPrivileges != nil && !*h.NoNewPrivileges
+	dropOff := h.DropCapabilities != nil && !*h.DropCapabilities
+	needsReason := noNewPrivsOff || dropOff
+	if dropOff && len(h.Capabilities) > 0 {
+		return fmt.Errorf("catalog: service %q: hardening capabilities cannot be listed when dropcapabilities is false", service)
+	}
+	for _, c := range h.Capabilities {
+		if !knownCapabilities[c] {
+			return fmt.Errorf("catalog: service %q: hardening capability %q is not a Linux capability name (uppercase, without CAP_)", service, c)
+		}
+		if dangerousCapabilities[c] {
+			needsReason = true
+		}
+	}
+	if !needsReason {
+		if h.Reason != "" {
+			return fmt.Errorf("catalog: service %q: hardening reason belongs only to an opt-out or a dangerous capability", service)
+		}
+		return nil
+	}
+	if len(strings.TrimSpace(h.Reason)) < 20 {
+		return fmt.Errorf("catalog: service %q: opting out of a hardening default or adding SYS_ADMIN, NET_ADMIN or SYS_PTRACE needs a written reason (hardening.reason)", service)
+	}
+	return nil
 }
 
 // Healthcheck is a minimal compose healthcheck (S516). Test is the exec
@@ -169,23 +262,38 @@ func (s Service) GPUImageFor(kind accel.Kind) (string, bool) {
 // repository as Image and a tag carrying that variant's suffix. Updates
 // use it to move a GPU variant to the new release's variant (S514).
 func (s Service) GPUVariantOf(running string) (vendor string, ok bool) {
-	repo, tag, found := strings.Cut(running, ":")
-	baseRepo, baseTag, _ := strings.Cut(s.Image, ":")
-	if !found || repo != baseRepo {
+	run, err := imageref.Parse(running)
+	base, baseErr := imageref.Parse(s.Image)
+	if err != nil || baseErr != nil || run.Tag == "" || run.Name() != base.Name() {
 		return "", false
 	}
+	tag, baseTag := run.Tag, base.Tag
 	for _, v := range []string{VendorNVIDIA, VendorAMD, VendorIntel} {
 		variant, has := s.GPUImages[v]
 		if !has {
 			continue
 		}
-		_, variantTag, _ := strings.Cut(variant, ":")
+		variantRef, err := imageref.Parse(variant)
+		if err != nil {
+			continue
+		}
+		variantTag := variantRef.Tag
 		suffix := strings.TrimPrefix(variantTag, baseTag)
 		if suffix != "" && strings.HasSuffix(tag, suffix) {
 			return v, true
 		}
 	}
 	return "", false
+}
+
+// requireDigest refuses a pulled image reference without a sha256 digest
+// (ADR-068): what installs is exactly what was reviewed.
+func requireDigest(image string) error {
+	ref, err := imageref.Parse(image)
+	if err != nil || ref.Digest == "" {
+		return fmt.Errorf("image %q must be pinned by digest (repository:tag@sha256:<64 hex>); run make catalog-digests (ADR-068)", image)
+	}
+	return nil
 }
 
 // Validate checks service shape and endpoint linkage.
@@ -203,13 +311,21 @@ func (s Service) Validate(endpoints map[string]bool) error {
 		if s.GPU != GPUCompute {
 			return fmt.Errorf("catalog: service %q: gpuimages needs gpu: %s", s.Name, GPUCompute)
 		}
-		baseRepo, baseTag, _ := strings.Cut(s.Image, ":")
+		base, _ := imageref.Parse(s.Image)
+		baseRepo, baseTag := base.Name(), base.Tag
 		for vendor, image := range s.GPUImages {
 			if vendor != VendorNVIDIA && vendor != VendorAMD && vendor != VendorIntel {
 				return fmt.Errorf("catalog: service %q: gpuimages vendor %q is unknown (nvidia, amd, intel)", s.Name, vendor)
 			}
-			repo, tag, found := strings.Cut(image, ":")
-			if !found || repo != baseRepo || baseTag == "" || !strings.HasPrefix(tag, baseTag+"-") {
+			variant, err := imageref.Parse(image)
+			if err != nil || variant.Tag == "" {
+				return fmt.Errorf("catalog: service %q: gpuimages %s image %q must pin a tag", s.Name, vendor, image)
+			}
+			if err := requireDigest(image); err != nil {
+				return fmt.Errorf("catalog: service %q: gpuimages %s: %w", s.Name, vendor, err)
+			}
+			repo, tag := variant.Name(), variant.Tag
+			if repo != baseRepo || baseTag == "" || !strings.HasPrefix(tag, baseTag+"-") {
 				return fmt.Errorf("catalog: service %q: gpuimages %s image %q must be %s with a tag starting %q", s.Name, vendor, image, baseRepo, baseTag+"-")
 			}
 		}
@@ -229,9 +345,20 @@ func (s Service) Validate(endpoints map[string]bool) error {
 			return fmt.Errorf("catalog: service %q has an empty entrypoint argument", s.Name)
 		}
 	}
-	image, tag, found := strings.Cut(s.Image, ":")
-	if !found || image == "" || tag == "" || tag == "latest" {
-		return fmt.Errorf("catalog: image %q must pin a non-latest tag", s.Image)
+	// Locally built craft and bridge images are exempt from the digest
+	// rule; validateCraftServices holds them to their own form and refuses
+	// a registry-qualified craft name.
+	craftNamed := strings.Contains(s.Image, "homestead/craft-") || strings.Contains(s.Image, "homestead/everything-")
+	if !craftNamed || strings.HasSuffix(s.Image, ":latest") {
+		imageRef, err := imageref.Parse(s.Image)
+		if err != nil || imageRef.Tag == "" || imageRef.Tag == "latest" {
+			return fmt.Errorf("catalog: image %q must pin a non-latest tag", s.Image)
+		}
+	}
+	if !craftNamed {
+		if err := requireDigest(s.Image); err != nil {
+			return fmt.Errorf("catalog: service %q: %w", s.Name, err)
+		}
 	}
 	switch s.Publisher {
 	case "", PublisherUpstream, PublisherLinuxServer:
@@ -244,6 +371,9 @@ func (s Service) Validate(endpoints map[string]bool) error {
 		}
 	default:
 		return fmt.Errorf("catalog: service %q: unknown publisher %q", s.Name, s.Publisher)
+	}
+	if err := s.Hardening.validate(s.Name); err != nil {
+		return err
 	}
 	for key, value := range s.Environment {
 		if !validEnvKey.MatchString(key) {

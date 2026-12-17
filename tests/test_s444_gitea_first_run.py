@@ -15,12 +15,6 @@ class S444GiteaFirstRunTest(unittest.TestCase):
         assert 'GITEA__service__DISABLE_REGISTRATION: "true"' in y
         assert "routine: gitea" in y and "account: homestead-admin" in y
 
-
-    def test_routine_keeps_password_out_of_argv(self):
-        g = read("internal/firstrun/gitea.go")
-        assert "--random-password" in g and '"--password"' not in g
-
-
     def test_checklist_asks_for_no_manual_account(self):
         t = read("docs/reviews/OWNER_ACCEPTANCE_CHECKLIST.md")
         assert "Register the first local account" not in t

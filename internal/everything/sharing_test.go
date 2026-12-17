@@ -139,7 +139,7 @@ func TestKVShareRoundTripThroughHandle(t *testing.T) {
 	if st != 200 || len(items) != 1 || items[0].(map[string]any)["handle"] != h || items[0].(map[string]any)["owner"] != "Alice" {
 		t.Fatalf("listShared: %d %v", st, out)
 	}
-	if st, out = carol.do(`{"operation":"kv.listShared"}`); len(out["items"].([]any)) != 0 {
+	if st, out = carol.do(`{"operation":"kv.listShared"}`); st != 200 || len(out["items"].([]any)) != 0 {
 		t.Fatalf("carol sees shares: %v", out)
 	}
 	// Revoke: Bob's operations stop, byMe still lists it with revokedAt.

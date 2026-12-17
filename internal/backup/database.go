@@ -126,14 +126,6 @@ func runHooks(ctx context.Context, packageName string, hooks []catalog.BackupHoo
 	return nil
 }
 
-// exportSQLite snapshots a live database file with VACUUM INTO: a
-// transactionally consistent copy without stopping writers, straight
-// from the pure-Go driver already in the tree. Busy timeouts absorb
-// momentary lock contention instead of failing it.
-func exportSQLite(srcPath, dstPath string) error {
-	return exportSQLiteTo(srcPath, dstPath, nil)
-}
-
 // scratchBase is the RAM-backed scratch root and scratchPrefix names
 // the per-export directories inside it. tmpfs pages can be swapped to
 // disk on hosts with swap, so the scratch holds a snapshot only for the
@@ -196,7 +188,7 @@ func vacuumInto(srcPath, dstPath string) error {
 	}
 	defer db.Close()
 	quoted := "'" + strings.ReplaceAll(dstPath, "'", "''") + "'"
-	if _, err := db.Exec("VACUUM INTO " + quoted); err != nil {
+	if _, err := db.Exec("VACUUM INTO " + quoted); err != nil { // #nosec G202 -- the interpolated text is a fixed internal identifier or an escaped literal, never request data
 		return fmt.Errorf("backup: vacuum into: %w", err)
 	}
 	return nil

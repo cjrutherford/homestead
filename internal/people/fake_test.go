@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -43,6 +44,91 @@ type fakeAuthentik struct {
 	calls     []string
 	nextPK    int
 	noRecover bool
+	// held is what Authentik holds per kind ("authenticated_sessions",
+	// "access_tokens", "refresh_tokens"): id -> user pk.
+	held map[string]map[string]int
+	// failDelete is a kind whose DELETE answers 500.
+	failDelete string
+}
+
+func (f *fakeAuthentik) hold(kind, id string, pk int) {
+	if f.held == nil {
+		f.held = map[string]map[string]int{}
+	}
+	if f.held[kind] == nil {
+		f.held[kind] = map[string]int{}
+	}
+	f.held[kind][id] = pk
+}
+
+// heldBy lists the ids of kind that user pk holds, sorted.
+func (f *fakeAuthentik) heldBy(kind string, pk int) []string {
+	var out []string
+	for id, u := range f.held[kind] {
+		if u == pk {
+			out = append(out, id)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// serveHeld answers the session and token endpoints. Lists page by two.
+func (f *fakeAuthentik) serveHeld(w http.ResponseWriter, r *http.Request) bool {
+	var kind, prefix string
+	for _, c := range [][2]string{{"authenticated_sessions", "/api/v3/core/authenticated_sessions/"}, {"access_tokens", "/api/v3/oauth2/access_tokens/"}, {"refresh_tokens", "/api/v3/oauth2/refresh_tokens/"}} {
+		if strings.HasPrefix(r.URL.Path, c[1]) {
+			kind, prefix = c[0], c[1]
+		}
+	}
+	if kind == "" {
+		return false
+	}
+	if r.Method == http.MethodDelete {
+		if f.failDelete == kind {
+			http.Error(w, "boom", http.StatusInternalServerError)
+			return true
+		}
+		delete(f.held[kind], strings.Trim(strings.TrimPrefix(r.URL.Path, prefix), "/"))
+		w.WriteHeader(http.StatusNoContent)
+		return true
+	}
+	q := r.URL.Query()
+	var ids []string
+	for id, pk := range f.held[kind] {
+		if u := q.Get("user"); u != "" && u != strconv.Itoa(pk) {
+			continue
+		}
+		if n := q.Get("user__username"); n != "" && (f.users[pk] == nil || f.users[pk].Username != n) {
+			continue
+		}
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	page, _ := strconv.Atoi(q.Get("page"))
+	if page < 1 {
+		page = 1
+	}
+	lo, hi := (page-1)*2, page*2
+	next := 0
+	if hi < len(ids) {
+		next = page + 1
+	} else {
+		hi = len(ids)
+	}
+	results := []any{}
+	for i := lo; i < hi && i < len(ids); i++ {
+		row := map[string]any{"user": map[string]any{"pk": f.held[kind][ids[i]]}}
+		if kind == "authenticated_sessions" {
+			row["uuid"] = ids[i]
+		} else {
+			n, _ := strconv.Atoi(ids[i])
+			row["pk"] = n
+		}
+		results = append(results, row)
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"results": results, "pagination": map[string]any{"next": next}})
+	return true
 }
 
 func newFake(t *testing.T) *fakeAuthentik {
@@ -103,6 +189,9 @@ func (f *fakeAuthentik) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	enc := json.NewEncoder(w)
 	p := r.URL.Path
+	if f.serveHeld(w, r) {
+		return
+	}
 	switch {
 	case p == "/api/v3/core/users/" && r.Method == http.MethodGet:
 		types := r.URL.Query()["type"]

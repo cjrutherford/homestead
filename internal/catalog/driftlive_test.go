@@ -182,6 +182,29 @@ func TestLiveDigestPins(t *testing.T) {
 		LiveImage, "compose pins", ResolveRestore)
 }
 
+// ADR-068: the rendered compose carries tag@digest; Docker reports the
+// same form for a container created from it.
+func TestLiveTagPlusDigestPins(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("c", 64)
+	dir := liveDir(t, strings.Replace(liveCompose, "image: nginx:1.27", "image: nginx:1.27@"+digest, 1))
+	web := goodWeb(dir)
+	web.Image = "nginx:1.27@" + digest
+	if r := runLive(t, dir, docker.Inventory{Containers: []docker.Container{web, goodDB()}}); len(r.Findings) != 0 {
+		t.Fatalf("tag@digest = %+v", r.Findings)
+	}
+	// Same tag, a different digest: the tag moved under the pin.
+	web.Image = "nginx:1.27@sha256:" + strings.Repeat("d", 64)
+	expectOne(t, runLive(t, dir, docker.Inventory{Containers: []docker.Container{web, goodDB()}}),
+		LiveImage, "compose pins", ResolveRestore)
+	// A container created before pinning (tag only) is judged by the
+	// image's repo digests, not flagged for the missing digest.
+	web.Image, web.ImageID = "docker.io/library/nginx:1.27", "sha256:img"
+	good := docker.Image{ID: "sha256:img", RepoDigests: []string{"nginx@" + digest}}
+	if r := runLive(t, dir, docker.Inventory{Containers: []docker.Container{web, goodDB()}, Images: []docker.Image{good}}); len(r.Findings) != 0 {
+		t.Fatalf("tag-only container = %+v", r.Findings)
+	}
+}
+
 func TestLivePortFindings(t *testing.T) {
 	dir := liveDir(t, liveCompose)
 	mutate := func(f func(*docker.Container)) LiveReview {

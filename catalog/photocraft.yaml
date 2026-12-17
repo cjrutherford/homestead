@@ -15,6 +15,8 @@ icon: mdi:image-edit-outline
 services:
 - name: photocraft
   image: homestead/craft-photocraft:0.9.0
+  # Capabilities (S557, confidence high): cap_drop ALL. nginx image whose USER
+  # is nginx and which listens on 8080; nothing to add back.
   exposes: web
   # The image declares no VOLUME. nginx runs as the unprivileged nginx
   # user and writes only under /tmp (pid file and temporary paths), so

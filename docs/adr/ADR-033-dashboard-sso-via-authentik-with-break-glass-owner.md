@@ -173,6 +173,9 @@ On a public dashboard name, the People step-up routes accept a fresh Authentik s
 ## Amended by ADR-050
 People on the People page may also sign in, with a person session limited to their apps page; the local password still signs in only the owner. ADR-050 holds the substance.
 
+## Amended by ADR-065
+The link callback only holds the Authentik account as a pending link; the owner confirms or discards it, and only confirming records the link. ADR-065 holds the substance.
+
 ## Consequences
 - The local `owner` account stays permanently; no code path may delete,
   disable or SSO-gate it, and local login is never made conditional on

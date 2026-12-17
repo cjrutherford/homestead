@@ -15,12 +15,10 @@ class S449SingleOriginRedirectTest(unittest.TestCase):
                         if "\nsingle_origin_sign_in: true" in "\n" + p.read_text(encoding="utf-8"))
         assert marked == ["actual-budget", "calibre-web-automated", "gitea", "mealie"]
 
-
     def test_adr_amends_047_and_is_indexed(self):
         assert "## Amended by ADR-060" in read("docs/adr/ADR-047-published-apps-sign-in-at-authentiks-public-address.md")
         assert "ADR-060" in read("docs/adr/README.md")
         assert "orchestrator" in read("docs/adr/ADR-060-single-origin-apps-redirect-lan-to-public.md")
-
 
     def test_stale_warnings_are_gone(self):
         assert "Invalid redirect URL" not in read("catalog/actual-budget.yaml")

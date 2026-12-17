@@ -42,7 +42,7 @@ func realCWA(t *testing.T) catalog.Manifest {
 func TestCWASignInPinnedToVerifiedVersion(t *testing.T) {
 	m := realCWA(t)
 	image := m.Services[0].Image
-	if m.Version != cwaSignInVerified || !strings.HasSuffix(image, ":v"+cwaSignInVerified) {
+	if m.Version != cwaSignInVerified || !strings.Contains(image, ":v"+cwaSignInVerified+"@") {
 		t.Fatalf("calibre-web-automated is %s (%s) but its Authentik sign-in script (the inline onapply/onoff script in catalog/calibre-web-automated.yaml) "+
 			"was verified against %s. Before bumping: re-verify the oauthProvider and settings tables and columns in /config/app.db, "+
 			"/app/CWA_RELEASE and when CWA reads the sign-in rows (cps/oauth_bb.py), update the script's VERIFIED version, "+

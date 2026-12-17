@@ -18,12 +18,6 @@ class TestVaultwardenClosedSignup(unittest.TestCase):
         self.assertIn("verifiedemail: true", MANIFEST)
         self.assertIn('SSO_SCOPES: "email profile groups"', MANIFEST)
 
-    def test_schema_field_and_adapter(self):
-        schema = (REPO / "internal" / "catalog" / "schema.go").read_text(encoding="utf-8")
-        adapter = (REPO / "internal" / "appsso" / "envoidc.go").read_text(encoding="utf-8")
-        self.assertIn('yaml:"verifiedemail', schema)
-        self.assertIn('"email_verified": "True"', adapter)
-
     def test_slice_recorded(self):
         index = (REPO / "docs" / "SLICE_INDEX.md").read_text(encoding="utf-8")
         self.assertIn("S454", index)

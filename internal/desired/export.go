@@ -98,7 +98,7 @@ func WriteExport(path string, export Export) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("desired: write export: %w", err)
 	}
-	if err := os.Chmod(tmpName, fileMode); err != nil {
+	if err := os.Chmod(tmpName, fileMode); err != nil { // #nosec G302 -- mode is intended: non-secret, or a unix socket whose group access is the access control
 		return fmt.Errorf("desired: mode export: %w", err)
 	}
 	if err := os.Rename(tmpName, path); err != nil {

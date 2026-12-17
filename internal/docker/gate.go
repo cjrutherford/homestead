@@ -174,9 +174,7 @@ func (r Route) validateGate() error {
 // gate's copied headers included.
 func (g Gate) stripped() []string {
 	out := append([]string(nil), stripHeaders...)
-	for _, h := range g.CopyHeaders {
-		out = append(out, h)
-	}
+	out = append(out, g.CopyHeaders...)
 	return out
 }
 

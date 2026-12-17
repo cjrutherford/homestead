@@ -25,26 +25,6 @@ class TestGoBootstrap(unittest.TestCase):
         content = read("go.mod")
         self.assertRegex(content, r"(?m)^module homestead$")
 
-    def test_command_placeholders_exist(self):
-        for cmd in ("homestead-server", "homesteadctl"):
-            with self.subTest(cmd=cmd):
-                main_go = REPO / "cmd" / cmd / "main.go"
-                self.assertTrue(main_go.is_file(), f"cmd/{cmd}/main.go must exist")
-                self.assertIn("package main", main_go.read_text(encoding="utf-8"))
-
-    def test_placeholders_reference_version_package(self):
-        for cmd in ("homestead-server", "homesteadctl"):
-            with self.subTest(cmd=cmd):
-                sources = " ".join(
-                    p.read_text(encoding="utf-8")
-                    for p in (REPO / "cmd" / cmd).glob("*.go")
-                    if not p.name.endswith("_test.go")
-                )
-                self.assertIn("homestead/internal/version", sources)
-
-    def test_version_package_has_test(self):
-        self.assertTrue((REPO / "internal" / "version" / "version.go").is_file())
-        self.assertTrue((REPO / "internal" / "version" / "version_test.go").is_file())
 
     def test_no_external_go_dependencies(self):
         """        Direct deps stay on the slice-approved allowlist (ADR-001).

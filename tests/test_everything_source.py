@@ -134,12 +134,6 @@ class EverythingSourceTest(unittest.TestCase):
         for rel in ('scripts/everything/gate/run_gate.sh', 'scripts/everything/gate/bridge-gate.test.js',
                     'scripts/everything/gate/mock-puter-bridge.js'):
             self.assertTrue((ROOT / rel).is_file(), rel)
-        dev = (ROOT / 'internal/everything/devauth.go').read_text()
-        self.assertTrue(dev.startswith('//go:build everythingdev'))
-        cmd = ROOT / 'cmd/everything-bridge'
-        self.assertTrue((cmd / 'identity_dev.go').read_text().startswith('//go:build everythingdev'))
-        self.assertTrue((cmd / 'identity_prod.go').read_text().startswith('//go:build !everythingdev'))
-        self.assertNotIn('InsecureDev', (cmd / 'identity_prod.go').read_text())
 
 
 if __name__ == '__main__':

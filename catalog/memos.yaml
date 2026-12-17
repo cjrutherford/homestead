@@ -21,7 +21,11 @@ category: notes
 icon: mdi:notebook-edit-outline
 services:
 - name: memos
-  image: docker.io/neosmemo/memos:26.10.0
+  image: docker.io/neosmemo/memos:26.10.0@sha256:fbc6ef8e9e0b377377f0d71d426d6192a9a0f08a8e3e35bec3557a43f4399260
+  # Capabilities (S557, confidence medium): cap_drop ALL. Entrypoint re-owns
+  # the data directory to uid 10001 and drops from root.
+  hardening:
+    capabilities: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
   publisher: upstream
   exposes: web
   containerport: 5230

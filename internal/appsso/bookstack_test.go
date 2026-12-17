@@ -38,7 +38,7 @@ func realBookStack(t *testing.T) catalog.Manifest {
 func TestBookStackSignInPinnedToVerifiedVersion(t *testing.T) {
 	m := realBookStack(t)
 	image := m.Services[0].Image
-	if m.Version != bookstackSignInVerified || !strings.HasSuffix(image, ":"+bookstackSignInVerified) {
+	if m.Version != bookstackSignInVerified || !strings.Contains(image, ":"+bookstackSignInVerified+"@") {
 		t.Fatalf("bookstack is %s (%s) but its Authentik sign-in script (the inline onapply/onoff script in catalog/bookstack.yaml) "+
 			"was verified against %s. Before bumping: re-verify the roles table columns and how GroupSyncService matches external_auth_id "+
 			"(app/Access/GroupSyncService.php), /app/www/version, the migrations table, the OIDC env names (app/Config/oidc.php) and the callback path, "+

@@ -36,7 +36,7 @@ category: media
 icon: mdi:image
 services:
 - name: web
-  image: example/photos:1.0.0
+  image: example/photos:1.0.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
   exposes: web
 requirements:
   memorymb: 64
@@ -68,7 +68,7 @@ category: media
 icon: mdi:image
 services:
 - name: web
-  image: example/plain:1.0.0
+  image: example/plain:1.0.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
   exposes: web
 requirements:
   memorymb: 64
@@ -110,7 +110,7 @@ category: identity
 icon: mdi:key
 services:
 - name: web
-  image: example/authentik:1.0.0
+  image: example/authentik:1.0.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
   exposes: web
 requirements:
   memorymb: 64

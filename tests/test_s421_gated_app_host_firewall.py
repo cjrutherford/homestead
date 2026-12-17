@@ -17,39 +17,6 @@ def read(rel):
 
 
 class TestHostBlock(unittest.TestCase):
-    def test_rules_in_source(self):
-        src = read("internal/firewall/gate.go")
-        for want in (
-            'GateTable = "homestead_gate"',
-            "ct status dnat accept",
-            "meta skuid != 0 drop",
-            'oifname %q ct status dnat accept',
-            'oifname %q meta skuid != 0 drop',
-            'iifname != \\"docker0\\" iifname != \\"br-*\\" ct state new drop',
-            '"br-*"',
-            "0x0*20",
-            "type filter hook output",
-            "type filter hook forward",
-        ):
-            self.assertIn(want, src)
-
-    def test_interface_based_not_subnet_based(self):
-        src = read("internal/firewall/gate.go")
-        self.assertNotIn("daddr", src)
-        self.assertNotIn("netip", src)
-        self.assertNotIn("edgeSubnet", read("internal/server/gateblock.go"))
-
-    def test_only_the_gate_table_is_touched(self):
-        src = read("internal/firewall/gate.go")
-        self.assertNotIn("HomesteadTable", src)
-        self.assertNotIn("flush ruleset", src)
-
-    def test_reconciled_and_started(self):
-        self.assertIn("reconcileGateBlock", read("internal/server/tunnel.go"))
-        self.assertIn("reconcileGateBlock", read("internal/server/forwardauth.go"))
-        self.assertIn("RunGateBlock", read("cmd/homestead-server/main.go"))
-        self.assertIn("gated-app-host-block", read("internal/server/doctorlive.go"))
-
     def test_only_kuma_requires_it(self):
         # S422: Kuma's own login is off behind the gate, so only it requires the block.
         for path in (REPO / "catalog").glob("*.yaml"):

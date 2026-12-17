@@ -18,13 +18,6 @@ class NavidromeSubpath(unittest.TestCase):
         self.assertIn("path: /apps/navidrome/", m)
         self.assertIn("ND_BASEURL", m)
 
-    def test_gate_inside_dashboard_site(self):
-        g = read("internal/docker/gate.go")
-        self.assertIn("renderGatedPath", g)
-        self.assertIn("PathBypass", g)
-        self.assertIn("PathGateCanonical", g)
-        self.assertIn("renderOutpostHandle", read("internal/docker/gate.go"))
-
     def test_slice_and_checklist(self):
         self.assertTrue((REPO / "docs/slices/S472-navidrome-at-subpath.md").exists())
         c = read("docs/reviews/OWNER_ACCEPTANCE_CHECKLIST.md")

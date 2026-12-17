@@ -28,7 +28,7 @@ func TestSetupCLI(t *testing.T) {
 	if code != exitOK || !strings.Contains(out, "in progress (next: account)") || !strings.Contains(out, "not gated") || !strings.Contains(out, "skipped") {
 		t.Fatalf("status: %d %s", code, out)
 	}
-	code, out, _ = invoke(t, []string{"--server", ts.URL, "setup", "skip", "sign-in"})
+	code, _, _ = invoke(t, []string{"--server", ts.URL, "setup", "skip", "sign-in"})
 	if code != exitOK || seen[len(seen)-1] != `PUT /api/v1/setup/steps/sign-in {"state":"skipped"}` {
 		t.Fatalf("skip: %d %v", code, seen)
 	}
@@ -53,7 +53,7 @@ func TestSetupCLI(t *testing.T) {
 			t.Fatalf("domain body: %v", seen)
 		}
 	}
-	code, out, _ = invoke(t, []string{"--server", ts.URL, "setup", "step", "apps", "--acknowledge"})
+	code, _, _ = invoke(t, []string{"--server", ts.URL, "setup", "step", "apps", "--acknowledge"})
 	if code != exitOK || seen[len(seen)-1] != `PUT /api/v1/setup/steps/apps {"state":"done"}` {
 		t.Fatalf("ack: %d %v", code, seen)
 	}

@@ -96,6 +96,8 @@ var publicHostRefused = []string{
 	"DELETE /api/v1/wizards/{id}",
 	"POST /api/v1/sso/link",
 	"DELETE /api/v1/sso/link",
+	"POST /api/v1/sso/link/confirm",
+	"POST /api/v1/sso/link/discard",
 }
 
 // publicRefusals matches publicHostRefused with the same pattern rules as
@@ -246,7 +248,7 @@ func (s *Server) RunDashboardSocket(ctx context.Context, socketPath string) erro
 			gid = n
 		}
 	}
-	if err := os.Chmod(dir, 0o750); err != nil {
+	if err := os.Chmod(dir, 0o750); err != nil { // #nosec G302 -- mode is intended: non-secret, or a unix socket whose group access is the access control
 		return fmt.Errorf("server: dashboard socket dir mode: %w", err)
 	}
 	if gid >= 0 {
@@ -259,7 +261,7 @@ func (s *Server) RunDashboardSocket(ctx context.Context, socketPath string) erro
 	if err != nil {
 		return fmt.Errorf("server: listen dashboard socket %s: %w", socketPath, err)
 	}
-	if err := os.Chmod(socketPath, 0o660); err != nil {
+	if err := os.Chmod(socketPath, 0o660); err != nil { // #nosec G302 -- mode is intended: non-secret, or a unix socket whose group access is the access control
 		ln.Close()
 		return fmt.Errorf("server: chmod dashboard socket: %w", err)
 	}

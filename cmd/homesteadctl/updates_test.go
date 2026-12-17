@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,11 +16,19 @@ func updatesStub(t *testing.T) string {
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/updates":
 			_, _ = w.Write([]byte(`[
 				{"package":"jellyfin","installed":true,"plan":{"Package":"jellyfin",
-					"Services":[{"Service":"jellyfin","Current":"jellyfin/jellyfin:12.1","Target":"jellyfin/jellyfin:12.2","Source":"manifest"}],
+					"Services":[{"Service":"jellyfin","Current":"jellyfin/jellyfin:12.1","Target":"jellyfin/jellyfin:12.2@sha256:abc","Source":"manifest"}],
 					"Backup":true,"BackupWhy":"backup paths declared","Affected":["jellyfin"],"Warnings":[]}},
 				{"package":"plain","installed":false,"plan":{"Package":"plain","Services":[],"Backup":false,"BackupWhy":"","Affected":[],"Warnings":[]}}
 			]`))
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/updates/jellyfin/apply":
+			var body struct {
+				Targets map[string]string `json:"targets"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body.Targets["jellyfin"] != "jellyfin/jellyfin:12.2@sha256:abc" {
+				http.Error(w, "the image changed since you reviewed it; review the update again", http.StatusConflict)
+				return
+			}
 			_, _ = w.Write([]byte(`{"id":13}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/updates/plain/apply":
 			_, _ = w.Write([]byte(`{"id":0,"detail":"already current"}`))

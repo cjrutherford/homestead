@@ -1,11 +1,8 @@
 """S370: Records as an Everything catalog package (ADR-057)."""
 import hashlib
 import importlib.util
-import io
 import json
 import re
-import shutil
-import subprocess
 import tarfile
 import tempfile
 import unittest

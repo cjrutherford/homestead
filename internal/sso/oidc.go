@@ -217,14 +217,28 @@ func parseJWKS(body []byte) (map[string]jwk, error) {
 			if err1 != nil || err2 != nil {
 				continue
 			}
-			pub := &ecdsa.PublicKey{Curve: elliptic.P256(), X: new(big.Int).SetBytes(x), Y: new(big.Int).SetBytes(y)}
-			if !pub.Curve.IsOnCurve(pub.X, pub.Y) {
+			pub, err := parseP256Point(x, y)
+			if err != nil {
 				continue
 			}
 			out[k.Kid] = jwk{kid: k.Kid, alg: k.Alg, pub: pub}
 		}
 	}
 	return out, nil
+}
+
+// parseP256Point builds a P-256 public key from JWK coordinates and
+// rejects anything that is not a point on the curve.
+func parseP256Point(x, y []byte) (*ecdsa.PublicKey, error) {
+	xi, yi := new(big.Int).SetBytes(x), new(big.Int).SetBytes(y)
+	if xi.BitLen() > 256 || yi.BitLen() > 256 {
+		return nil, errors.New("ec point not on curve")
+	}
+	raw := make([]byte, 65)
+	raw[0] = 4
+	xi.FillBytes(raw[1:33])
+	yi.FillBytes(raw[33:])
+	return ecdsa.ParseUncompressedPublicKey(elliptic.P256(), raw)
 }
 
 // key returns the verification key for kid, refreshing the JWKS once when
@@ -270,6 +284,10 @@ type Claims struct {
 	// AuthTime is when the person last signed in at Authentik (auth_time);
 	// zero when the token does not say.
 	AuthTime time.Time
+	// Username and Email are display hints for the link confirmation; they
+	// are never used to match an identity.
+	Username string
+	Email    string
 }
 
 type rawClaims struct {
@@ -282,7 +300,9 @@ type rawClaims struct {
 	Iat   *float64        `json:"iat"`
 	Nbf   *float64        `json:"nbf"`
 	// AuthTime is required by OIDC when max_age was requested.
-	AuthTime *float64 `json:"auth_time"`
+	AuthTime          *float64 `json:"auth_time"`
+	PreferredUsername string   `json:"preferred_username"`
+	Email             string   `json:"email"`
 }
 
 func audiences(raw json.RawMessage) ([]string, bool) {
@@ -388,11 +408,26 @@ func (p *Provider) Verify(ctx context.Context, idToken, clientID, nonce string) 
 	if c.Nbf != nil && unix(*c.Nbf).After(now.Add(Skew)) {
 		return Claims{}, fmt.Errorf("%w: not valid yet", ErrToken)
 	}
-	out := Claims{Issuer: c.Iss, Subject: c.Sub}
+	out := Claims{Issuer: c.Iss, Subject: c.Sub, Username: displayText(c.PreferredUsername), Email: displayText(c.Email)}
 	if c.AuthTime != nil {
 		out.AuthTime = unix(*c.AuthTime)
 	}
 	return out, nil
+}
+
+// displayText bounds and cleans a claim shown to the owner.
+func displayText(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			continue
+		}
+		if b.Len() >= 120 {
+			break
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 func unix(f float64) time.Time { return time.Unix(int64(f), 0) }

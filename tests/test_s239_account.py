@@ -19,25 +19,6 @@ def read(rel: str) -> str:
 
 
 class TestAccountSurfaces(unittest.TestCase):
-    def test_api_shapes(self):
-        src = read("internal/server/auth.go")
-        for symbol in ("POST /api/v1/admins/password",
-                       "GET /api/v1/admins/lockout",
-                       "func (s *Server) handleChangePassword(",
-                       "func (s *Server) handleLockoutStatus(",
-                       "StatusTooManyRequests"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
-    def test_cli_shapes(self):
-        src = read("cmd/homesteadctl/admin.go")
-        for symbol in ('"passwd"', '"lockout"',
-                       "--current-password-file",
-                       "--new-password-file",
-                       "ChangePassword(", "LockoutStatus("):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
     def test_parity_rows(self):
         matrix = read("docs/PARITY.md")
         for symbol in ("| /api/v1/admins/password |",

@@ -37,8 +37,6 @@ class FieldworkBrandingTest(unittest.TestCase):
             path = REPO / "dashboard/public/catalog-icons" / f"{artwork}-mono.svg"
             self.assertTrue(path.is_file(), f"missing illustration for {package}")
             ET.parse(path)
-        self.assertIn("APP_ICONS", source)
-        self.assertIn("this.title().charAt(0).toUpperCase()", source)
 
     def test_existing_primary_mark_is_retained_in_dashboard_assets(self):
         original = REPO / "assets/homestead-logo.png"

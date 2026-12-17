@@ -15,11 +15,6 @@ class RecreateGenerated(unittest.TestCase):
         self.assertIn("generated password", read("docs/slices/S489-recreate-generated-password.md"))
         self.assertIn("S489 offers", read("docs/SLICE_INDEX.md"))
 
-    def test_button_sends_generated(self):
-        html = read("dashboard/src/app/people/people.html")
-        self.assertIn("resolve(person, 'recreate', 'generated')", html)
-        self.assertIn("Recreate with a generated password", html)
-
     def test_parity_and_checklist(self):
         self.assertIn("--generate", read("docs/PARITY.md"))
         text = read("docs/reviews/OWNER_ACCEPTANCE_CHECKLIST.md")

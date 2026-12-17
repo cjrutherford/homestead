@@ -140,6 +140,19 @@ type Manifest struct {
 	// Archives maps each entry to its encrypted artifact, relative to
 	// the run directory. Absent for plaintext runs.
 	Archives map[string]string `json:"archives,omitempty"`
+	// Database records where a SQLite export belongs on restore (S543).
+	// Absent for server-database runs and for runs from earlier versions,
+	// which restore as they always did.
+	Database *DatabaseRecord `json:"database,omitempty"`
+}
+
+// DatabaseRecord ties a run's SQLite snapshot (Entry) to the file tree
+// (Tree, an entry) holding the live database at Path, relative to that
+// tree: restore puts the snapshot over the restored live file.
+type DatabaseRecord struct {
+	Entry string `json:"entry"`
+	Tree  string `json:"tree"`
+	Path  string `json:"path"`
 }
 
 // Format returns the run's format version, defaulting old manifests to

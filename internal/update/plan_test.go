@@ -1,6 +1,9 @@
 package update
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"strings"
 	"testing"
 
@@ -8,13 +11,37 @@ import (
 	"homestead/internal/exposure"
 )
 
+// fakeDigest is a stable stand-in digest for an image reference.
+func fakeDigest(image string) string {
+	sum := sha256.Sum256([]byte(image))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// pin renders an image the way the catalog writes it: tag plus digest.
+func pin(image string) string { return image + "@" + fakeDigest(image) }
+
+// fakeResolver resolves any tag to its fakeDigest, with no network, and
+// fails for images listed in fail.
+type fakeResolver struct {
+	fail  map[string]error
+	asked []string
+}
+
+func (f *fakeResolver) ResolveDigest(image string) (string, error) {
+	f.asked = append(f.asked, image)
+	if err := f.fail[image]; err != nil {
+		return "", err
+	}
+	return fakeDigest(image), nil
+}
+
 func planManifest() catalog.Manifest {
 	return catalog.Manifest{
 		Name: "photos", Version: "1.0.0", Title: "Photos", Blurb: "Photos.",
 		Description: "Photos.", Category: "media", Icon: "mdi:image",
 		Services: []catalog.Service{
-			{Name: "web", Image: "example/web:2.1.0"},
-			{Name: "worker", Image: "example/worker:1.0.0"},
+			{Name: "web", Image: pin("example/web:2.1.0")},
+			{Name: "worker", Image: pin("example/worker:1.0.0")},
 		},
 		Requirements: catalog.Requirements{MemoryMB: 64},
 		Exposure: exposure.PackageExposure{Package: "photos", Endpoints: []exposure.EndpointExposure{
@@ -27,12 +54,12 @@ func planManifest() catalog.Manifest {
 func TestPlanUpdate(t *testing.T) {
 	running := map[string]string{
 		"web":    "example/web:1.9.0",
-		"worker": "example/worker:1.0.0",
+		"worker": pin("example/worker:1.0.0"),
 	}
 	registry := map[string][]string{
 		"web": {"2.2.0", "2.1.0"},
 	}
-	plan, err := PlanUpdate(planManifest(), running, registry)
+	plan, err := PlanUpdate(planManifest(), running, registry, &fakeResolver{})
 	if err != nil {
 		t.Fatalf("PlanUpdate: %v", err)
 	}
@@ -41,7 +68,7 @@ func TestPlanUpdate(t *testing.T) {
 	}
 	move := plan.Services[0]
 	if move.Service != "web" || move.Current != "example/web:1.9.0" ||
-		move.Target != "example/web:2.2.0" || move.Source != SourceRegistry {
+		move.Target != pin("example/web:2.2.0") || move.Digest != fakeDigest("example/web:2.2.0") || move.Source != SourceRegistry {
 		t.Fatalf("move = %+v", move)
 	}
 	if !plan.Backup || !strings.Contains(plan.BackupWhy, "backup paths") {
@@ -58,17 +85,17 @@ func TestPlanUpdate(t *testing.T) {
 func TestPlanUpdateManifestPin(t *testing.T) {
 	// Silent registries fall back to manifest pins.
 	plan, err := PlanUpdate(planManifest(),
-		map[string]string{"web": "example/web:1.0.0", "worker": "example/worker:1.0.0"}, nil)
+		map[string]string{"web": "example/web:1.0.0", "worker": pin("example/worker:1.0.0")}, nil, nil)
 	if err != nil {
 		t.Fatalf("PlanUpdate: %v", err)
 	}
-	if len(plan.Services) != 1 || plan.Services[0].Target != "example/web:2.1.0" ||
+	if len(plan.Services) != 1 || plan.Services[0].Target != pin("example/web:2.1.0") ||
 		plan.Services[0].Source != SourceManifest {
 		t.Fatalf("services = %+v", plan.Services)
 	}
 	// Current everything plans cleanly empty.
 	plan, err = PlanUpdate(planManifest(),
-		map[string]string{"web": "example/web:2.1.0", "worker": "example/worker:1.0.0"}, nil)
+		map[string]string{"web": pin("example/web:2.1.0"), "worker": pin("example/worker:1.0.0")}, nil, nil)
 	if err != nil {
 		t.Fatalf("PlanUpdate: %v", err)
 	}
@@ -84,7 +111,7 @@ func TestPlanUpdateMajorWarning(t *testing.T) {
 	manifest := planManifest()
 	manifest.Database = &catalog.DatabaseBackup{Service: "worker", Kind: catalog.DatabaseSQLite, Path: "db.sqlite"}
 	plan, err := PlanUpdate(manifest,
-		map[string]string{"web": "example/web:1.9.0", "worker": "example/worker:1.0.0"}, nil)
+		map[string]string{"web": "example/web:1.9.0", "worker": pin("example/worker:1.0.0")}, nil, nil)
 	if err != nil {
 		t.Fatalf("PlanUpdate: %v", err)
 	}
@@ -95,7 +122,7 @@ func TestPlanUpdateMajorWarning(t *testing.T) {
 	if !strings.Contains(plan.BackupWhy, "database") {
 		t.Fatalf("backup why = %q", plan.BackupWhy)
 	}
-	if _, err := PlanUpdate(catalog.Manifest{}, nil, nil); err == nil {
+	if _, err := PlanUpdate(catalog.Manifest{}, nil, nil, nil); err == nil {
 		t.Fatal("planned invalid manifest")
 	}
 }
@@ -104,21 +131,21 @@ func TestPlanUpdateMajorWarning(t *testing.T) {
 // release's variant, not the base image and not a stale variant.
 func TestPlanUpdateKeepsGPUVariant(t *testing.T) {
 	manifest := planManifest()
-	manifest.Services[0].Image = "example/web:2.1.0"
+	manifest.Services[0].Image = pin("example/web:2.1.0")
 	manifest.Services[0].GPU = catalog.GPUCompute
 	manifest.Services[0].GPUImages = map[string]string{
-		catalog.VendorNVIDIA: "example/web:2.1.0-cuda",
-		catalog.VendorAMD:    "example/web:2.1.0-rocm",
+		catalog.VendorNVIDIA: pin("example/web:2.1.0-cuda"),
+		catalog.VendorAMD:    pin("example/web:2.1.0-rocm"),
 	}
 	running := func(image string) map[string]string {
-		return map[string]string{"web": image, "worker": "example/worker:1.0.0"}
+		return map[string]string{"web": image, "worker": pin("example/worker:1.0.0")}
 	}
 	for current, want := range map[string]string{
-		"example/web:1.0.0-cuda": "example/web:2.1.0-cuda",
-		"example/web:1.0.0-rocm": "example/web:2.1.0-rocm",
-		"example/web:1.0.0":      "example/web:2.1.0",
+		"example/web:1.0.0-cuda": pin("example/web:2.1.0-cuda"),
+		"example/web:1.0.0-rocm": pin("example/web:2.1.0-rocm"),
+		"example/web:1.0.0":      pin("example/web:2.1.0"),
 	} {
-		plan, err := PlanUpdate(manifest, running(current), nil)
+		plan, err := PlanUpdate(manifest, running(current), nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -127,14 +154,57 @@ func TestPlanUpdateKeepsGPUVariant(t *testing.T) {
 		}
 	}
 	// A current variant plans nothing.
-	plan, err := PlanUpdate(manifest, running("example/web:2.1.0-cuda"), nil)
+	plan, err := PlanUpdate(manifest, running(pin("example/web:2.1.0-cuda")), nil, nil)
 	if err != nil || len(plan.Services) != 0 {
 		t.Fatalf("current variant = %+v %v", plan.Services, err)
 	}
 	// A newer registry release stays in the variant family.
-	plan, err = PlanUpdate(manifest, running("example/web:2.1.0-cuda"),
-		map[string][]string{"web": {"2.2.0", "2.2.0-cuda", "2.2.0-rocm"}})
-	if err != nil || len(plan.Services) != 1 || plan.Services[0].Target != "example/web:2.2.0-cuda" {
+	plan, err = PlanUpdate(manifest, running(pin("example/web:2.1.0-cuda")),
+		map[string][]string{"web": {"2.2.0", "2.2.0-cuda", "2.2.0-rocm"}}, &fakeResolver{})
+	if err != nil || len(plan.Services) != 1 || plan.Services[0].Target != pin("example/web:2.2.0-cuda") {
 		t.Fatalf("registry = %+v %v", plan.Services, err)
 	}
 }
+
+// ADR-068: a tag the registry offers is pinned by the digest resolved at
+// plan time, and the plan carries that exact reference.
+func TestPlanUpdateResolvesDigest(t *testing.T) {
+	resolver := &fakeResolver{}
+	plan, err := PlanUpdate(planManifest(),
+		map[string]string{"web": pin("example/web:2.1.0"), "worker": pin("example/worker:1.0.0")},
+		map[string][]string{"web": {"2.2.0"}}, resolver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resolver.asked) != 1 || resolver.asked[0] != "example/web:2.2.0" {
+		t.Fatalf("resolver asked %v", resolver.asked)
+	}
+	move := plan.Services[0]
+	if move.Target != "example/web:2.2.0@"+fakeDigest("example/web:2.2.0") || move.Digest != fakeDigest("example/web:2.2.0") {
+		t.Fatalf("move = %+v", move)
+	}
+}
+
+func TestPlanUpdateRefusesWhenDigestCannotBeResolved(t *testing.T) {
+	running := map[string]string{"web": pin("example/web:2.1.0"), "worker": pin("example/worker:1.0.0")}
+	registry := map[string][]string{"web": {"2.2.0"}}
+	failing := &fakeResolver{fail: map[string]error{"example/web:2.2.0": errors.New("registry status 503")}}
+	_, err := PlanUpdate(planManifest(), running, registry, failing)
+	var refused *RefusedError
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "cannot resolve a digest") || !strings.Contains(err.Error(), "503") {
+		t.Fatalf("err = %v", err)
+	}
+	// No resolver at all never falls back to the bare tag.
+	if _, err := PlanUpdate(planManifest(), running, registry, nil); !errors.As(err, &refused) {
+		t.Fatalf("nil resolver err = %v", err)
+	}
+	// A malformed digest from a resolver is refused too.
+	bad := badResolver{}
+	if _, err := PlanUpdate(planManifest(), running, registry, bad); !errors.As(err, &refused) {
+		t.Fatalf("bad digest err = %v", err)
+	}
+}
+
+type badResolver struct{}
+
+func (badResolver) ResolveDigest(string) (string, error) { return "sha256:short", nil }

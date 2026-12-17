@@ -32,10 +32,10 @@ type peopleHandlers struct {
 	svc *people.Service
 }
 
-func (s *Server) mountPeople(c SSOConfig, m *sso.Manager, client func() *http.Client, record func(actor, action, outcome, detail string)) {
+func (s *Server) mountPeople(c SSOConfig, m *sso.Manager, client func() *http.Client, record func(actor, action, outcome, detail string), recordStrict func(actor, action, outcome, detail string) error) {
 	h := &peopleHandlers{s: s, m: m, cfg: c}
 	h.svc = &people.Service{
-		DB: c.Store.DB(), Audit: record, Now: c.Now, Purge: c.Purge,
+		DB: c.Store.DB(), Audit: record, AuditReveal: recordStrict, Now: c.Now, Purge: c.Purge,
 		API: func() (*sso.API, error) {
 			spec, ok, err := m.Config()
 			if err != nil {
@@ -75,6 +75,20 @@ func (s *Server) mountPeople(c SSOConfig, m *sso.Manager, client func() *http.Cl
 				return err
 			}
 			return appsso.RemoveNextcloudAdmin(ctx, m.Name+"-"+m.SSO.OIDC.Service, username, email)
+		},
+		BlockAppLogin: func(ctx context.Context, app, username, email string, blocked bool) error {
+			container, ok, err := giteaContainer(c, app)
+			if err != nil || !ok {
+				return err
+			}
+			return appsso.SetGiteaLoginBlocked(ctx, container, username, email, blocked)
+		},
+		LoginState: func(ctx context.Context, app, username, email string) (string, error) {
+			container, ok, err := giteaContainer(c, app)
+			if err != nil || !ok {
+				return appsso.GiteaNoAccount, err
+			}
+			return appsso.GiteaLoginState(ctx, container, username, email)
 		},
 		PublicAuthentik: func() string {
 			if spec, ok, err := m.Config(); err == nil && ok {
@@ -165,6 +179,9 @@ func (h *peopleHandlers) fail(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, people.ErrConflict):
 		http.Error(w, err.Error(), http.StatusConflict)
+	case errors.Is(err, people.ErrRevealUnaudited):
+		h.s.log.Error("people credential reveal audit failed; value withheld", "error", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 	case errors.Is(err, people.ErrRefused):
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 	case errors.As(err, &ae), errors.Is(err, sso.ErrUnreachable):
@@ -455,4 +472,25 @@ func (h *peopleHandlers) resolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"revealed": rev})
+}
+
+// giteaContainer returns Gitea's app container when Gitea sign-in is set up
+// (S556). ok is false for any other app and for a Gitea without sign-in:
+// there is then no Authentik-linked account to block.
+func giteaContainer(c SSOConfig, app string) (string, bool, error) {
+	if app != people.GiteaApp {
+		return "", false, nil
+	}
+	if _, on, err := (appsso.Records{DB: c.Store.DB()}).Get(app); err != nil || !on {
+		return "", false, err
+	}
+	entries, err := catalog.Load(c.CatalogDir)
+	if err != nil {
+		return "", false, err
+	}
+	m, err := entries.Get(app)
+	if err != nil || m.SSO.OIDC == nil {
+		return "", false, err
+	}
+	return m.Name + "-" + m.SSO.OIDC.Service, true, nil
 }

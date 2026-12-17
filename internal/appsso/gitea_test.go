@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -42,7 +43,7 @@ func realGitea(t *testing.T) catalog.Manifest {
 func TestGiteaSignInPinnedToVerifiedVersion(t *testing.T) {
 	m := realGitea(t)
 	image := m.Services[0].Image
-	if m.Version != giteaSignInVerified || !strings.HasSuffix(image, ":"+giteaSignInVerified) {
+	if m.Version != giteaSignInVerified || !strings.Contains(image, ":"+giteaSignInVerified+"@") {
 		t.Fatalf("gitea is %s (%s) but its Authentik sign-in script (the inline onapply/onoff script in catalog/gitea.yaml) "+
 			"was verified against %s. Before bumping: re-verify the login_source table and columns in /data/gitea/gitea.db, "+
 			"the oauth2.Source JSON fields (models/auth, services/auth/source/oauth2), `gitea --version` and when Gitea registers OAuth providers, "+
@@ -295,5 +296,68 @@ func TestGiteaApplyKeepsSecretInTheFile(t *testing.T) {
 	override, _ = os.ReadFile(filepath.Join(dir, catalog.OverrideFileName))
 	if strings.Contains(string(override), "GITEA_OIDC_ISSUER") || strings.Contains(string(override), "SSL_CERT_FILE") || strings.Contains(string(override), "ENABLE_AUTO_REGISTRATION") {
 		t.Fatalf("off keeps wiring:\n%s", override)
+	}
+}
+
+// TestGiteaBlockPinnedToVerifiedVersion: the sign-in block script (S556)
+// writes Gitea's user table, an internal schema, so it is pinned like the
+// sign-in script.
+func TestGiteaBlockPinnedToVerifiedVersion(t *testing.T) {
+	m := realGitea(t)
+	if m.Version != GiteaVerified {
+		t.Fatalf("gitea is %s but the S556 sign-in block script (giteaBlockScript in gitea_block.go) was verified against %s. "+
+			"Before bumping: re-verify the user.prohibit_login column and what Gitea checks it for, then set GiteaVerified.", m.Version, GiteaVerified)
+	}
+}
+
+func TestGiteaBlockRunsAsGitUserWithNoSecretOnArgv(t *testing.T) {
+	var got []string
+	var gotUser string
+	old := execIn
+	t.Cleanup(func() { execIn = old })
+	execIn = func(_ context.Context, c, user, stdin string, args ...string) (string, error) {
+		gotUser = user
+		got = append([]string{c}, args...)
+		return "blocked\n", nil
+	}
+	if err := SetGiteaLoginBlocked(context.Background(), "gitea-gitea", "O'Ada", "ada@example.test", true); err != nil {
+		t.Fatal(err)
+	}
+	if gotUser != "git" || got[0] != "gitea-gitea" || got[len(got)-3] != "block" || got[len(got)-2] != "O'Ada" {
+		t.Fatalf("user %q argv %q", gotUser, got)
+	}
+	if err := SetGiteaLoginBlocked(context.Background(), "gitea-gitea", "ada", "", false); err != nil || got[len(got)-3] != "unblock" {
+		t.Fatalf("%v %q", err, got)
+	}
+	execIn = func(context.Context, string, string, string, ...string) (string, error) { return "open\n", nil }
+	if s, err := GiteaLoginState(context.Background(), "gitea-gitea", "ada", ""); err != nil || s != GiteaOpen {
+		t.Fatalf("%q %v", s, err)
+	}
+	execIn = func(context.Context, string, string, string, ...string) (string, error) { return "?", nil }
+	if _, err := GiteaLoginState(context.Background(), "gitea-gitea", "ada", ""); err == nil {
+		t.Fatal("an unknown answer must be an error")
+	}
+	execIn = func(context.Context, string, string, string, ...string) (string, error) {
+		return "", errors.New("down")
+	}
+	if err := SetGiteaLoginBlocked(context.Background(), "gitea-gitea", "ada", "", true); err == nil {
+		t.Fatal("a failed exec must be an error")
+	}
+}
+
+// The script names only Authentik-linked accounts, never local ones.
+func TestGiteaBlockScriptOnlyTouchesAuthentikLinkedAccounts(t *testing.T) {
+	for _, want := range []string{"JOIN external_login_user", "s.name='authentik' AND s.type=6", "VERIFIED=" + GiteaVerified} {
+		if !strings.Contains(giteaBlockScript, want) {
+			t.Errorf("script lacks %q", want)
+		}
+	}
+}
+
+func TestGiteaBlockScriptParses(t *testing.T) {
+	cmd := exec.Command("sh", "-n")
+	cmd.Stdin = strings.NewReader(giteaBlockScript)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("script does not parse: %v\n%s", err, out)
 	}
 }

@@ -67,7 +67,7 @@ func TestActualBudgetRoutinePinnedToVerifiedVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Version != ActualBudgetVerified || !strings.HasSuffix(m.Services[0].Image, ":"+ActualBudgetVerified) {
+	if m.Version != ActualBudgetVerified || !strings.Contains(m.Services[0].Image, ":"+ActualBudgetVerified+"@") {
 		t.Fatalf("actual-budget is %s but its owner routine was verified against %s. Before bumping: re-check the users and files tables (account-db, multiuser migration) and loginWithOpenIdFinalize in the image, then update ActualBudgetVerified (S447).", m.Version, ActualBudgetVerified)
 	}
 	if m.FirstRun == nil || m.FirstRun.Routine != catalog.FirstRunActualBudget {

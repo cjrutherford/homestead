@@ -260,4 +260,17 @@ describe('Catalog', () => {
     fixture.detectChanges();
     expect(text()).toContain('Cannot reach the appliance. Check that homestead-server is running');
   });
+
+  it('warns on an installed app whose sign-in is open and links the re-plan (S552)', () => {
+    load([
+      { ...PACKAGES[1], name: 'immich', title: 'Immich', sign_in_open: true },
+      { ...PACKAGES[1], name: 'gitea', title: 'Gitea' },
+    ]);
+    const warnings = (fixture.nativeElement as HTMLElement).querySelectorAll('[data-sign-in-open]');
+    expect(warnings.length).toBe(1);
+    expect(warnings[0].textContent).toContain('open to everyone with an Authentik account');
+    const link = warnings[0].querySelector('a')!;
+    expect(link.textContent).toContain('Re-plan sign-in');
+    expect(link.getAttribute('href')).toBe('/admin/catalog/immich?replan=sign-in');
+  });
 });

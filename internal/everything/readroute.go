@@ -110,7 +110,6 @@ func clientAddr(r *http.Request, trusted []*net.IPNet) string {
 
 // rateWindow is a one minute sliding window of weighted hits.
 type rateWindow struct {
-	mu   sync.Mutex
 	hits map[string][]rateHit
 }
 
