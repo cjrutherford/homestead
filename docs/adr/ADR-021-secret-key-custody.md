@@ -1,6 +1,7 @@
 # Secret Key Custody and Re-key
 
 ## Status
+
 Accepted
 
 Accepted by the owner on 2026-10-11.
@@ -102,3 +103,7 @@ container variables build on this store.
   but no usable key file does; it never mints a key over ciphertext.
 - Implementation must preserve this boundary.
 - Changes require a superseding ADR.
+
+## Amended by ADR-066
+
+Secret rows are sealed with their name as AES-GCM additional data, and existing rows are re-sealed once at start (ADR-066).
