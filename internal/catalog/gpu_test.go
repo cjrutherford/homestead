@@ -77,7 +77,9 @@ func TestComposeGPUGolden(t *testing.T) {
 	if !strings.Contains(vaapi, want) || strings.Contains(vaapi, "deploy:") {
 		t.Fatalf("vaapi compose:\n%s", vaapi)
 	}
-	if gen(accel.Acceleration{Kind: accel.VAAPI, Devices: []string{"/dev/dri/renderD128"}}) != gen(accel.Acceleration{Kind: accel.VAAPI, Devices: []string{"/dev/dri/renderD128"}}) {
+	first := gen(accel.Acceleration{Kind: accel.VAAPI, Devices: []string{"/dev/dri/renderD128"}})
+	second := gen(accel.Acceleration{Kind: accel.VAAPI, Devices: []string{"/dev/dri/renderD128"}})
+	if first != second {
 		t.Fatal("output must be deterministic")
 	}
 	none := gen(accel.Acceleration{Kind: accel.None})

@@ -416,30 +416,6 @@ func (c *Client) postJSON(ctx context.Context, url string, signed []byte) (int, 
 	return resp.StatusCode, resp.Header.Get("Replay-Nonce"), resp.Header.Get("Location"), raw, resp.Header.Get("Retry-After"), nil
 }
 
-// get fetches an ACME resource (authorizations poll unsigned GETs).
-func (c *Client) get(ctx context.Context, url string, out any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return fmt.Errorf("cert: acme get request: %w", err)
-	}
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return fmt.Errorf("cert: acme get: %w", err)
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return fmt.Errorf("cert: acme get read: %w", err)
-	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("cert: acme get %s: status %s", url, resp.Status)
-	}
-	if err := json.Unmarshal(raw, out); err != nil {
-		return fmt.Errorf("cert: acme get decode: %w", err)
-	}
-	return nil
-}
-
 // pollAuthz waits for one authorization to leave pending, polling the
 // URL with POST-as-GET until ctx ends. Invalid authorizations report the
 // challenge error, never a bare status.

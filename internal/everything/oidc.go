@@ -231,8 +231,16 @@ func parseJWK(k jwk) (crypto.PublicKey, error) {
 		if e1 != nil || e2 != nil {
 			return nil, errors.New("bad ec key")
 		}
-		pub := &ecdsa.PublicKey{Curve: elliptic.P256(), X: new(big.Int).SetBytes(x), Y: new(big.Int).SetBytes(y)}
-		if !pub.Curve.IsOnCurve(pub.X, pub.Y) {
+		xi, yi := new(big.Int).SetBytes(x), new(big.Int).SetBytes(y)
+		if xi.BitLen() > 256 || yi.BitLen() > 256 {
+			return nil, errors.New("ec point not on curve")
+		}
+		raw := make([]byte, 65)
+		raw[0] = 4
+		xi.FillBytes(raw[1:33])
+		yi.FillBytes(raw[33:])
+		pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), raw)
+		if err != nil {
 			return nil, errors.New("ec point not on curve")
 		}
 		return pub, nil

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Security: Homestead now builds with Go 1.26.12 and golang.org/x/net 0.64.0, fixing 18 Go standard library advisories the code reached (net/http, crypto/tls, crypto/x509, html/template and others) and 7 x/net advisories it did not, including in the Everything bridge image. Release and CI builds take the Go version from `go.mod`, and CI now fails on known reachable vulnerabilities and runs every night.
 - Fixed: the certificate tests no longer fail once the calendar passes their test certificates' expiry; certificate placement now checks expiry with the same clock that issued the certificate.
 
 ## 0.0.9

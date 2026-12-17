@@ -16,7 +16,7 @@ jobs:
         run: test "${GITHUB_REF_NAME}" = "v$(cat VERSION)"
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.26"
+          go-version-file: go.mod
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -24,6 +24,7 @@ jobs:
         with:
           version: 12.9.1
       - run: make lint
+      - run: make vulncheck
       - run: make lint-scripts
       - run: make build
       - run: make test

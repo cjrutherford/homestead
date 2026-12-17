@@ -21,7 +21,7 @@ func cwaManifest() catalog.Manifest {
 
 // stubSteps runs a routine against scripted container replies and checks
 // the password only ever travels on stdin.
-func stubSteps(t *testing.T, container, program string, m catalog.Manifest, replies ...string) (Result, error, memSecrets, int) {
+func stubSteps(t *testing.T, container, program string, m catalog.Manifest, replies ...string) (Result, memSecrets, int, error) {
 	t.Helper()
 	old, tries, pause := execIn, Tries, Pause
 	t.Cleanup(func() { execIn, Tries, Pause = old, tries, pause })
@@ -47,22 +47,22 @@ func stubSteps(t *testing.T, container, program string, m catalog.Manifest, repl
 	}
 	secrets := memSecrets{}
 	res, err := Run(context.Background(), m, secrets)
-	return res, err, secrets, calls
+	return res, secrets, calls, err
 }
 
 func TestMealieFirstRunWaitsThenReplacesSeededLogin(t *testing.T) {
-	res, err, secrets, calls := stubSteps(t, "mealie-mealie", "python3", mealieManifest(), "", `{"state":"waiting","detail":"Mealie is not answering yet"}`, `{"state":"created"}`)
+	res, secrets, calls, err := stubSteps(t, "mealie-mealie", "python3", mealieManifest(), "", `{"state":"waiting","detail":"Mealie is not answering yet"}`, `{"state":"created"}`)
 	if err != nil || res != Created || calls != 3 || len(secrets["app_mealie_admin_password"]) < 30 {
 		t.Fatalf("res %q calls %d err %v", res, calls, err)
 	}
 }
 
 func TestMealieFirstRunLeavesChangedAccountAndSaysWhatStaysOpen(t *testing.T) {
-	res, err, _, _ := stubSteps(t, "mealie-mealie", "python3", mealieManifest(), `{"state":"ready","detail":"changed"}`)
+	res, _, _, err := stubSteps(t, "mealie-mealie", "python3", mealieManifest(), `{"state":"ready","detail":"changed"}`)
 	if err != nil || res != Ready {
 		t.Fatalf("res %q err %v", res, err)
 	}
-	_, err, _, _ = stubSteps(t, "mealie-mealie", "python3", mealieManifest(), `{"state":"failed","detail":"Mealie refused the new password"}`)
+	_, _, _, err = stubSteps(t, "mealie-mealie", "python3", mealieManifest(), `{"state":"failed","detail":"Mealie refused the new password"}`)
 	if err == nil || !strings.Contains(err.Error(), "MyPassword") || !strings.Contains(err.Error(), "refused") {
 		t.Fatalf("err = %v", err)
 	}
@@ -97,15 +97,15 @@ func TestMealieRoutinePinnedToVerifiedVersion(t *testing.T) {
 }
 
 func TestCWAFirstRunReplacesSeededPasswordAndName(t *testing.T) {
-	res, err, secrets, calls := stubSteps(t, "calibre-web-automated-calibre-web-automated", "/lsiopy/bin/python", cwaManifest(), "", `{"state":"waiting","detail":"the application database does not exist yet"}`, `{"state":"created"}`)
+	res, secrets, calls, err := stubSteps(t, "calibre-web-automated-calibre-web-automated", "/lsiopy/bin/python", cwaManifest(), "", `{"state":"waiting","detail":"the application database does not exist yet"}`, `{"state":"created"}`)
 	if err != nil || res != Created || calls != 3 || len(secrets["app_calibre_web_automated_admin_password"]) < 30 {
 		t.Fatalf("res %q calls %d err %v keys %v", res, calls, err, secrets)
 	}
-	res, err, _, _ = stubSteps(t, "calibre-web-automated-calibre-web-automated", "/lsiopy/bin/python", cwaManifest(), `{"state":"ready"}`)
+	res, _, _, err = stubSteps(t, "calibre-web-automated-calibre-web-automated", "/lsiopy/bin/python", cwaManifest(), `{"state":"ready"}`)
 	if err != nil || res != Ready {
 		t.Fatalf("res %q err %v", res, err)
 	}
-	_, err, _, _ = stubSteps(t, "calibre-web-automated-calibre-web-automated", "/lsiopy/bin/python", cwaManifest(), `{"state":"failed","detail":"table user lacks column name"}`)
+	_, _, _, err = stubSteps(t, "calibre-web-automated-calibre-web-automated", "/lsiopy/bin/python", cwaManifest(), `{"state":"failed","detail":"table user lacks column name"}`)
 	if err == nil || !strings.Contains(err.Error(), "admin123") || !strings.Contains(err.Error(), "lacks column") {
 		t.Fatalf("err = %v", err)
 	}

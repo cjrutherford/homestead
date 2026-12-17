@@ -63,16 +63,6 @@ func (f *fakeDB) install(t *testing.T) {
 	t.Cleanup(func() { dbExec = old })
 }
 
-func (f *fakeDB) alters() []string {
-	var out []string
-	for _, c := range f.calls {
-		if c.args[0] == "psql" {
-			out = append(out, alterRE.FindStringSubmatch(c.stdin)[1])
-		}
-	}
-	return out
-}
-
 // stubComposeFail records compose calls; failOn names a subcommand to
 // fail once.
 func stubComposeFail(t *testing.T, failOn string, times int) *[][]string {

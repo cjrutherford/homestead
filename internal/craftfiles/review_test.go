@@ -79,7 +79,8 @@ func TestUpstreamTrustsInternalCARoot(t *testing.T) {
 		t.Fatalf("internal CA root not trusted: %v", err)
 	}
 	resp.Body.Close()
-	if up.Client() != up.Client() {
+	c1, c2 := up.Client(), up.Client()
+	if c1 != c2 {
 		t.Fatal("client rebuilt without a CA change")
 	}
 }

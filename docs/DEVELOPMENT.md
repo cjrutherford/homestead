@@ -6,7 +6,7 @@ S002 repository bootstrap. Toolchains and layout for local development.
 
 | Tool | Required | Notes |
 |------|----------|-------|
-| Go | 1.26+ | `go build`, `go test`, `go vet` — no external Go dependencies yet (stdlib only) |
+| Go | 1.26.12+ (`toolchain` in `go.mod`; `GOTOOLCHAIN=auto` fetches it) | `go build`, `go test`, `go vet`; `make lint` and `make vulncheck` fetch pinned staticcheck and govulncheck with `go run` (network on first use) |
 | Node.js | ≥ 22.22.3 (24 LTS recommended) | Angular 22 requirement; older Node cannot run the dashboard toolchain |
 | pnpm | 12.x (pinned `pnpm@12.9.1` via `packageManager`) | Dashboard package manager; `corepack prepare pnpm --activate` or standalone |
 | Python | 3.x | Constitution/ADR/bootstrap conformance tests in `tests/` |
@@ -44,7 +44,8 @@ make test               # all tests: Python conformance + go test ./...
 make test-py            # Python conformance tests only
 make test-go            # go test ./... only
 make build              # go build ./...
-make lint               # gofmt check + go vet (S002 lint baseline)
+make lint               # staticcheck (staticcheck.conf) + gofmt check + go vet (S002, S532)
+make vulncheck          # govulncheck: fails if the code reaches a known Go/module vulnerability (S532)
 make dashboard-install  # pnpm install --frozen-lockfile in dashboard/
 make dashboard-build    # ng production build in dashboard/
 make check              # lint + build + test
@@ -2843,8 +2844,11 @@ per-service `environment:` map; a variable may not be both.
 - **Go module path is `homestead`** (bare). No VCS remote exists in the planning
   packet, so no org URL is claimed. When a remote is chosen, rename the module in
   `go.mod` plus the `homestead/internal/...` import prefixes (one mechanical change).
-- **Lint baseline is `gofmt` + `go vet`.** Adopting `golangci-lint` (or another
-  aggregator) belongs to a later slice; do not add ad-hoc linters per slice.
+- **Lint baseline is `staticcheck` + `gofmt` + `go vet`; `govulncheck` gates CI** (S532).
+  Both tools run pinned through `go run`, so they add nothing to `go.mod`. The
+  staticcheck checks are in `staticcheck.conf`; do not add ad-hoc linters per slice.
+  CI also runs nightly (06:17 UTC) so date-dependent tests and newly published
+  vulnerabilities fail within a day without a commit.
 - **Direct Go dependencies need an owning slice** (ADR-001): `modernc.org/sqlite`
   (S013, pure Go — cgo drivers would break the static daemon),
   `gopkg.in/yaml.v3` (S014, pure Go), and `golang.org/x/crypto` (S020 bcrypt,

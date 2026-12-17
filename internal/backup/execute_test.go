@@ -23,7 +23,7 @@ func seedTreeRun(t *testing.T, dest, live string) (RestorePlan, string) {
 	if err := os.WriteFile(filepath.Join(root, "db.sqlite"), []byte("db-bytes"), 0o600); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	runs, err := ListRuns(dest, "photos")
+	_, err := ListRuns(dest, "photos")
 	if err != nil {
 		t.Fatalf("ListRuns: %v", err)
 	}
@@ -41,7 +41,7 @@ func seedTreeRun(t *testing.T, dest, live string) (RestorePlan, string) {
 	if err := os.WriteFile(filepath.Join(dest, "photos", "20261008T120000Z", "backup.json"), raw, 0o644); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	runs, err = ListRuns(dest, "photos")
+	runs, err := ListRuns(dest, "photos")
 	if err != nil {
 		t.Fatalf("ListRuns: %v", err)
 	}

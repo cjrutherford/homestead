@@ -658,7 +658,7 @@ func handleCatalogInstall(s *Server, st *store.Store, catalogDir string, runner 
 				return
 			}
 			pub := body.Setup.Public
-			if access.Mode == "managed" && strings.ToLower(strings.TrimSpace(body.PublicName)) != strings.ToLower(strings.TrimSpace(pub.Hostname)) {
+			if access.Mode == "managed" && !strings.EqualFold(strings.TrimSpace(body.PublicName), strings.TrimSpace(pub.Hostname)) {
 				http.Error(w, "the public name and sign-in review must match", http.StatusConflict)
 				return
 			}

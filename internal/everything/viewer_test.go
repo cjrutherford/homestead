@@ -328,7 +328,7 @@ var hostileHTML = []string{
 	`<div style="background:url(javascript:alert(1))">x</div>`, `<form action=//x><input name=a></form>`, `<meta http-equiv=refresh content="0;url=//x">`,
 	`<base href="//evil/">`, `<link rel=stylesheet href=//x>`, `<math><mi xlink:href="javascript:alert(1)">x</mi></math>`,
 	`<!--<script>alert(1)</script>-->`, `<![CDATA[<script>alert(1)</script>]]>`, `<p<script>alert(1)</script>>`, `<div/onclick=alert(1)>x</div>`,
-	"<b>\xff\xfe\xc0\xaf bad utf8 \xed\xa0\x80</b>", "text ‮ reversed \x00 nul \x1b[31m", `&lt;script&gt;alert(1)&lt;/script&gt;`,
+	"<b>\xff\xfe\xc0\xaf bad utf8 \xed\xa0\x80</b>", "text \u202e reversed \x00 nul \x1b[31m", `&lt;script&gt;alert(1)&lt;/script&gt;`,
 	`&#60;script&#62;alert(1)&#60;/script&#62;`, `<textarea><script>alert(1)</script></textarea>`, `<noscript><img src=x onerror=alert(1)></noscript>`,
 	`<template><script>alert(1)</script></template>`, `<plaintext><script>alert(1)</script>`, `</div></div></p></li></ul></a>`, `<li>a<li>b<li>c`, `<p>a<p>b`,
 	`<table><tr><td>1<td>2<tr><td>3</table>`, strings.Repeat("<div>", 100000), strings.Repeat("<b>", 100000) + "x", strings.Repeat("<ul><li>", 50000),

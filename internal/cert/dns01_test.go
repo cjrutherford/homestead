@@ -40,7 +40,6 @@ type acmeDouble struct {
 	triggered bool
 	authed    bool
 	terms     string
-	badNonce  bool
 	// certNonceRejects makes the next N certificate downloads answer
 	// badNonce (Pebble rejects a share of nonces on purpose).
 	certNonceRejects int
@@ -307,12 +306,6 @@ func (d *acmeDouble) clock() time.Time {
 	return time.Now()
 }
 
-// leafForCSR issues a real leaf for the CSR's public key and names,
-// signed by a throwaway CA, so placement can prove the key matches.
-func leafForCSR(t *testing.T, der []byte) []byte {
-	return leafForCSRAt(t, der, time.Now())
-}
-
 func leafForCSRAt(t *testing.T, der []byte, now time.Time) []byte {
 	t.Helper()
 	csr, err := x509.ParseCertificateRequest(der)
@@ -336,24 +329,6 @@ func leafForCSRAt(t *testing.T, der []byte, now time.Time) []byte {
 	}
 	return append(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leafDER}),
 		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})...)
-}
-
-// testChain mints a throwaway certificate PEM for download tests.
-func testChain(t *testing.T) []byte {
-	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatalf("key: %v", err)
-	}
-	template := x509.Certificate{
-		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "www.example.com"},
-		DNSNames: []string{"www.example.com"},
-	}
-	der, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
-	if err != nil {
-		t.Fatalf("cert: %v", err)
-	}
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 }
 
 func serveACME(t *testing.T, d *acmeDouble) (*Client, string) {
@@ -412,16 +387,6 @@ func openDNS01(t *testing.T, client *Client, provider *scriptDNSProvider) (*DNS0
 		Probe: probe, Interval: time.Millisecond,
 	}, secrets
 }
-
-func errNoSuchHostForTest(name string) error {
-	return &netDNSErrorForTest{name: name}
-}
-
-type netDNSErrorForTest struct{ name string }
-
-func (e *netDNSErrorForTest) Error() string   { return "no such host " + e.name }
-func (e *netDNSErrorForTest) Timeout() bool   { return false }
-func (e *netDNSErrorForTest) Temporary() bool { return false }
 
 func scriptIssuer() Issuer {
 	return Issuer{Name: "test-acme", Type: IssuerACME,
@@ -602,7 +567,7 @@ func TestAccountKeyRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	if back.D.Cmp(key.D) != 0 {
+	if !back.Equal(key) {
 		t.Fatal("key mismatch")
 	}
 	if _, err := ParseAccountKey([]byte("not pem")); err == nil {

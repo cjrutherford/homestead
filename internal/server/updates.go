@@ -435,9 +435,7 @@ func handleUpdatesApply(st *store.Store, catalogDir string, client *docker.Clien
 		req := update.UpdateRequest{
 			Package: name, StackDir: docker.DirFor(name), Store: st,
 		}
-		for _, move := range plan.Services {
-			req.Moves = append(req.Moves, move)
-		}
+		req.Moves = append(req.Moves, plan.Services...)
 		var backupNote string
 		if body.Backup && manifest.Stateless() {
 			// A pre-update backup of a stateless package is skipped, with a

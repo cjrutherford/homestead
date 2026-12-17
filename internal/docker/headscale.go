@@ -81,7 +81,7 @@ log:
 // control endpoint, and LAN-only http servers enrol through S112
 // directly instead of a managed deployment.
 func WriteHeadscaleStack(dir, serverURL string) error {
-	var server overlay.HeadscaleServer = overlay.HeadscaleServer{URL: serverURL}
+	server := overlay.HeadscaleServer{URL: serverURL}
 	if err := server.Validate(); err != nil {
 		return err
 	}

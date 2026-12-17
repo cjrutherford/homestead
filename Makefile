@@ -1,4 +1,4 @@
-.PHONY: guide-build release deb test test-py test-go build lint lint-scripts dashboard-install dashboard-build dashboard-test dashboard-embed install uninstall check
+.PHONY: guide-build release deb test test-py test-go build lint lint-scripts staticcheck vulncheck dashboard-install dashboard-build dashboard-test dashboard-embed install uninstall check
 
 test: test-py test-go
 
@@ -11,9 +11,20 @@ test-go:
 build:
 	go build ./...
 
-lint:
+STATICCHECK_VERSION ?= 2026.1
+GOVULNCHECK_VERSION ?= v1.1.4
+
+lint: staticcheck
 	test -z "$$(gofmt -l cmd internal)"
 	go vet ./...
+
+# S532: checks are configured in staticcheck.conf.
+staticcheck:
+	go run honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) ./...
+
+# S532: fails when the code reaches a known vulnerability in Go or a module.
+vulncheck:
+	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
 lint-scripts:
 	bash -n scripts/acceptance.sh

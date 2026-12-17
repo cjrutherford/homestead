@@ -122,7 +122,9 @@ func scanArchive(file, name string, max int64) error {
 				return fmt.Errorf("%w: more than %d entries", ErrArchive, maxArchiveEntries)
 			}
 			switch hdr.Typeflag {
-			case tar.TypeReg, tar.TypeRegA, tar.TypeDir:
+			// '\x00' is the legacy TypeRegA; Go's reader already maps it to
+			// TypeReg, but keep accepting it defensively.
+			case tar.TypeReg, '\x00', tar.TypeDir:
 			case tar.TypeXGlobalHeader:
 				continue
 			default:

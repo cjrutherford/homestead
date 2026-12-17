@@ -705,15 +705,7 @@ func (b *boundary) logClaimStateError(err error) {
 	}
 }
 
-// report counts a rejection. It only touches memory: the
-// ticker in run flushes counts as one audit entry per route and reason
-// per window, so a polling dashboard cannot flood audit and requests
-// never write audit.
-func (b *boundary) report(pattern, reason string) {
-	b.reportFrom(nil, pattern, reason)
-}
-
-// reportFrom is report for a request: edge requests are counted apart
+// reportFrom counts a rejection for a request: edge requests are counted apart
 // and record the forwarded client addresses (bounded) in the audit entry.
 func (b *boundary) reportFrom(r *http.Request, pattern, reason string) {
 	now := b.now()

@@ -179,12 +179,6 @@ func sameOrigin(r *http.Request, scheme, host string) bool {
 	return true
 }
 
-func (h *Handler) log(msg string, args ...any) {
-	if h.Log != nil {
-		h.Log.Warn("craft files: "+msg, args...)
-	}
-}
-
 // authorize resolves the craft cookie; it answers 401 itself on failure.
 func (h *Handler) authorize(w http.ResponseWriter, r *http.Request) (*Session, bool) {
 	id := edgeFrom(r.Context())

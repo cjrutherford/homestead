@@ -217,14 +217,28 @@ func parseJWKS(body []byte) (map[string]jwk, error) {
 			if err1 != nil || err2 != nil {
 				continue
 			}
-			pub := &ecdsa.PublicKey{Curve: elliptic.P256(), X: new(big.Int).SetBytes(x), Y: new(big.Int).SetBytes(y)}
-			if !pub.Curve.IsOnCurve(pub.X, pub.Y) {
+			pub, err := parseP256Point(x, y)
+			if err != nil {
 				continue
 			}
 			out[k.Kid] = jwk{kid: k.Kid, alg: k.Alg, pub: pub}
 		}
 	}
 	return out, nil
+}
+
+// parseP256Point builds a P-256 public key from JWK coordinates and
+// rejects anything that is not a point on the curve.
+func parseP256Point(x, y []byte) (*ecdsa.PublicKey, error) {
+	xi, yi := new(big.Int).SetBytes(x), new(big.Int).SetBytes(y)
+	if xi.BitLen() > 256 || yi.BitLen() > 256 {
+		return nil, errors.New("ec point not on curve")
+	}
+	raw := make([]byte, 65)
+	raw[0] = 4
+	xi.FillBytes(raw[1:33])
+	yi.FillBytes(raw[33:])
+	return ecdsa.ParseUncompressedPublicKey(elliptic.P256(), raw)
 }
 
 // key returns the verification key for kid, refreshing the JWKS once when
