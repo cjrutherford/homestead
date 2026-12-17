@@ -27,6 +27,11 @@ icon: mdi:bookshelf
 services:
 - name: calibre-web-automated
   image: docker.io/crocodilestick/calibre-web-automated:v4.0.8@sha256:5e00373854247750cc3e4479b492ae09293ff5e06ed10177f226634d97888679
+  # Capabilities (S557, confidence medium): cap_drop ALL. LinuxServer-style s6
+  # init as root; creates abc from PUID/PGID, chowns /config and drops to it
+  # for the web app and the ingest service.
+  hardening:
+    capabilities: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, KILL, NET_BIND_SERVICE, SETPCAP]
   publisher: community
   justification: Single-maintainer project (github.com/crocodilestick/Calibre-Web-Automated, public Dockerfile, amd64 and arm64 manifests, LinuxServer base image); the only image that ships Calibre-Web Automated, which has no upstream-published image elsewhere. ADR-056, S360.
   exposes: web

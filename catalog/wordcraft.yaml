@@ -22,6 +22,8 @@ icon: mdi:file-word-outline
 services:
 - name: wordcraft
   image: homestead/craft-wordcraft:0.7.0
+  # Capabilities (S557, confidence high): cap_drop ALL. nginx image whose USER
+  # is nginx and which listens on 8080; nothing to add back.
   exposes: web
   # The image declares no VOLUME. nginx runs as the unprivileged nginx
   # user with a read-only-capable root and writes only under /tmp (pid

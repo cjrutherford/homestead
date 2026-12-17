@@ -77,6 +77,13 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    # cap_drop ALL (S557): NET_BIND_SERVICE for ports 80/443, DAC_OVERRIDE to
+    # write the data volumes and reach the daemon sockets as root.
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - DAC_OVERRIDE
     ports:
       - "80:80"
       - "443:443"

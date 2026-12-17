@@ -101,6 +101,12 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    # cap_drop ALL (S557): DAC_OVERRIDE to write the config and data
+    # volumes and its unix socket; the listener is port 8080.
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_OVERRIDE
     ports:
       - "8080:8080"
     volumes:

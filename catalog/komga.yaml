@@ -24,6 +24,10 @@ icon: mdi:book-open-page-variant
 services:
 - name: komga
   image: docker.io/gotson/komga:1.29.1@sha256:9fa656e8259bbd75c0f654bdfa91abf2b4813cbf4f40e80eb292495446ffdf1f
+  # Capabilities (S557, confidence medium): cap_drop ALL. Image runs as root
+  # and writes /config; the add-back covers files owned by other users.
+  hardening:
+    capabilities: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
   publisher: upstream
   exposes: web
   containerport: 25600

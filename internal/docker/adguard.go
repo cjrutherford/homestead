@@ -75,6 +75,14 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    # cap_drop ALL (S557): NET_BIND_SERVICE for port 53, NET_RAW for DHCP,
+    # DAC_OVERRIDE to write the work and conf volumes as root.
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - NET_RAW
+      - DAC_OVERRIDE
     ports:
       - "53:53/tcp"
       - "53:53/udp"

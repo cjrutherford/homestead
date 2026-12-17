@@ -24,6 +24,10 @@ icon: mdi:shield-key
 services:
 - name: vaultwarden
   image: vaultwarden/server:1.37.4@sha256:efb3cde962015fcc036b2ea625242248611943b27212ebf4392841fb30fad055
+  # Capabilities (S557, confidence medium): cap_drop ALL. Image runs as root
+  # and its Rocket server listens on port 80 inside the container.
+  hardening:
+    capabilities: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, NET_BIND_SERVICE]
   publisher: upstream
   exposes: web
   containerport: 80

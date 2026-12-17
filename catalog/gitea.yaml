@@ -24,6 +24,11 @@ icon: mdi:git
 services:
 - name: gitea
   image: docker.io/gitea/gitea:28.2.0@sha256:30777c91280d973fa02be48b1ade735bd6859e8f6f7af3b4444d519437852504
+  # Capabilities (S557, confidence medium): cap_drop ALL. Rootful Gitea image:
+  # s6 supervision as root, entrypoint chowns /data and drops to git (SSH is
+  # off, so no SYS_CHROOT).
+  hardening:
+    capabilities: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, KILL, NET_BIND_SERVICE, SETPCAP]
   publisher: upstream
   exposes: web
   containerport: 3000

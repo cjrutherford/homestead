@@ -27,6 +27,10 @@ icon: mdi:monitor-eye
 services:
 - name: uptime-kuma
   image: docker.io/louislam/uptime-kuma:2.5.7@sha256:4b95dbe7ac5343b768f8e04e3035ccd59997872b1a35ab9b0f082d2cc279070e
+  # Capabilities (S557, confidence medium): cap_drop ALL. Image runs as root;
+  # ping monitors open raw sockets, so NET_RAW is added back.
+  hardening:
+    capabilities: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, NET_RAW]
   publisher: upstream
   exposes: web
   containerport: 3001

@@ -94,19 +94,43 @@ type Service struct {
 	Hardening *Hardening `yaml:"hardening,omitempty"`
 }
 
-// Hardening records an owner-visible opt-out from a container hardening
-// default. Every generated service runs with
-// security_opt no-new-privileges unless NoNewPrivileges is false, and
-// opting out needs a written Reason naming the setuid or file-capability
-// behaviour the image depends on.
+// Hardening records the per-service container hardening settings. Every
+// generated service runs with security_opt no-new-privileges (S551) and
+// cap_drop ALL plus the add-back list in Capabilities (S557). Opting out
+// of either default, or adding a dangerous capability, needs a written
+// Reason naming what the image depends on.
 type Hardening struct {
 	// NoNewPrivileges false removes security_opt no-new-privileges:true
 	// from the service. Nil or true keeps it.
 	NoNewPrivileges *bool `yaml:"nonewprivileges,omitempty"`
-	// Reason is required when NoNewPrivileges is false and refused
-	// otherwise.
+	// DropCapabilities false renders neither cap_drop nor cap_add. Nil or
+	// true keeps cap_drop ALL.
+	DropCapabilities *bool `yaml:"dropcapabilities,omitempty"`
+	// Capabilities is the add-back list rendered as cap_add after
+	// cap_drop ALL: Linux capability names, uppercase, without CAP_.
+	Capabilities []string `yaml:"capabilities,omitempty"`
+	// Reason is required when either default is opted out of or a
+	// dangerous capability is listed, and refused otherwise.
 	Reason string `yaml:"reason,omitempty"`
 }
+
+// knownCapabilities is the fixed allow-list of Linux capability names a
+// manifest may add back (capabilities(7), without the CAP_ prefix).
+var knownCapabilities = map[string]bool{
+	"AUDIT_CONTROL": true, "AUDIT_READ": true, "AUDIT_WRITE": true, "BLOCK_SUSPEND": true,
+	"BPF": true, "CHECKPOINT_RESTORE": true, "CHOWN": true, "DAC_OVERRIDE": true,
+	"DAC_READ_SEARCH": true, "FOWNER": true, "FSETID": true, "IPC_LOCK": true,
+	"IPC_OWNER": true, "KILL": true, "LEASE": true, "LINUX_IMMUTABLE": true,
+	"MAC_ADMIN": true, "MAC_OVERRIDE": true, "MKNOD": true, "NET_ADMIN": true,
+	"NET_BIND_SERVICE": true, "NET_BROADCAST": true, "NET_RAW": true, "PERFMON": true,
+	"SETFCAP": true, "SETGID": true, "SETPCAP": true, "SETUID": true, "SYSLOG": true,
+	"SYS_ADMIN": true, "SYS_BOOT": true, "SYS_CHROOT": true, "SYS_MODULE": true,
+	"SYS_NICE": true, "SYS_PACCT": true, "SYS_PTRACE": true, "SYS_RAWIO": true,
+	"SYS_RESOURCE": true, "SYS_TIME": true, "SYS_TTY_CONFIG": true, "WAKE_ALARM": true,
+}
+
+// dangerousCapabilities need a written reason when added back.
+var dangerousCapabilities = map[string]bool{"SYS_ADMIN": true, "NET_ADMIN": true, "SYS_PTRACE": true}
 
 // NoNewPrivilegesOn reports whether the service renders
 // no-new-privileges: true unless it explicitly opts out.
@@ -114,18 +138,47 @@ func (s Service) NoNewPrivilegesOn() bool {
 	return s.Hardening == nil || s.Hardening.NoNewPrivileges == nil || *s.Hardening.NoNewPrivileges
 }
 
+// DropCapabilitiesOn reports whether the service renders cap_drop ALL
+// unless it explicitly opts out.
+func (s Service) DropCapabilitiesOn() bool {
+	return s.Hardening == nil || s.Hardening.DropCapabilities == nil || *s.Hardening.DropCapabilities
+}
+
+// AddedCapabilities returns the add-back list, empty when the service
+// opts out of dropping.
+func (s Service) AddedCapabilities() []string {
+	if s.Hardening == nil || !s.DropCapabilitiesOn() {
+		return nil
+	}
+	return s.Hardening.Capabilities
+}
+
 func (h *Hardening) validate(service string) error {
 	if h == nil {
 		return nil
 	}
-	if h.NoNewPrivileges == nil || *h.NoNewPrivileges {
+	noNewPrivsOff := h.NoNewPrivileges != nil && !*h.NoNewPrivileges
+	dropOff := h.DropCapabilities != nil && !*h.DropCapabilities
+	needsReason := noNewPrivsOff || dropOff
+	if dropOff && len(h.Capabilities) > 0 {
+		return fmt.Errorf("catalog: service %q: hardening capabilities cannot be listed when dropcapabilities is false", service)
+	}
+	for _, c := range h.Capabilities {
+		if !knownCapabilities[c] {
+			return fmt.Errorf("catalog: service %q: hardening capability %q is not a Linux capability name (uppercase, without CAP_)", service, c)
+		}
+		if dangerousCapabilities[c] {
+			needsReason = true
+		}
+	}
+	if !needsReason {
 		if h.Reason != "" {
-			return fmt.Errorf("catalog: service %q: hardening reason belongs only to an opt-out (nonewprivileges: false)", service)
+			return fmt.Errorf("catalog: service %q: hardening reason belongs only to an opt-out or a dangerous capability", service)
 		}
 		return nil
 	}
 	if len(strings.TrimSpace(h.Reason)) < 20 {
-		return fmt.Errorf("catalog: service %q: opting out of no-new-privileges needs a written reason (hardening.reason)", service)
+		return fmt.Errorf("catalog: service %q: opting out of a hardening default or adding SYS_ADMIN, NET_ADMIN or SYS_PTRACE needs a written reason (hardening.reason)", service)
 	}
 	return nil
 }

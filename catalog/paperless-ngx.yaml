@@ -25,6 +25,11 @@ icon: mdi:file-document-multiple
 services:
 - name: webserver
   image: ghcr.io/paperless-ngx/paperless-ngx:3.3.4@sha256:9bc6e8248891bcfa6f52fffe8b81e4ea8cae75790c3ec1b9906961a7ba55c969
+  # Capabilities (S557, confidence medium): cap_drop ALL. s6-overlay v3
+  # (/init) starts as root, creates the user from USERMAP and drops privileges
+  # with s6-setuidgid.
+  hardening:
+    capabilities: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, KILL, NET_BIND_SERVICE, SETPCAP]
   publisher: upstream
   exposes: web
   containerport: 8000
@@ -98,6 +103,11 @@ services:
     gid: 1000
 - name: db
   image: docker.io/library/postgres:18@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  # Capabilities (S557, confidence high): cap_drop ALL. Official postgres
+  # image starts as root, chowns the data directory and drops to postgres with
+  # gosu.
+  hardening:
+    capabilities: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
   publisher: upstream
   exposes: ""
   environment:
@@ -115,6 +125,10 @@ services:
     gid: 999
 - name: broker
   image: docker.io/valkey/valkey:9-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+  # Capabilities (S557, confidence high): cap_drop ALL. Official valkey image
+  # starts as root, chowns /data and drops to valkey with gosu.
+  hardening:
+    capabilities: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
   publisher: upstream
   exposes: ""
   # No image VOLUME; /data is the queue directory. The consumer re-reads

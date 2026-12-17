@@ -24,6 +24,10 @@ icon: mdi:checkbox-marked-circle-outline
 services:
 - name: vikunja
   image: docker.io/vikunja/vikunja:2.7.1@sha256:f7dc8428d10aef17f3075886d3c1c022f566ec456f88985f02c137f4fc534576
+  # Capabilities (S557, confidence medium): cap_drop ALL. Unsure whether the
+  # image starts as root or uid 1000, so the root-then-drop set is kept.
+  hardening:
+    capabilities: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
   publisher: upstream
   exposes: web
   containerport: 3456
