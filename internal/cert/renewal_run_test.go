@@ -168,7 +168,7 @@ func TestRenewSuccessPlacesAndForcesReload(t *testing.T) {
 	if string(newChain) == string(oldChain) {
 		t.Fatal("recorded chain is still the old certificate")
 	}
-	placed, ok := docker.ReadPlacedChain(rig.stackDir, "www", []string{"www.example.com"})
+	placed, ok := docker.ReadPlacedChain(rig.stackDir, "www", []string{"www.example.com"}, rig.clock)
 	if !ok || string(placed) != string(newChain) {
 		t.Fatalf("placed chain is not the renewed one (ok=%v)", ok)
 	}

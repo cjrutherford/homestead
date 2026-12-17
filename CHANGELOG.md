@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the certificate tests no longer fail once the calendar passes their test certificates' expiry; certificate placement now checks expiry with the same clock that issued the certificate.
+
 ## 0.0.9
 
 - The Craft apps page now shows its apps as the same cards as the catalog, with Open (or Add an address) on each card and a link to the app page.

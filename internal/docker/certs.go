@@ -143,8 +143,15 @@ func plainDir(path string) error {
 // metadata are written into a fresh sibling directory and swapped in
 // together by renaming, so a failure never leaves a new key beside an old
 // chain; the previous placement is restored if the swap fails. Symlinked
-// placement directories are refused.
+// placement directories are refused. Expiry is judged against the wall
+// clock; callers with their own clock use PlaceCertAt.
 func PlaceCert(stackDir string, cert PlacedCert, chainPEM, keyPEM []byte) error {
+	return PlaceCertAt(stackDir, cert, chainPEM, keyPEM, time.Now())
+}
+
+// PlaceCertAt is PlaceCert with the expiry check made at now, so a caller
+// with an injected clock (issuance, local TLS) judges expiry by that clock.
+func PlaceCertAt(stackDir string, cert PlacedCert, chainPEM, keyPEM []byte, now time.Time) error {
 	if !validCertName.MatchString(cert.Name) {
 		return fmt.Errorf("certs: invalid certificate name %q", cert.Name)
 	}
@@ -155,7 +162,7 @@ func PlaceCert(stackDir string, cert PlacedCert, chainPEM, keyPEM []byte) error 
 	if err != nil {
 		return err
 	}
-	if !time.Now().Before(leaf.NotAfter) {
+	if !now.Before(leaf.NotAfter) {
 		return fmt.Errorf("certs: the certificate is already expired")
 	}
 	parent := filepath.Join(stackDir, "routes", certsDirName)
@@ -299,7 +306,8 @@ func CleanCertTemps(stackDir string) error {
 // ReadPlacedChain returns the placed chain of name when the placement is
 // a valid pair covering names; used to reuse an already issued
 // certificate after a failed reload.
-func ReadPlacedChain(stackDir, name string, names []string) ([]byte, bool) {
+// Expiry is judged at now.
+func ReadPlacedChain(stackDir, name string, names []string, now time.Time) ([]byte, bool) {
 	dir := CertDir(stackDir, name)
 	chain, err := regularFile(filepath.Join(dir, certChainFile))
 	if err != nil {
@@ -310,7 +318,7 @@ func ReadPlacedChain(stackDir, name string, names []string) ([]byte, bool) {
 		return nil, false
 	}
 	leaf, err := ValidateCertPair(names, chain, key)
-	if err != nil || !time.Now().Before(leaf.NotAfter) {
+	if err != nil || !now.Before(leaf.NotAfter) {
 		return nil, false
 	}
 	return chain, true
