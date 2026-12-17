@@ -190,3 +190,23 @@ func TestAppMoveWithoutTokenLeavesSignInAndOtherLinks(t *testing.T) {
 		t.Fatalf("plan = %+v", plan)
 	}
 }
+
+// S542: a failed craft files link step says sign-in was not updated.
+func TestAppMoveFilesLinkFailureSaysSignInNotUpdated(t *testing.T) {
+	a, _ := moveSignInRig(t)
+	plan, err := moveOf(a).buildPlan("nextcloud")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan.filesFrom = "https://elsewhere.example.org"
+	err = moveOf(a).filesLinkStep(plan, "owner").Run(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "craft files link still points at https://elsewhere.example.org") ||
+		!strings.Contains(err.Error(), "Sign-in was not updated either and still uses the old address.") {
+		t.Fatalf("err = %v", err)
+	}
+	plan.SignInDigest = ""
+	err = moveOf(a).filesLinkStep(plan, "owner").Run(context.Background())
+	if err == nil || strings.Contains(err.Error(), "Sign-in") {
+		t.Fatalf("err = %v", err)
+	}
+}

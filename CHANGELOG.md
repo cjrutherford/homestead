@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: when an app move fails after the app was stopped, Homestead now puts the app's files back and starts it again on its old settings, and the error says whether the app is running or stopped; a failed craft files link step now also says sign-in was not updated.
 - Security: backups now refuse to follow a symlink swapped in while a file is being archived, so an app container can no longer make the backup copy a host file such as `/etc/shadow`; mDNS answers now clamp over-long name labels.
 - Fixed: a certificate authority answering with a huge Retry-After delay no longer makes renewal ignore it; the delay is now capped at 7 days instead of overflowing.
 - Security: Homestead now builds with Go 1.26.12 and golang.org/x/net 0.64.0, fixing 18 Go standard library advisories the code reached (net/http, crypto/tls, crypto/x509, html/template and others) and 7 x/net advisories it did not, including in the Everything bridge image. Release and CI builds take the Go version from `go.mod`, and CI now fails on known reachable vulnerabilities and runs every night.

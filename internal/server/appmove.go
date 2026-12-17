@@ -502,28 +502,21 @@ func appMoveDefinition(st *store.Store, secrets *secret.Store, plan appMovePlan)
 			return operation.Definition{}, err
 		}
 	}
+	sm := &stoppedMove{title: mf.Title, dir: dir, project: project}
 	if len(plan.seeds) > 0 {
-		seeds := plan.seeds
-		def.Steps = append(def.Steps, operation.StepDef{Name: "seed-path", Run: func(ctx context.Context) error {
-			if err := moveStop(ctx, dir, project); err != nil {
-				return err
-			}
-			for _, seed := range seeds {
-				if err := moveApplySeed(seed); err != nil {
-					return err
-				}
-			}
-			return nil
-		}})
+		def.Steps = append(def.Steps, sm.seedStep(plan.seeds))
 	}
 	if len(plan.env) > 0 {
-		def.Steps = append(def.Steps, configure.Steps...)
+		for _, step := range configure.Steps {
+			// The configure steps end with the one that starts the stack.
+			def.Steps = append(def.Steps, sm.guard(step, step.Name == "up"))
+		}
 	} else if len(plan.seeds) > 0 {
 		// Nothing to configure, but the seed step stopped the stack: bring
 		// it back up with the files it was left with (S400).
-		def.Steps = append(def.Steps, operation.StepDef{Name: "up", Run: func(ctx context.Context) error {
+		def.Steps = append(def.Steps, sm.guard(operation.StepDef{Name: "up", Run: func(ctx context.Context) error {
 			return moveStart(ctx, dir, project)
-		}})
+		}}, true))
 	}
 	names, publish := plan.names, plan.publish
 	address := strings.TrimSuffix(docker.PathURL(docker.Hostname(names[0]), plan.Path), "/")
@@ -770,7 +763,11 @@ func (m *appMove) planFilesLink(plan *appMovePlan) {
 func (m *appMove) filesLinkStep(plan appMovePlan, actor string) operation.StepDef {
 	return operation.StepDef{Name: "files-link", Run: func(context.Context) error {
 		if err := m.s.files.Manager.MoveBaseURL(plan.filesFrom, plan.filesTo, actor); err != nil {
-			return fmt.Errorf("%s moved, but the craft files link still points at %s: %w; relink it on the Craft files page", plan.App, plan.filesFrom, err)
+			note := ""
+			if plan.SignInDigest != "" {
+				note = " Sign-in was not updated either and still uses the old address."
+			}
+			return fmt.Errorf("%s moved, but the craft files link still points at %s: %w; relink it on the Craft files page.%s", plan.App, plan.filesFrom, err, note)
 		}
 		return nil
 	}}

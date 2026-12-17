@@ -10,8 +10,7 @@ When a slice closes an item, delete it from `docs/DEFERRED.md` and from this pag
 
 1. **SSO link URL is a bearer credential (S286, sso).** Whoever completes the Authentik link URL within its 10 minutes links their account as the owner's. Bind the link intent to the owner's browser, or have the dashboard confirm the subject before it is recorded. Candidate for the S539 threat model.
 2. **Disabling a person leaves live sessions (S317, people).** The person is set inactive in Authentik, but sessions they already hold last until they expire. Homestead's own person sessions are revoked through `EndSessions` (`internal/server/people.go`); verify whether the remaining gap is Authentik's sessions only, and end those too.
-3. **A failed app move can leave the app stopped silently (S401, apps).** A move that fails between its stop and up steps leaves the stack down, and the error does not say so. The failure path should bring the stack back up, or say that it is down.
-4. **Everything backups copy live SQLite files (S368, backup).** The backup copies `data/` as is, with no online SQLite backup first, so a backup taken during a write can be inconsistent. Add a pre-copy snapshot hook.
+3. **Everything backups copy live SQLite files (S368, backup).** The backup copies `data/` as is, with no online SQLite backup first, so a backup taken during a write can be inconsistent. Add a pre-copy snapshot hook.
 
 Close calls kept at P2, worth a look in S539: sign-in made before S314 stays open to every Authentik user until the owner re-plans; the credential-reveal audit is not fail-closed (S317); Gitea's per-person "none" access is not enforced while local passwords work (S416); the firewall boot window (S421, S422) the owner accepted.
 

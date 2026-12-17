@@ -1356,8 +1356,6 @@ The evaluation and wave plan live in `docs/CATALOG_EXPANSION.md` and
 - S399 skips the sign-in step when the Authentik API token is not kept (the public plan then tells the owner to re-plan sign-in); a one-time token field on the public apply request would let the same operation cover it.
 - S400: a move whose sign-in step fails (Authentik down) leaves the app moved with its sign-in on the old address; the owner re-plans from the app card. A one-time token field on the move apply request would let a move also cover the token-not-kept case.
 - S400: the craft files link is moved by address only. Nothing checks that Nextcloud answers at the new address before the link is updated; the Craft files page shows the link's readiness afterwards.
-- S401 (S400 review): a move that fails between its stop step and its up step (a seed write fails) leaves the app stopped, and the error does not say so. A failure path should bring the stack back up or name the stopped app.
-- S401 (S400 review): when the craft files link step fails, the move stops before its sign-in step, and the error only mentions the link. It should also say sign-in was not updated.
 - S402: the S342 `catalog.ActivateOIDC`/`DeactivateOIDC` code (`internal/catalog/oidcapply.go`) is superseded by the env-oidc adapter (ADR-052 amendment) and unused; remove it and its tests.
 - S403: the stack patch (`catalog.WireDeclaredSecret`) is for declared secrets consumed as file-path variables; it does not handle `export` consumers (entrypoint scripts) or secrets that need an owner or mode from another service. Other per-app slices should check this.
 - S403: Mealie's `BASE_URL` still follows the route host only; a path-served or multi-name Mealie may need it to follow the public name.
@@ -1753,3 +1751,5 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S539: restore tar extraction has no per-file size cap (gosec G110 accepted); the archive is the owner's own encrypted backup, but a cap would bound a corrupted one.
 - S540: on shangrila the tunnel connector logs about 30 QUIC idle-timeout errors an hour and reconnects each time; consider offering `--protocol http2` (or auto-fallback) in the tunnel unit and a Doctor note when reconnects are frequent.
 - S540: Doctor has no read-only root path, so a host-side health check without an owner session cannot run it.
+
+- S542: a failed move restores the first-start files and restarts the stack only when the move had not yet rewritten the stack's configuration. If the configuration step itself or the final `up` fails, the app stays stopped (the error says so); restoring the old configuration from a backup and starting it is not done.

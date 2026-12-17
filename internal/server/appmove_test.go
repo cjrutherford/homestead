@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -408,5 +409,75 @@ func TestAppMoveAuthentikStaysUnpublishedWithoutTunnelOrSignIn(t *testing.T) {
 				t.Fatalf("route = %+v", r)
 			}
 		})
+	}
+}
+
+// failedMove applies the Jellyfin move and returns the failed operation.
+func failedMove(t *testing.T, srv *Server, st *store.Store) operation.Operation {
+	t.Helper()
+	installJellyfin(t, st)
+	plan := movePlan(t, srv, "jellyfin")
+	rec := serveRequest(t, srv, http.MethodPost, "/api/v1/catalog/jellyfin/move/apply", map[string]any{"digest": plan.Digest})
+	op := waitOperation(t, st, rec.Body.Bytes())
+	if op.Status != operation.StatusFailed {
+		t.Fatalf("operation = %+v", op)
+	}
+	return op
+}
+
+// S542: a failure after the stack stopped puts the first-start file back,
+// starts the app on its old settings and says it is running.
+func TestAppMoveFailureAfterStopStartsAppAgain(t *testing.T) {
+	srv, st, steps, _ := moveRig(t)
+	seed := filepath.Join(t.TempDir(), "network.xml")
+	if err := os.WriteFile(seed, []byte("old"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	moveSeeds = func(catalog.Manifest, string) ([]catalog.MoveSeed, error) {
+		return []catalog.MoveSeed{{Service: "jellyfin", Target: "/config/config/network.xml", Source: seed, Elements: map[string]string{"BaseUrl": "/apps/jellyfin"}}}, nil
+	}
+	moveApplySeed = func(s catalog.MoveSeed) error {
+		*steps = append(*steps, "seed")
+		_ = os.WriteFile(s.Source, []byte("half"), 0o640)
+		return errors.New("disk full")
+	}
+	op := failedMove(t, srv, st)
+	want := "the move failed at seed-path: disk full; "
+	if !strings.Contains(op.Error, want) || !strings.Contains(op.Error, "was started again on its old settings") {
+		t.Fatalf("error = %q", op.Error)
+	}
+	if got := strings.Join(*steps, ","); got != "stop jellyfin,seed,up jellyfin" {
+		t.Fatalf("steps = %s", got)
+	}
+	if b, _ := os.ReadFile(seed); string(b) != "old" {
+		t.Fatalf("seed file = %q", b)
+	}
+	if r := movedRoute(t, st, "jellyfin.lan"); r.IsPath() {
+		t.Fatalf("route moved: %+v", r)
+	}
+}
+
+// S542: when the restart fails too, the error says the app is stopped.
+func TestAppMoveFailureAfterStopRestartFails(t *testing.T) {
+	srv, st, _, _ := moveRig(t)
+	moveApplySeed = func(catalog.MoveSeed) error { return errors.New("disk full") }
+	moveStart = func(context.Context, string, string) error { return errors.New("docker is down") }
+	op := failedMove(t, srv, st)
+	if !strings.Contains(op.Error, "the move failed at seed-path: disk full; ") || !strings.Contains(op.Error, "is stopped and could not be started: docker is down") {
+		t.Fatalf("error = %q", op.Error)
+	}
+}
+
+// S542: a failure after the stack is up again, or before it was stopped,
+// does not start it a second time.
+func TestAppMoveFailureOutsideStoppedWindowDoesNotRestart(t *testing.T) {
+	srv, st, steps, _ := moveRig(t)
+	trustAppHosts = func(context.Context, catalog.Manifest, string, []string, []string) error { return errors.New("hosts") }
+	op := failedMove(t, srv, st)
+	if op.Error != "hosts" || strings.Contains(op.Error, "started again") {
+		t.Fatalf("error = %q", op.Error)
+	}
+	if got := strings.Join(*steps, ","); got != "stop jellyfin,seed /apps/jellyfin,up jellyfin" {
+		t.Fatalf("steps = %s", got)
 	}
 }
