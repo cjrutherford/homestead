@@ -591,15 +591,28 @@ func appAccessDoctorChecks(st *store.Store, catalogDir string) func() []doctor.C
 			if err != nil || !ok {
 				continue
 			}
+			title := name
+			if m, err := entries.Get(name); err == nil && m.Title != "" {
+				title = m.Title
+			}
 			check := doctor.Check{Name: "app-access:" + name, Status: doctor.StatusOK, Detail: name + " sign-in is limited to its Authentik groups"}
 			if rec.Access == nil {
 				check.Status = doctor.StatusWarn
-				check.Detail = name + " is open to every Authentik user"
+				check.Title = title + " access"
+				check.Detail = title + " sign-in is open to everyone with an Authentik account. Re-plan its sign-in to limit it to the people you choose."
+				check.Fix = liveFix("Open the app and choose Re-plan sign-in, then review and approve the plan. Nothing changes until you do.", "/admin/catalog/"+name, "homesteadctl apps sign-in plan "+name)
 			}
 			out = append(out, check)
 		}
 		return out
 	}
+}
+
+// signInOpen is true when the app has a recorded sign-in with no access
+// groups, which is how a sign-in from before S314 looks (S552, G-1).
+func signInOpen(st *store.Store, name string) bool {
+	rec, ok, err := (appsso.Records{DB: st.DB()}).Get(name)
+	return err == nil && ok && rec.Access == nil
 }
 
 // ---- apps ----

@@ -111,6 +111,12 @@
               @if (pkg.setup && !settingUp(pkg.name)) {
                 <app-app-setup class="catalog-card-setup" [name]="pkg.name" [title]="pkg.title" (settled)="onSetupSettled(pkg.name, $event.status)" />
               }
+              @if (pkg.installed && pkg.sign_in_open) {
+                <p class="catalog-card-warning" data-sign-in-open>
+                  Sign-in is open to everyone with an Authentik account.
+                  <a [routerLink]="['/admin/catalog', pkg.name]" [queryParams]="{ replan: 'sign-in' }">Re-plan sign-in<span class="visually-hidden"> for {{ pkg.title }}</span></a>
+                </p>
+              }
               <div class="catalog-card-foot">
                 @if (settingUp(pkg.name) || pkg.setup === 'running') {
                   <span class="badge badge-pending">Setting up</span>

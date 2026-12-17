@@ -133,6 +133,9 @@ type packageSummary struct {
 	// Update is set for an installed app whose last recorded update check
 	// found a newer version (S529). Absent when no check has run.
 	Update *updateReady `json:"update,omitempty"`
+	// SignInOpen is set for an installed app whose recorded sign-in has no
+	// access groups, so every Authentik user can sign in (S552, G-1).
+	SignInOpen bool `json:"sign_in_open,omitempty"`
 }
 
 // loadPackage resolves a catalog entry or 404s unknown names: routing
@@ -171,8 +174,9 @@ func handleCatalogList(s *Server, st *store.Store, catalogDir string) http.Handl
 			if installed {
 				update = ready[name]
 			}
+			open := installed && signInOpen(st, name)
 			out = append(out, packageSummary{
-				Installed: installed, Setup: setups[name], Update: update,
+				Installed: installed, Setup: setups[name], Update: update, SignInOpen: open,
 				Name: manifest.Name, Version: manifest.Version, Title: manifest.Title,
 				Blurb: manifest.Blurb, Category: manifest.Category, Icon: manifest.Icon,
 			})

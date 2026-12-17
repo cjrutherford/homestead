@@ -275,8 +275,14 @@ func TestDoctorAppAccess(t *testing.T) {
 	}
 	checks := appAccessDoctorChecks(rig.st, rig.cfg.CatalogDir)()
 	c := only(t, checks)
-	if c.Name != "app-access:immich" || c.Status != doctor.StatusWarn || !strings.Contains(c.Detail, "open to every Authentik user") {
+	if c.Name != "app-access:immich" || c.Status != doctor.StatusWarn || !strings.Contains(c.Detail, "open to everyone with an Authentik account") {
 		t.Fatalf("open: %+v", c)
+	}
+	if c.Fix == nil || !strings.Contains(c.Fix.Command, "homesteadctl apps sign-in plan immich") || c.Fix.Link != "/admin/catalog/immich" {
+		t.Fatalf("open fix: %+v", c.Fix)
+	}
+	if !signInOpen(rig.st, "immich") {
+		t.Fatal("legacy record not flagged open")
 	}
 	users, admins := sso.AppGroups("immich")
 	if err := records.Save(appsso.Record{Package: "immich", Adapter: "immich", ClientID: "homestead-immich", Issuer: "https://x/", UpdatedAt: time.Now(),
@@ -285,6 +291,22 @@ func TestDoctorAppAccess(t *testing.T) {
 	}
 	if c := only(t, appAccessDoctorChecks(rig.st, rig.cfg.CatalogDir)()); c.Status != doctor.StatusOK {
 		t.Fatalf("closed: %+v", c)
+	}
+}
+
+func TestSignInOpenOnlyForLegacyRecords(t *testing.T) {
+	rig := doctorLiveRig(t)
+	if signInOpen(rig.st, "immich") {
+		t.Fatal("an app without sign-in is not open")
+	}
+	records := appsso.Records{DB: rig.st.DB()}
+	users, admins := sso.AppGroups("immich")
+	if err := records.Save(appsso.Record{Package: "immich", Adapter: "immich", ClientID: "c", Issuer: "https://x/", UpdatedAt: time.Now(),
+		Access: &sso.Access{Groups: []string{users, admins}}}); err != nil {
+		t.Fatal(err)
+	}
+	if signInOpen(rig.st, "immich") {
+		t.Fatal("a closed-by-default app is not open")
 	}
 }
 

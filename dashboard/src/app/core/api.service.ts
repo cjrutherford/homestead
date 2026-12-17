@@ -198,6 +198,8 @@ export interface PackageSummary {
   setup?: 'running' | 'stopped';
   /** S529: the last recorded update check found a newer version; absent when none ran. */
   update?: { version?: string; checked_at: string };
+  /** S552: the app's sign-in was made before access groups, so every Authentik user can sign in. */
+  sign_in_open?: boolean;
 }
 
 /** S324 (ADR-048): the steps the owner approved with an install. */

@@ -155,7 +155,7 @@
               }
               @if (m.SSO?.oidc) {
                 <h3>Sign-in with Authentik</h3>
-                <app-app-sign-in [name]="m.Name" [title]="m.Title" />
+                <app-app-sign-in [name]="m.Name" [title]="m.Title" [autoReplan]="route.snapshot.queryParamMap.get('replan') === 'sign-in'" />
               }
             </div>
           }
