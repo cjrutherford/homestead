@@ -1,4 +1,4 @@
-.PHONY: guide-build release deb test test-py test-go build lint lint-scripts staticcheck vulncheck dashboard-install dashboard-build dashboard-test dashboard-embed install uninstall check
+.PHONY: guide-build release deb test test-py test-go build lint lint-scripts coverage-floor staticcheck vulncheck dashboard-install dashboard-build dashboard-test dashboard-embed install uninstall check
 
 test: test-py test-go
 
@@ -26,10 +26,14 @@ staticcheck:
 vulncheck:
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
+coverage-floor:
+	bash scripts/coverage-floor.sh
+
 lint-scripts:
 	bash -n scripts/acceptance.sh
 	bash -n scripts/bootstrap.sh
 	bash -n scripts/build-deb.sh
+	bash -n scripts/coverage-floor.sh
 	bash -n scripts/install-systemd.sh
 	bash -n scripts/recover-control-plane.sh
 	bash -n scripts/uninstall-systemd.sh

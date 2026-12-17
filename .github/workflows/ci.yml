@@ -46,7 +46,10 @@ jobs:
       - run: make build
       # nft is left out of this list: `nft --check` needs CAP_NET_ADMIN, so
       # the nft tests run as root in the next step.
-      - run: make test
+      - run: make test-py
+      # S534: runs the Go tests once with coverage and fails on a test
+      # failure or a package below its floor in coverage-floors.txt.
+      - run: make coverage-floor
         env:
           HOMESTEAD_REQUIRE_TOOLS: node,minisign,age,caddy,php
       - name: nft tests as root
