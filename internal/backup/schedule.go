@@ -405,6 +405,14 @@ func writeJobManifest(job Job, stamp string, state *runState) error {
 		}
 		manifest.Entries = append(manifest.Entries, name)
 		dbEntry = name
+		if job.Manifest.Database.Kind == catalog.DatabaseSQLite {
+			for _, source := range job.Sources {
+				if filepath.Join(source.Mountpoint, source.Path) == job.SrcRoot {
+					manifest.Database = &DatabaseRecord{Entry: name, Tree: source.Entry(), Path: job.Manifest.Database.Path}
+					break
+				}
+			}
+		}
 	}
 	for _, entry := range manifest.Entries {
 		if len(job.Recipients) > 0 && entry == dbEntry {

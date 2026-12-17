@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: restoring a backup of an app with a SQLite database (Notes, Tasks, Gitea and the rest) now puts back the database from its consistent snapshot and removes the leftover journal and WAL files, instead of the copy of the live file, which could be half-written.
 - Fixed: when an app move fails after the app was stopped, Homestead now puts the app's files back and starts it again on its old settings, and the error says whether the app is running or stopped; a failed craft files link step now also says sign-in was not updated.
 - Security: backups now refuse to follow a symlink swapped in while a file is being archived, so an app container can no longer make the backup copy a host file such as `/etc/shadow`; mDNS answers now clamp over-long name labels.
 - Fixed: a certificate authority answering with a huge Retry-After delay no longer makes renewal ignore it; the delay is now capped at 7 days instead of overflowing.
