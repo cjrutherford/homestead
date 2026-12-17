@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.10
 
 - Security: every app Homestead installs now runs with all Linux capabilities dropped (`cap_drop: [ALL]`) and gets back only the few its image needs, such as `CHOWN` and `SETUID` to start as root and drop to its own user. The Caddy, Headscale and AdGuard stacks do the same. Existing apps pick this up the next time Homestead re-renders them (install, configure or update); check each app still starts and works, using the list in `docs/slices/S557-capability-drop.md`.
 - Security: taking Gitea away from a person on the People page, disabling them or removing them now blocks their sign-in inside Gitea too, so a Gitea password they set earlier stops working. Their account and repositories stay, and granting Gitea again or enabling them turns sign-in back on. If Gitea cannot be reached, the change still applies and you are told; Homestead retries every ten minutes and Doctor warns if Gitea does not match People.

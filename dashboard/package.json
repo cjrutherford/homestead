@@ -1,6 +1,6 @@
 {
   "name": "homestead-dashboard",
-  "version": "0.0.9",
+  "version": "0.0.10",
   "packageManager": "pnpm@12.9.1",
   "scripts": {
     "ng": "ng",
