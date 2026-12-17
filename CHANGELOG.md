@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Security: a password or recovery link shown once on the People page is now withheld if the audit record of showing it cannot be written; the new credential is already set, so you reset the password again.
 - Security: a password reset through the recovery socket (`homesteadctl admin recover`) is now written to the audit log as `admin.recover`, whether it succeeds or fails.
 - Security: adding or removing a backup recipient, applying the firewall, setting up or removing a tunnel, applying or rolling back a platform update, and changing craft or platform trust keys now ask for your local password again when you signed in with Authentik (on the public dashboard name, a fresh Authentik sign-in instead), so a stolen dashboard session can no longer add a key that reads your backups or one that approves attacker software.
 - Security: linking your Authentik account no longer links whoever opens the link address first; Homestead now shows the account Authentik returned by name and you confirm or discard it in the dashboard or with `homesteadctl sso link confirm` or `discard`.

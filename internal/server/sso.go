@@ -71,6 +71,10 @@ func (s *Server) MountSSO(c SSOConfig) *sso.Manager {
 			s.log.Warn("audit record failed", "action", action, "error", err)
 		}
 	}
+	recordStrict := func(actor, action, outcome, detail string) error {
+		_, err := auditSvc.Record(audit.Entry{Actor: actor, Action: action, Outcome: outcome, Detail: detail})
+		return err
+	}
 	// The back channel: the appliance CA is trusted (ADR-030) and a name
 	// served by this appliance's own edge is dialled on the loopback edge,
 	// exactly like the Nextcloud link (S254). The same client carries the
@@ -134,7 +138,7 @@ func (s *Server) MountSSO(c SSOConfig) *sso.Manager {
 	s.mux.HandleFunc("POST /api/v1/sso/link/discard", h.discardLink)
 	s.mux.HandleFunc("POST /api/v1/sso/step-up", h.stepUp)
 	s.mux.HandleFunc("DELETE /api/v1/sso", h.disable)
-	s.mountPeople(c, m, up.Client, record)
+	s.mountPeople(c, m, up.Client, record, recordStrict)
 	s.mountAppSignIn(&appSignIn{s: s, cfg: c, m: m, client: up.Client, runner: h.runner, audit: record})
 	return m
 }

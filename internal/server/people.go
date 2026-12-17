@@ -32,10 +32,10 @@ type peopleHandlers struct {
 	svc *people.Service
 }
 
-func (s *Server) mountPeople(c SSOConfig, m *sso.Manager, client func() *http.Client, record func(actor, action, outcome, detail string)) {
+func (s *Server) mountPeople(c SSOConfig, m *sso.Manager, client func() *http.Client, record func(actor, action, outcome, detail string), recordStrict func(actor, action, outcome, detail string) error) {
 	h := &peopleHandlers{s: s, m: m, cfg: c}
 	h.svc = &people.Service{
-		DB: c.Store.DB(), Audit: record, Now: c.Now, Purge: c.Purge,
+		DB: c.Store.DB(), Audit: record, AuditReveal: recordStrict, Now: c.Now, Purge: c.Purge,
 		API: func() (*sso.API, error) {
 			spec, ok, err := m.Config()
 			if err != nil {
@@ -165,6 +165,9 @@ func (h *peopleHandlers) fail(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, people.ErrConflict):
 		http.Error(w, err.Error(), http.StatusConflict)
+	case errors.Is(err, people.ErrRevealUnaudited):
+		h.s.log.Error("people credential reveal audit failed; value withheld", "error", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 	case errors.Is(err, people.ErrRefused):
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 	case errors.As(err, &ae), errors.Is(err, sso.ErrUnreachable):

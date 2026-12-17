@@ -1043,9 +1043,10 @@ People (ADR-043 §4–6): the People page and the people commands of the CLI.
   grant in the wizard: make someone an app admin afterwards on People.
 - Disabling a person sets them inactive in Authentik and (S544) ends their
   Authentik sessions and OAuth2 tokens; app-local sessions are not ended.
-- The audit record is written after the change. It is not fail-closed: if the
-  audit write fails after a reveal, the credential was still shown once.
-  Revealed values are never in the audit, logs or argv.
+- When a value is revealed, the audit is fail-closed (S549): if the record
+  cannot be written the value is withheld. The credential is already set in
+  Authentik by then, so the owner resets it again. Revealed values are never
+  in the audit, logs or argv.
 - Only the kept sealed token is used. A one-off token for the People page is
   not accepted.
 - The Authentik `akadmin` account and any other account Homestead did not

@@ -72,7 +72,12 @@ type Service struct {
 	// owner, never a person, and is not listed.
 	OwnerSub func() string
 	Audit    func(actor, action, outcome, detail string)
-	Now      func() time.Time
+	// AuditReveal records the action that shows a credential once, and
+	// returns the error if the record could not be written (S549). The
+	// value is then withheld: a reveal that cannot be audited is not shown.
+	// Nil falls back to Audit, which cannot fail.
+	AuditReveal func(actor, action, outcome, detail string) error
+	Now         func() time.Time
 	// EndSessions ends a person's dashboard sessions (ADR-050 §1): when
 	// they are disabled, removed or no longer match Authentik.
 	EndSessions func(personID int64)
@@ -173,6 +178,19 @@ func (s *Service) audit(actor, action, outcome, detail string) {
 	if s.Audit != nil {
 		s.Audit(actor, action, outcome, detail)
 	}
+}
+
+// ErrRevealUnaudited is returned when a new credential was set but the audit
+// record of showing it could not be written, so the value is withheld.
+var ErrRevealUnaudited = errors.New("the new credential was set but could not be audited, so it is not shown; reset the password again")
+
+// auditReveal writes a reveal's audit record and reports a failure.
+func (s *Service) auditReveal(actor, action, outcome, detail string) error {
+	if s.AuditReveal != nil {
+		return s.AuditReveal(actor, action, outcome, detail)
+	}
+	s.audit(actor, action, outcome, detail)
+	return nil
 }
 
 // Grant is one app a person may sign in to.
@@ -697,6 +715,12 @@ func (s *Service) Add(ctx context.Context, actor string, req AddRequest) (AddRes
 	if err != nil {
 		return AddResult{}, err
 	}
+	if rev != nil {
+		if err := s.auditReveal(actor, "people.credential-reveal", "ok", fmt.Sprintf("showed a new %s for %s (person %d)", rev.Kind, req.Username, id)); err != nil {
+			rev = nil
+			problems = append(problems, "their password or link could not be audited, so it is not shown; reset their password")
+		}
+	}
 	out := AddResult{Person: p, Revealed: rev, SignInFailed: cerr != nil}
 	if len(problems) > 0 {
 		out.Warning = fmt.Sprintf("%s was added, but %s.", req.Username, strings.Join(problems, ", and "))
@@ -840,7 +864,14 @@ func (s *Service) ResetPassword(ctx context.Context, actor string, id int64, met
 	if how == "" {
 		how = MethodLink
 	}
-	s.audit(actor, "people.password-reset", "ok", fmt.Sprintf("reset %s (person %d) by %s", p.Username, id, how))
+	detail := fmt.Sprintf("reset %s (person %d) by %s", p.Username, id, how)
+	if rev != nil {
+		if err := s.auditReveal(actor, "people.password-reset", "ok", detail); err != nil {
+			return nil, ErrRevealUnaudited
+		}
+		return rev, nil
+	}
+	s.audit(actor, "people.password-reset", "ok", detail)
 	return rev, nil
 }
 
@@ -1226,7 +1257,14 @@ func (s *Service) Resolve(ctx context.Context, actor string, id int64, action, m
 		s.audit(actor, "people.resolve", "error", fmt.Sprintf("person %d: %s", id, action))
 		return nil, err
 	}
-	s.audit(actor, "people.resolve", "ok", fmt.Sprintf("person %d (%s): %s", id, p.Username, action))
+	detail := fmt.Sprintf("person %d (%s): %s", id, p.Username, action)
+	if rev != nil {
+		if err := s.auditReveal(actor, "people.resolve", "ok", detail); err != nil {
+			return nil, ErrRevealUnaudited
+		}
+		return rev, nil
+	}
+	s.audit(actor, "people.resolve", "ok", detail)
 	return rev, nil
 }
 
