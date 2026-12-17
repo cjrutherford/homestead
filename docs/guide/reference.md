@@ -56,7 +56,7 @@ Global options: `--server URL` (the daemon address, default `http://127.0.0.1:80
 |---|---|---|
 | `homesteadctl doctor` | All checks; `--live` adds probes | Doctor |
 | `homesteadctl docker` | Docker engine health | Doctor |
-| `homesteadctl audit` | The audit log | Audit |
+| `homesteadctl audit` | The audit log; `verify` checks that no entry was changed or removed | Audit |
 | `homesteadctl operations` | List, get and follow running operations | Operations |
 
 ## Where the full list lives

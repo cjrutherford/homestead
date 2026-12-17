@@ -62,3 +62,36 @@ func TestAuditListLimit(t *testing.T) {
 		}
 	}
 }
+
+func auditVerifyStub(t *testing.T, body string) string {
+	t.Helper()
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/audit/verify" || r.Method != http.MethodGet {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(ts.Close)
+	return ts.URL
+}
+
+func TestAuditVerifyIntact(t *testing.T) {
+	url := auditVerifyStub(t, `{"intact":true,"count":9,"head":"abcd","broken_at":0,"reason":"","copied_through":4}`)
+	code, stdout, _ := invoke(t, []string{"--server", url, "audit", "verify"})
+	if code != exitOK || !strings.Contains(stdout, "intact: 9 entries, head abcd") {
+		t.Fatalf("code = %d, stdout = %q", code, stdout)
+	}
+}
+
+func TestAuditVerifyBroken(t *testing.T) {
+	url := auditVerifyStub(t, `{"intact":false,"count":9,"head":"abcd","broken_at":4,"reason":"entry 4 was changed after it was recorded","copied_through":0}`)
+	code, stdout, _ := invoke(t, []string{"--server", url, "audit", "verify"})
+	if code != exitError || !strings.Contains(stdout, "NOT INTACT") || !strings.Contains(stdout, "entry 4") {
+		t.Fatalf("code = %d, stdout = %q", code, stdout)
+	}
+	if code, _, _ := invoke(t, []string{"--server", url, "audit", "verify", "extra"}); code != exitUsage {
+		t.Fatalf("extra arg exit = %d", code)
+	}
+}

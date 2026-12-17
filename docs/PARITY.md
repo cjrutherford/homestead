@@ -58,6 +58,7 @@ unchanged.
 | GET | /api/v1/operations | `runOperationsList` | `operations` | Newest-first records |
 | GET | /api/v1/operations/{id}/events | `runOperationsFollow` | `operationEvents` | Poll-backed SSE state stream |
 | GET | /api/v1/audit | `runAuditList` | `auditList` | Audit page (`/audit`); S269. API supports only `limit`; actor/action/outcome/time filters and paging are client-side over the loaded window |
+| GET | /api/v1/audit/verify | `runAuditVerify` | `auditVerify` | Recomputes the audit hash chain and compares it with the last backup copy; read-only (S554, ADR-067). `audit verify` (exits 1 when not intact) and the Audit page's Check integrity; Doctor's `audit-chain` runs the same check. Session class |
 | GET | /api/v1/docker/health | `runDockerHealth` | `dockerHealth` | Engine inventory; the install wizard's requirements step (S285) reads Docker reachability, the `homestead-caddy` container and the `homestead-edge` network from it |
 | GET | /api/v1/storage/mounts | `runStorageMounts` | `storageMounts` | Storage page (`/storage`); S268. Entries add `registrable` and `registrable_reason`; S293 adds `kind` (data, system, unusable) and `suggested` (unassigned classes proposed for the mount). CLI prints `kind=` and `suggested=`; the page lists data disks first and offers the suggested layout |
 | GET | /api/v1/storage/registrations | `runStorageRegistrations` | `storageRegistrations` | Storage page (`/storage`); S268 |

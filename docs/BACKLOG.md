@@ -19,7 +19,6 @@ Close calls kept at P2, worth a look in S539: sign-in made before S314 stays ope
 - Step-up for trust-key, backup-recipient, tunnel, firewall and platform-apply routes (G-4, S539)
 - Audit the recovery socket password reset (G-2, S539)
 - Container hardening for catalog services (G-7, S539): only `cap_drop`, read-only root and user mapping remain; S551 added no-new-privileges
-- Tamper-evident audit log with an off-box copy (G-10, S539)
 
 ### apps (50)
 

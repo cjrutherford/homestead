@@ -141,8 +141,12 @@ func TestBackupPolicyBecomesNightlyJobs(t *testing.T) {
 		t.Fatal(err)
 	}
 	jobs, err := policyJobs(st, dir, nil, time.Now)
-	if err != nil || len(jobs) != 1 {
+	if err != nil || len(jobs) != 2 {
 		t.Fatalf("jobs: %+v %v", jobs, err)
+	}
+	// The audit copy (S554) follows the app backups at its own time.
+	if copyJob := jobs[1]; copyJob.ID != "backup-audit:copy" || copyJob.At == nil || copyJob.At.String() != "02:15" || !copyJob.Enabled {
+		t.Fatalf("audit copy job: %+v", copyJob)
 	}
 	job := jobs[0]
 	if job.ID != "backup:statefulapp" || job.At == nil || job.At.String() != "02:00" || !job.Enabled {

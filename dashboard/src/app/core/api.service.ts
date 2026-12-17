@@ -947,6 +947,16 @@ export interface AuditEntry {
   created_at: string;
 }
 
+/** GET /api/v1/audit/verify — the audit hash chain recomputed (S554). */
+export interface AuditVerifyResult {
+  intact: boolean;
+  count: number;
+  head: string;
+  broken_at: number;
+  reason: string;
+  copied_through: number;
+}
+
 /** GET /api/v1/dockge — expert-interface link with access policy. */
 export interface DockgeLink {
   host: string;
@@ -2021,6 +2031,10 @@ export class ApiService {
 
   auditList(limit: number): Observable<AuditEntry[]> {
     return this.http.get<AuditEntry[]>(`/api/v1/audit?limit=${limit}`);
+  }
+
+  auditVerify(): Observable<AuditVerifyResult> {
+    return this.http.get<AuditVerifyResult>('/api/v1/audit/verify');
   }
 
   dockge(domain: string): Observable<DockgeLink> {

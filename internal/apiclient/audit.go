@@ -39,3 +39,25 @@ func (c *Client) AuditList(ctx context.Context, limit int) ([]audit.Entry, error
 	}
 	return entries, nil
 }
+
+// AuditVerify asks the daemon to recompute the audit hash chain and compare
+// it with the last backup copy (S554).
+func (c *Client) AuditVerify(ctx context.Context) (audit.Result, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/api/v1/audit/verify", nil)
+	if err != nil {
+		return audit.Result{}, fmt.Errorf("api: %w", err)
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return audit.Result{}, fmt.Errorf("api: %w", err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return audit.Result{}, c.statusError(req, res)
+	}
+	var out audit.Result
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		return audit.Result{}, fmt.Errorf("api: decode response: %w", err)
+	}
+	return out, nil
+}

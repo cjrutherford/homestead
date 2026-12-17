@@ -143,6 +143,7 @@ var routeClasses = map[string]RouteClass{
 	"POST /api/v1/admins/password":                        ClassSession,
 	"GET /api/v1/admins/lockout":                          ClassSession,
 	"GET /api/v1/audit":                                   ClassSession,
+	"GET /api/v1/audit/verify":                            ClassSession,
 	"GET /api/v1/scheduler/jobs":                          ClassSession,
 	"GET /api/v1/drift/schedule":                          ClassSession,
 	"POST /api/v1/drift/schedule":                         ClassSession,

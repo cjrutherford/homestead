@@ -1741,7 +1741,9 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S539 (G-2): the recovery socket password reset (`internal/server/recover.go`) writes no audit event; add one with the reset account and time.
 - S539 (G-4): trust-key, backup-recipient, tunnel, firewall and platform-apply routes are not in `stepUpRoutes` (`internal/server/boundary.go`), so a stolen public session can change them without step-up.
 - S539 (G-7): only `cap_drop`, read-only root and user mapping remain; S551 added no-new-privileges by default. Add per-app hardening defaults with tests per app.
-- S539 (G-10): the audit log is not tamper-evident and has no off-box copy (`internal/audit`).
+- S539 (G-10): closed by S554 (ADR-067). The audit log is hash-chained and each night's entries are copied to backup storage.
+- S554: the audit copies under `audit/` on backup storage are for comparison only: there is no audit restore, and nothing reads them back. Add a restore, or a compare command, only if the owner asks. Root can still rewrite the table and the chain together between two nightly copies; an off-appliance copy would close that window.
+- S554: the audit copy runs only while the nightly policy is on (not for apps with their own schedule alone), and a failed copy shows as an audit entry with outcome error plus a Doctor warning, not on a backup run's manifest.
 - S539: gosec excludes G304/G703 (path from variable/taint) tree-wide because every S539 hit was a CLI flag or a daemon-owned path; a new handler that joins request input into a path is not caught by gosec and must rely on review and the existing path tests.
 - S539: restore tar extraction has no per-file size cap (gosec G110 accepted); the archive is the owner's own encrypted backup, but a cap would bound a corrupted one.
 - S540: on shangrila the tunnel connector logs about 30 QUIC idle-timeout errors an hour and reconnects each time; consider offering `--protocol http2` (or auto-fallback) in the tunnel unit and a Doctor note when reconnects are frequent.

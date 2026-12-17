@@ -63,7 +63,7 @@ appliance from the LAN (mDNS announces it, ADR-039); hosted HAI services
 | Authentik admin and API token | Authentik DB; API token sealed in the secret store (ADR-033) | Authentik is the root of trust for sign-in (ADR-059 section 2) |
 | TLS keys | Internal CA key sealed (ADR-030); leaf and ACME keys 0600 (`internal/cert/issuance.go`) | Impersonation of local and public names |
 | Trust roots | Embedded HAI minisign key plus owner-added keys (ADR-025); craft trust keys (ADR-028) | Decide what code the apply unit installs |
-| Audit log | Append-only SQLite table (`internal/audit/audit.go`) | The only record of who did what; not tamper-evident (4.12) |
+| Audit log | Append-only SQLite table (`internal/audit/audit.go`) | The only record of who did what; hash-chained and copied nightly to backup storage (S554, 4.12) |
 | Claim token | Root-only file, `claim.DefaultTokenPath` (`cmd/homestead-server/main.go`) | First administrator on an unclaimed appliance |
 
 ## 3. Actors
@@ -460,9 +460,13 @@ audit record can be written in one transaction (`RecordTx`). Credential
 shapes are redacted (`internal/audit/redact.go`). The dashboard renders audit
 fields as plain text, not HTML.
 
-**Residual.** The log is not tamper-evident: no hash chain, signature or
-off-box forwarding was found (`rg` for chain, HMAC, syslog in
-`internal/audit`). Anyone with root can edit SQLite. Failure to write an audit
+**Residual.** The log is tamper-evident since S554 (G-10, ADR-067): each
+entry is chained to the one before it with SHA-256, `GET /api/v1/audit/verify`,
+`homesteadctl audit verify`, the Audit page and Doctor recompute the chain, and
+each scheduled backup night copies the new entries to backup storage so a
+rewrite of the whole table shows up against the last copy. Anyone with root can
+still edit SQLite and rewrite the chain together between two nightly copies;
+the copies are for comparison and nothing restores from them. Failure to write an audit
 record does not always stop the action: fail-closed is explicit for identity
 export, rotation, app-secret reveal and the People credential reveal (S549:
 the value is withheld if the audit cannot be written, and the owner resets
@@ -516,7 +520,7 @@ Ranked by impact times likelihood. P1 items are the four in
 | G-7 | No container hardening defaults for catalog services (`cap_drop`, `no-new-privileges`, read-only root, user mapping) | Medium | **Partly closed by S551:** no-new-privileges by default; cap_drop, read-only root and user mapping are not done | `internal/catalog/compose.go` renders `security_opt: no-new-privileges:true` on every service unless the manifest opts out with a written reason. `cap_drop`, `read_only` and user mapping are still absent. The renderer cannot express `privileged` or `cap_add`, which limits the worst case |
 | G-8 | **Closed by S553 (ADR-066).** Secret rows were sealed without AAD, so a ciphertext was not bound to its name | Closed | **Found in S539** | `internal/secret/secret.go` seals and opens with AAD `homestead/secret/v1/<name>`; migration 63 adds `secrets.aad`; the daemon re-seals old rows on start. Tests: `internal/secret/aad_test.go` |
 | G-9 | Other containers on a shared network can reach an auth-off app directly; the firewall gate is not persisted across reboot | Medium | `docs/DEFERRED.md` S421, S422 | Owner accepted the boot window (BACKLOG close call) |
-| G-10 | Audit log is not tamper-evident and has no off-box copy | Low (root-only) | **Found in S539** | `internal/audit/audit.go` has no chain, signature or forwarding |
+| G-10 | **Closed by S554 (ADR-067).** Audit log was not tamper-evident and had no off-box copy | Closed | **Found in S539** | `internal/audit/audit.go` chains every entry (migration 64 chains existing rows); `internal/audit/verify.go` recomputes it and checks the last copy; `internal/backup/auditcopy.go` writes `audit/audit-<first>-<last>.jsonl[.age]` nightly (`internal/server/auditcopy.go`). Tests: `internal/audit/audit_test.go`, `internal/backup/auditcopy_test.go` |
 | G-11 | Secret key and database on one disk; materialised secret files plaintext 0600 | Accepted | ADR-021 | Design choice |
 | G-12 | Cloudflare terminates TLS for public names | Accepted | ADR-017, ADR-037 | Explicit owner exposure |
 | G-13 | LAN name spoofing relies on internal-CA trust distribution | Accepted | ADR-030, ADR-039 | `internal/cert/ca.go` name constraints limit the CA's reach |

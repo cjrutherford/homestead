@@ -25,7 +25,7 @@ import (
 const DBFileName = "homestead.db"
 
 // CurrentVersion is the latest schema version. Each new migration bumps it.
-const CurrentVersion = 63
+const CurrentVersion = 64
 
 // DefaultPath returns the production database path. The parent directory is
 // provisioned by S012 (layout.Ensure / provision-layout.sh); Open does not
@@ -39,6 +39,9 @@ type migration struct {
 	version int
 	name    string
 	sql     string
+	// after runs in the migration's transaction once sql has applied, for
+	// work SQL cannot do (S554 chains existing audit rows with SHA-256).
+	after func(tx *sql.Tx) error
 }
 
 var migrations = []migration{
@@ -1148,6 +1151,24 @@ ALTER TABLE people ADD COLUMN authentik_uid TEXT NOT NULL DEFAULT '';`,
 		name:    "secrets bound to name",
 		sql:     `ALTER TABLE secrets ADD COLUMN aad INTEGER NOT NULL DEFAULT 0;`,
 	},
+	{
+		// S554 (ADR-067): each audit entry carries the hash of the one
+		// before it and its own, and the last copy written to backup
+		// storage is recorded. Existing rows are chained in id order by
+		// chainExistingAudit, in this transaction.
+		version: 64,
+		name:    "audit hash chain",
+		sql: `ALTER TABLE audit_entries ADD COLUMN prev_hash BLOB;
+ALTER TABLE audit_entries ADD COLUMN hash BLOB;
+CREATE TABLE IF NOT EXISTS audit_copy_state (
+	id INTEGER PRIMARY KEY CHECK (id = 1),
+	last_id INTEGER NOT NULL,
+	last_hash BLOB NOT NULL,
+	copied_at TEXT NOT NULL,
+	last_error TEXT NOT NULL DEFAULT ''
+);`,
+		after: chainExistingAudit,
+	},
 }
 
 // Store is an open, migrated operational database.
@@ -1226,6 +1247,11 @@ func (s *Store) applyMigration(m migration) error {
 	defer tx.Rollback() // no-op after successful Commit
 	if _, err := tx.Exec(m.sql); err != nil {
 		return fmt.Errorf("store: migration %d (%s): %w", m.version, m.name, err)
+	}
+	if m.after != nil {
+		if err := m.after(tx); err != nil {
+			return fmt.Errorf("store: migration %d (%s): %w", m.version, m.name, err)
+		}
 	}
 	if _, err := tx.Exec(`INSERT INTO schema_migrations (version, name) VALUES (?, ?)`, m.version, m.name); err != nil {
 		return fmt.Errorf("store: record migration %d: %w", m.version, err)

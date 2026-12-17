@@ -55,6 +55,37 @@ describe('AuditLog', () => {
     fixture.detectChanges();
   }
 
+  it('checks integrity and shows an intact result', () => {
+    load([entry(1)]);
+    const button = Array.from(el().querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Check integrity',
+    ) as HTMLButtonElement;
+    button.click();
+    http.expectOne('/api/v1/audit/verify').flush({
+      intact: true, count: 7, head: 'abc123', broken_at: 0, reason: '', copied_through: 3,
+    });
+    fixture.detectChanges();
+    expect(text()).toContain('Intact');
+    expect(text()).toContain('7 entries checked');
+    expect(text()).toContain('abc123');
+  });
+
+  it('shows the first broken entry', () => {
+    load([entry(1)]);
+    const button = Array.from(el().querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Check integrity',
+    ) as HTMLButtonElement;
+    button.click();
+    http.expectOne('/api/v1/audit/verify').flush({
+      intact: false, count: 7, head: 'abc', broken_at: 4,
+      reason: 'entry 4 was changed after it was recorded', copied_through: 0,
+    });
+    fixture.detectChanges();
+    expect(text()).toContain('Not intact');
+    expect(text()).toContain('entry 4 was changed');
+    expect(text()).toContain('first broken entry: 4');
+  });
+
   it('shows loading, then entries', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('app-loading[aria-busy="true"]')).not.toBeNull();

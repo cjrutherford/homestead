@@ -148,6 +148,7 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  doctor [--live]        grouped diagnostics with fixes; --live adds tunnel, Authentik and app probes (S044, S316)")
 	fmt.Fprintln(w, "  docker health          Docker engine and inventory, read-only (S073)")
 	fmt.Fprintln(w, "  audit list             audit trail, newest first (S063)")
+	fmt.Fprintln(w, "  audit verify           check the audit log's hash chain and its backup copy (S554)")
 	fmt.Fprintln(w, "  apps list              curated packages (S167)")
 	fmt.Fprintln(w, "  apps plan <pkg> -f FILE [--gpu auto|on|off]  review install plan (S168)")
 	fmt.Fprintln(w, "  apps install <pkg> -f FILE [--follow] [--gpu auto|on|off]  install package (S168)")

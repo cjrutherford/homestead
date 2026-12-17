@@ -177,6 +177,7 @@ func contractCalls() []contractCall {
 			return err
 		}},
 		{name: "AuditList", body: list, call: func(ctx context.Context, c *Client) error { return ok(c.AuditList(ctx, 20)) }},
+		{name: "AuditVerify", call: func(ctx context.Context, c *Client) error { return ok(c.AuditVerify(ctx)) }},
 		{name: "DockerHealth", call: func(ctx context.Context, c *Client) error { return ok(c.DockerHealth(ctx)) }},
 		{name: "StorageMounts", body: list, call: func(ctx context.Context, c *Client) error { return ok(c.StorageMounts(ctx)) }},
 		{name: "StorageRegistrations", body: list, call: func(ctx context.Context, c *Client) error { return ok(c.StorageRegistrations(ctx)) }},
