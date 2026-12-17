@@ -188,6 +188,7 @@ type rowRef struct {
 	name      string
 	nonce, ct []byte
 	version   int
+	aad       int
 }
 
 // reencrypt rewrites every row under the target key in one transaction.
@@ -195,14 +196,14 @@ func (r *rekeyRun) reencrypt() error {
 	s := r.s
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rows, err := s.db.Query(`SELECT name, nonce, ciphertext, ` + versionExpr + ` FROM secrets`)
+	rows, err := s.db.Query(`SELECT name, nonce, ciphertext, ` + versionExpr + `, aad FROM secrets`)
 	if err != nil {
 		return fmt.Errorf("secret: re-key: %w", err)
 	}
 	var all []rowRef
 	for rows.Next() {
 		var ref rowRef
-		if err := rows.Scan(&ref.name, &ref.nonce, &ref.ct, &ref.version); err != nil {
+		if err := rows.Scan(&ref.name, &ref.nonce, &ref.ct, &ref.version, &ref.aad); err != nil {
 			rows.Close()
 			return fmt.Errorf("secret: re-key: %w", err)
 		}
@@ -221,19 +222,19 @@ func (r *rekeyRun) reencrypt() error {
 	defer tx.Rollback() // no-op after Commit
 	fired := false
 	for _, ref := range all {
-		if ref.version == r.target {
+		if ref.version == r.target && ref.aad == 1 {
 			continue
 		}
-		plain, err := s.open(ref.version, ref.nonce, ref.ct)
+		plain, err := s.open(ref.version, ref.aad, ref.name, ref.nonce, ref.ct)
 		if err != nil {
 			return fmt.Errorf("secret: re-key: row %q: %w", ref.name, err)
 		}
-		nonce, ct, err := s.seal(r.target, plain)
+		nonce, ct, err := s.seal(r.target, ref.name, plain)
 		if err != nil {
 			return err
 		}
 		if _, err := tx.Exec(
-			`UPDATE secrets SET nonce = ?, ciphertext = ?, key_version = ? WHERE name = ?`,
+			`UPDATE secrets SET nonce = ?, ciphertext = ?, key_version = ?, aad = 1 WHERE name = ?`,
 			nonce, ct, r.target, ref.name,
 		); err != nil {
 			return fmt.Errorf("secret: re-key: row %q: %w", ref.name, err)

@@ -25,7 +25,7 @@ import (
 const DBFileName = "homestead.db"
 
 // CurrentVersion is the latest schema version. Each new migration bumps it.
-const CurrentVersion = 62
+const CurrentVersion = 63
 
 // DefaultPath returns the production database path. The parent directory is
 // provisioned by S012 (layout.Ensure / provision-layout.sh); Open does not
@@ -1140,6 +1140,13 @@ ALTER TABLE people ADD COLUMN authentik_uid TEXT NOT NULL DEFAULT '';`,
 	email TEXT NOT NULL DEFAULT '',
 	expires_at TEXT NOT NULL
 );`,
+	},
+	{
+		// S553 (ADR-066): 0 is a row sealed with no AAD, 1 is sealed with
+		// the secret name bound. The daemon re-seals 0 rows on start.
+		version: 63,
+		name:    "secrets bound to name",
+		sql:     `ALTER TABLE secrets ADD COLUMN aad INTEGER NOT NULL DEFAULT 0;`,
 	},
 }
 

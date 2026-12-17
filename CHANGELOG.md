@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Security: stored secrets are now bound to their name, so a database writer can no longer copy one secret's ciphertext over another and have it open. Homestead re-seals existing secrets once on the next start; a failure stops the daemon from starting. Going back to an older release after this start cannot read the re-sealed secrets, so a downgrade needs the pre-upgrade backup.
 - Security: an app whose Authentik sign-in was set up before access groups (open to every Authentik user) is now flagged on its card on the Apps admin page and in Doctor, each with a Re-plan sign-in button or link that opens the usual plan, preview and approve step. Nothing changes until you approve.
 - Security: every app container and the Caddy, Headscale and AdGuard containers now start with `no-new-privileges`, so a compromised container cannot gain privileges through a setuid program. Existing installs pick it up the next time Homestead rewrites the app (install, configure or update).
 - Security: removed the unused Dockge stack writer and deploy plan, which would have published Dockge on every interface with the Docker socket and a first-visitor login. The Advanced page still links to a Dockge you run yourself.

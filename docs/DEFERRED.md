@@ -1741,7 +1741,6 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S539 (G-2): the recovery socket password reset (`internal/server/recover.go`) writes no audit event; add one with the reset account and time.
 - S539 (G-4): trust-key, backup-recipient, tunnel, firewall and platform-apply routes are not in `stepUpRoutes` (`internal/server/boundary.go`), so a stolen public session can change them without step-up.
 - S539 (G-7): only `cap_drop`, read-only root and user mapping remain; S551 added no-new-privileges by default. Add per-app hardening defaults with tests per app.
-- S539 (G-8): secret rows are sealed with AES-GCM and nil additional data (`internal/secret/secret.go`), so a ciphertext is not bound to its row name; add the name as AAD with a migration.
 - S539 (G-10): the audit log is not tamper-evident and has no off-box copy (`internal/audit`).
 - S539: gosec excludes G304/G703 (path from variable/taint) tree-wide because every S539 hit was a CLI flag or a daemon-owned path; a new handler that joins request input into a path is not caught by gosec and must rely on review and the existing path tests.
 - S539: restore tar extraction has no per-file size cap (gosec G110 accepted); the archive is the owner's own encrypted backup, but a cap would bound a corrupted one.
