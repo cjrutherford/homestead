@@ -509,9 +509,9 @@ Ranked by impact times likelihood. P1 items are the four in
 | # | Risk | Rank | Source | Evidence or reference |
 |---|---|---|---|---|
 | P1-1 | **Closed by S545 (ADR-065).** SSO link URL was a bearer credential: the link intent is looked up by `state` and, unlike login and step-up, is not bound to a browser cookie, so whoever completes the URL within ten minutes links their Authentik account as the owner's | Closed | BACKLOG P1 1 (S286), removed in S545 | `internal/sso/manager.go` `Callback`: the state-cookie check covers only `kindLogin` and `kindStepUp`; `CreateLinkIntent` and ADR-033 ("looked up by state, not by the session cookie"). Needs a re-authenticated owner to mint the URL and a victim to open it. Now the callback only stores a pending link that the owner confirms or discards (`ConfirmLink`, `DiscardLink`; ADR-065) |
-| P1-2 | Disabling a person leaves their Authentik sessions; Homestead's own are revoked | High | BACKLOG P1 2 (S317) | Homestead part verified (`internal/server/people.go` `EndSessions`; `internal/people/people.go` calls `endSessions` on the disable, remove and reset paths); the gap is Authentik's sessions |
-| P1-3 | A failed app move can leave the app stopped silently | Medium (availability) | BACKLOG P1 3 (S401) | Per BACKLOG, not re-verified in S539 |
-| P1-4 | Everything backups copy live SQLite files | Medium (integrity) | BACKLOG P1 4 (S368) | Per BACKLOG, not re-verified in S539 |
+| P1-2 | **Closed by S544.** Disabling a person left their Authentik sessions; Homestead's own were revoked | High | BACKLOG P1 2 (S317) | Homestead part verified (`internal/server/people.go` `EndSessions`; `internal/people/people.go` calls `endSessions` on the disable, remove and reset paths); the gap is Authentik's sessions |
+| P1-3 | **Closed by S542.** A failed app move could leave the app stopped silently | Medium (availability) | BACKLOG P1 3 (S401) | Per BACKLOG, not re-verified in S539 |
+| P1-4 | **Closed by S543.** Everything restores ignored the consistent SQLite snapshot | Medium (integrity) | BACKLOG P1 4 (S368) | Per BACKLOG, not re-verified in S539 |
 | G-1 | Sign-in made before S314 is open to every Authentik user until re-plan; Gitea per-person "none" is not enforced while local passwords work | Medium | BACKLOG close calls (S314, S416) | `docs/BACKLOG.md` lines 16 and 77; `docs/DEFERRED.md` line 1398 |
 | G-2 | Recovery socket password reset is not audited | Medium | **Found in S539** | `internal/server/recover.go`: `MountRecovery(svc *auth.Service)` takes no audit service and `handleRecover` calls no `Record` |
 | G-3 | People credential reveal is audited after the change, not fail-closed | Low | BACKLOG close call (S317) | `docs/DEFERRED.md` lines 1050 to 1052. App-secret reveal is fail-closed (`internal/server/appsecrets.go` lines 247 to 254) |
@@ -525,6 +525,7 @@ Ranked by impact times likelihood. P1 items are the four in
 | G-11 | Secret key and database on one disk; materialised secret files plaintext 0600 | Accepted | ADR-021 | Design choice |
 | G-12 | Cloudflare terminates TLS for public names | Accepted | ADR-017, ADR-037 | Explicit owner exposure |
 | G-13 | LAN name spoofing relies on internal-CA trust distribution | Accepted | ADR-030, ADR-039 | `internal/cert/ca.go` name constraints limit the CA's reach |
+| G-14 | Authentik bootstrap window: until the Authentik admin exists, anyone who can reach Authentik on the LAN can complete its initial setup and become the admin | Accepted (owner, 2026-12-17) | Owner decision; ADR-037 | Authentik is configured during setup, before the tunnel opens, so the window is LAN-only. Public exposure needs a planned and approved tunnel, which comes after the admin exists |
 
 ## 6. Keeping this current
 
