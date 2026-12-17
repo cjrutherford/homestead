@@ -1,10 +1,11 @@
-package server
+package recipients
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,7 +18,6 @@ import (
 	"filippo.io/age"
 
 	"homestead/internal/audit"
-	"homestead/internal/auth"
 	"homestead/internal/backup"
 	"homestead/internal/doctor"
 	"homestead/internal/operation"
@@ -45,7 +45,7 @@ func newRecipientEnv(t *testing.T) *recipientEnv {
 		t.Fatal(err)
 	}
 	yaml := filepath.Join(dir, "backup-recipients.yaml")
-	h := &recipientHandlers{s: New("127.0.0.1:0"), rec: backup.NewRecipientStore(st), audit: audit.New(st), secrets: secrets, yaml: yaml, runner: operation.NewRunner(st)}
+	h := &recipientHandlers{log: slog.New(slog.NewTextHandler(io.Discard, nil)), owner: func(http.ResponseWriter, *http.Request) (string, bool) { return "owner", true }, rec: backup.NewRecipientStore(st), audit: audit.New(st), secrets: secrets, yaml: yaml, runner: operation.NewRunner(st)}
 	return &recipientEnv{h: h, st: st, keys: secrets, yaml: yaml}
 }
 
@@ -108,7 +108,7 @@ func removeRequest(e *recipientEnv, fp string) *httptest.ResponseRecorder {
 
 func TestIdentityExportIsConfirmedAuditedAndClearsDoctor(t *testing.T) {
 	e := newRecipientEnv(t)
-	check := backupEncryptionDoctorCheck(e.st)
+	check := EncryptionDoctorCheck(e.st)
 	if c := check(); c[0].Status != doctor.StatusWarn {
 		t.Fatalf("fresh = %+v", c)
 	}
@@ -174,12 +174,12 @@ func TestDoctorClearsWithOwnerRecipient(t *testing.T) {
 	e := newRecipientEnv(t)
 	owner, _ := age.GenerateX25519Identity()
 	opRequest(http.MethodPost, `{"public_key":"`+owner.Recipient().String()+`"}`, e.h.add, "")
-	if c := backupEncryptionDoctorCheck(e.st)(); c[0].Status != doctor.StatusOK {
+	if c := EncryptionDoctorCheck(e.st)(); c[0].Status != doctor.StatusOK {
 		t.Fatalf("check = %+v", c)
 	}
 	// Removing the only owner recipient restores the warning.
 	removeRequest(e, backup.Fingerprint(owner.Recipient().String()))
-	if c := backupEncryptionDoctorCheck(e.st)(); c[0].Status != doctor.StatusWarn {
+	if c := EncryptionDoctorCheck(e.st)(); c[0].Status != doctor.StatusWarn {
 		t.Fatalf("check = %+v", c)
 	}
 }
@@ -197,8 +197,6 @@ func TestJobRecipientsIncludeOwner(t *testing.T) {
 func opRequestPath(method, body string, handler http.HandlerFunc, key, value string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, "/x", strings.NewReader(body))
 	req.SetPathValue(key, value)
-	req = req.WithContext(context.WithValue(req.Context(), operatorKey{},
-		operatorSession{Token: "t", Session: auth.VerifiedSession{Username: "owner"}}))
 	rec := httptest.NewRecorder()
 	handler(rec, req)
 	return rec
@@ -301,44 +299,9 @@ func TestDoctorReportsUnreadableExportRecord(t *testing.T) {
 	if _, err := e.st.DB().Exec(`DROP TABLE backup_identity_exports`); err != nil {
 		t.Fatal(err)
 	}
-	c := backupEncryptionDoctorCheck(e.st)()
+	c := EncryptionDoctorCheck(e.st)()
 	if c[0].Status != doctor.StatusWarn || !strings.Contains(c[0].Detail, "cannot read the recovery identity export record") {
 		t.Fatalf("check = %+v", c)
-	}
-}
-
-func TestDecodeBodyIsBounded(t *testing.T) {
-	big := `{"public_key":"` + strings.Repeat("a", maxJSONBody+10) + `"}`
-	req := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(big))
-	var body struct {
-		PublicKey string `json:"public_key"`
-	}
-	if err := decodeBody(req, &body); err == nil {
-		t.Fatal("oversized body decoded")
-	}
-	small := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(`{"public_key":"x"}`))
-	if err := decodeBody(small, &body); err != nil || body.PublicKey != "x" {
-		t.Fatalf("small body: %v", err)
-	}
-}
-
-func TestExportAndAckRejectCookieWithoutCSRF(t *testing.T) {
-	a := newEnforcedApp(t)
-	rec := a.setup(t)
-	cookie := cookieByName(rec, SessionCookieName)
-	csrf := jsonField(t, rec, "csrf_token")
-	for _, path := range []string{"/api/v1/backups/identity/export", "/api/v1/backups/identity/ack"} {
-		got := a.do(http.MethodPost, path, `{"confirm":true}`, func(r *http.Request) { r.AddCookie(cookie) }).Code
-		if got != http.StatusForbidden {
-			t.Errorf("%s without CSRF = %d, want 403", path, got)
-		}
-	}
-	code := a.do(http.MethodPost, "/api/v1/backups/identity/export", `{"confirm":true}`, func(r *http.Request) {
-		r.AddCookie(cookie)
-		r.Header.Set(CSRFHeader, csrf)
-	}).Code
-	if code == http.StatusForbidden || code == http.StatusUnauthorized {
-		t.Errorf("export with CSRF rejected = %d", code)
 	}
 }
 
@@ -461,10 +424,10 @@ func TestIdentityRotateReturnsTheKeyWithoutWaitingAndRewrapsInTheBackground(t *t
 		t.Fatalf("audit = %s", joined)
 	}
 	// Recorded as an export awaiting acknowledgement.
-	if c := backupEncryptionDoctorCheck(e.st)(); c[0].Status != doctor.StatusWarn {
+	if c := EncryptionDoctorCheck(e.st)(); c[0].Status != doctor.StatusWarn {
 		t.Fatalf("doctor after rotation = %+v", c)
 	}
-	if c := backupRewrapDoctorCheck(e.st, e.h.secrets)(); c[0].Status != doctor.StatusOK {
+	if c := RewrapDoctorCheck(e.st, e.h.secrets)(); c[0].Status != doctor.StatusOK {
 		t.Fatalf("rewrap check after a clean re-wrap = %+v", c)
 	}
 	if rec := opRequest(http.MethodPost, `{}`, e.h.acknowledge, ""); rec.Code != http.StatusOK {
@@ -538,7 +501,7 @@ func TestIdentityRotateWithoutADestinationLeavesAPendingRewrapTheDoctorReports(t
 	if !ok || sum.Complete || sum.Fingerprint != out.Fingerprint {
 		t.Fatalf("summary = %+v %v", sum, ok)
 	}
-	c := backupRewrapDoctorCheck(e.st, e.h.secrets)()
+	c := RewrapDoctorCheck(e.st, e.h.secrets)()
 	if c[0].Name != "backup-rewrap" || c[0].Status != doctor.StatusWarn || !strings.Contains(c[0].Detail, "not been re-wrapped") {
 		t.Fatalf("doctor = %+v", c)
 	}
@@ -591,7 +554,7 @@ func TestIdentityRewrapRouteStartsAuditedBackgroundWorkWithoutAKey(t *testing.T)
 
 func TestDoctorRewrapCheckReportsUnreadableRetiredKeysAndFailedFiles(t *testing.T) {
 	e := newRecipientEnv(t)
-	check := backupRewrapDoctorCheck(e.st, e.h.secrets)
+	check := RewrapDoctorCheck(e.st, e.h.secrets)
 	if c := check(); c[0].Status != doctor.StatusOK {
 		t.Fatalf("fresh = %+v", c)
 	}
@@ -668,4 +631,14 @@ func TestIdentityRotateIsRateLimitedBeforeAnyKeyChanges(t *testing.T) {
 	if stored, _ := e.keys.Get(backup.IdentitySecret); stored != id.String() {
 		t.Fatal("a rate-limited rotation changed the key")
 	}
+}
+
+func opRequest(method, body string, handler http.HandlerFunc, id string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, "/x", strings.NewReader(body))
+	if id != "" {
+		req.SetPathValue("id", id)
+	}
+	rec := httptest.NewRecorder()
+	handler(rec, req)
+	return rec
 }

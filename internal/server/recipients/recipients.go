@@ -1,10 +1,11 @@
-package server
+package recipients
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"homestead/internal/catalog"
 	"homestead/internal/discover"
 	"homestead/internal/operation"
+	"homestead/internal/server/httpx"
 	"homestead/internal/storage"
 	"homestead/internal/store"
 )
@@ -22,8 +24,22 @@ import (
 // the export is the one route that returns key material, once per
 // explicit confirmed call, never stored or logged by the daemon.
 // recipientsYAML is where the inspectable configuration renders.
-func (s *Server) MountBackupRecipients(st *store.Store, secrets catalog.SecretStore, recipientsYAML string) {
-	h := &recipientHandlers{s: s, rec: backup.NewRecipientStore(st), audit: audit.New(st), secrets: secrets, yaml: recipientsYAML, runner: operation.NewRunner(st),
+// Deps is what the recipient routes need.
+type Deps struct {
+	Log     *slog.Logger
+	Store   *store.Store
+	Secrets catalog.SecretStore
+	// YAML is where the inspectable configuration renders.
+	YAML string
+	// Owner returns the signed-in owner's name, or writes the refusal and
+	// reports false (the server's requireOperator).
+	Owner func(http.ResponseWriter, *http.Request) (string, bool)
+}
+
+// Mount registers the recipient and identity routes on mux.
+func Mount(mux httpx.Mux, d Deps) {
+	st, secrets, recipientsYAML := d.Store, d.Secrets, d.YAML
+	h := &recipientHandlers{log: d.Log, owner: d.Owner, rec: backup.NewRecipientStore(st), audit: audit.New(st), secrets: secrets, yaml: recipientsYAML, runner: operation.NewRunner(st),
 		destination: func() (string, error) {
 			discovered, err := discover.DiscoverStorage()
 			if err != nil {
@@ -33,21 +49,22 @@ func (s *Server) MountBackupRecipients(st *store.Store, secrets catalog.SecretSt
 		}}
 	if recipientsYAML != "" {
 		if err := h.rec.RenderYAML(recipientsYAML); err != nil {
-			s.log.Warn("backup recipients yaml render failed", "error", err)
+			d.Log.Warn("backup recipients yaml render failed", "error", err)
 		}
 	}
-	s.mux.HandleFunc("GET /api/v1/backups/recipients", h.list)
-	s.mux.HandleFunc("POST /api/v1/backups/recipients", h.add)
-	s.mux.HandleFunc("DELETE /api/v1/backups/recipients/{fingerprint}", h.remove)
-	s.mux.HandleFunc("GET /api/v1/backups/identity", h.identityStatus)
-	s.mux.HandleFunc("POST /api/v1/backups/identity/export", h.export)
-	s.mux.HandleFunc("POST /api/v1/backups/identity/ack", h.acknowledge)
-	s.mux.HandleFunc("POST /api/v1/backups/identity/rotate", h.rotate)
-	s.mux.HandleFunc("POST /api/v1/backups/identity/rewrap", h.rewrap)
+	mux.HandleFunc("GET /api/v1/backups/recipients", h.list)
+	mux.HandleFunc("POST /api/v1/backups/recipients", h.add)
+	mux.HandleFunc("DELETE /api/v1/backups/recipients/{fingerprint}", h.remove)
+	mux.HandleFunc("GET /api/v1/backups/identity", h.identityStatus)
+	mux.HandleFunc("POST /api/v1/backups/identity/export", h.export)
+	mux.HandleFunc("POST /api/v1/backups/identity/ack", h.acknowledge)
+	mux.HandleFunc("POST /api/v1/backups/identity/rotate", h.rotate)
+	mux.HandleFunc("POST /api/v1/backups/identity/rewrap", h.rewrap)
 }
 
 type recipientHandlers struct {
-	s       *Server
+	log     *slog.Logger
+	owner   func(http.ResponseWriter, *http.Request) (string, bool)
 	rec     *backup.RecipientStore
 	audit   auditRecorder
 	secrets catalog.SecretStore
@@ -66,7 +83,7 @@ type recipientHandlers struct {
 // key-revealing export uses audited() instead and fails closed.
 func (h *recipientHandlers) record(entry audit.Entry) {
 	if err := h.audited(entry); err != nil {
-		h.s.log.Error("backup recipient audit record failed", "action", entry.Action, "error", err)
+		h.log.Error("backup recipient audit record failed", "action", entry.Action, "error", err)
 	}
 }
 
@@ -80,7 +97,7 @@ func (h *recipientHandlers) audited(entry audit.Entry) error {
 // action itself is not misreported; the next mount re-renders.
 func (h *recipientHandlers) renderAfterCommit(actor, action string) {
 	if err := h.render(); err != nil {
-		h.s.log.Warn("backup recipients yaml render failed", "action", action, "error", err)
+		h.log.Warn("backup recipients yaml render failed", "action", action, "error", err)
 		h.record(audit.Entry{Actor: actor, Action: "backup.recipient.render", Outcome: audit.OutcomeError,
 			Detail: "after " + action + ": YAML render failed: " + err.Error()})
 	}
@@ -147,7 +164,7 @@ func (h *recipientHandlers) list(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, v)
+	httpx.JSON(w, v)
 }
 
 func recipientStatus(err error) int {
@@ -163,7 +180,7 @@ func recipientStatus(err error) int {
 }
 
 func (h *recipientHandlers) add(w http.ResponseWriter, r *http.Request) {
-	op, ok := requireOperator(w, r)
+	who, ok := h.owner(w, r)
 	if !ok {
 		return
 	}
@@ -171,7 +188,7 @@ func (h *recipientHandlers) add(w http.ResponseWriter, r *http.Request) {
 		PublicKey string `json:"public_key"`
 		Label     string `json:"label"`
 	}
-	if err := decodeBody(r, &body); err != nil {
+	if err := httpx.DecodeBody(r, &body); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -180,7 +197,7 @@ func (h *recipientHandlers) add(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	actor := op.Session.Username
+	actor := who
 	rec, err := h.rec.Add(body.PublicKey, body.Label, actor, appliance)
 	if err != nil {
 		h.record(audit.Entry{Actor: actor, Action: "backup.recipient.add", Outcome: audit.OutcomeError, Detail: err.Error()})
@@ -192,7 +209,7 @@ func (h *recipientHandlers) add(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *recipientHandlers) remove(w http.ResponseWriter, r *http.Request) {
-	op, ok := requireOperator(w, r)
+	who, ok := h.owner(w, r)
 	if !ok {
 		return
 	}
@@ -201,7 +218,7 @@ func (h *recipientHandlers) remove(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	actor := op.Session.Username
+	actor := who
 	rec, err := h.rec.Remove(r.PathValue("fingerprint"), appliance)
 	if err != nil {
 		h.record(audit.Entry{Actor: actor, Action: "backup.recipient.remove", Outcome: audit.OutcomeError, Detail: err.Error()})
@@ -216,7 +233,7 @@ func (h *recipientHandlers) remove(w http.ResponseWriter, r *http.Request) {
 func (h *recipientHandlers) finish(w http.ResponseWriter, actor, action, detail string, rec backup.Recipient) {
 	h.record(audit.Entry{Actor: actor, Action: action, Outcome: audit.OutcomeOK, Detail: detail})
 	h.renderAfterCommit(actor, action)
-	writeJSON(w, rec)
+	httpx.JSON(w, rec)
 }
 
 type identityStatus struct {
@@ -271,7 +288,7 @@ func (h *recipientHandlers) identityStatus(w http.ResponseWriter, r *http.Reques
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, out)
+	httpx.JSON(w, out)
 }
 
 type exportResult struct {
@@ -291,18 +308,18 @@ type exportResult struct {
 // export alone does not clear the doctor warning; the owner must
 // acknowledge it (acknowledge).
 func (h *recipientHandlers) export(w http.ResponseWriter, r *http.Request) {
-	op, ok := requireOperator(w, r)
+	who, ok := h.owner(w, r)
 	if !ok {
 		return
 	}
 	var body struct {
 		Confirm bool `json:"confirm"`
 	}
-	if err := decodeBody(r, &body); err != nil {
+	if err := httpx.DecodeBody(r, &body); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	actor := op.Session.Username
+	actor := who
 	if !body.Confirm {
 		http.Error(w, "exporting the recovery identity requires \"confirm\": true", http.StatusBadRequest)
 		return
@@ -330,24 +347,24 @@ func (h *recipientHandlers) export(w http.ResponseWriter, r *http.Request) {
 	}
 	detail := fmt.Sprintf("recovery identity for recipient %s (%s) exported", fp, id.Recipient().String())
 	if err := h.audited(audit.Entry{Actor: actor, Action: "backup.identity.export", Outcome: audit.OutcomeOK, Detail: detail}); err != nil {
-		h.s.log.Error("backup identity export audit failed; identity withheld", "error", err)
+		h.log.Error("backup identity export audit failed; identity withheld", "error", err)
 		http.Error(w, "export could not be audited; identity withheld", http.StatusInternalServerError)
 		return
 	}
 	h.renderAfterCommit(actor, "backup.identity.export")
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, exportResult{Identity: id.String(), Recipient: id.Recipient().String(),
+	httpx.JSON(w, exportResult{Identity: id.String(), Recipient: id.Recipient().String(),
 		Fingerprint: fp, ExportedAt: e.ExportedAt.Format(time.RFC3339), Actor: actor})
 }
 
 // acknowledge records that the owner stored the exported key offline.
 // This, not the export itself, clears the doctor warning.
 func (h *recipientHandlers) acknowledge(w http.ResponseWriter, r *http.Request) {
-	op, ok := requireOperator(w, r)
+	who, ok := h.owner(w, r)
 	if !ok {
 		return
 	}
-	actor := op.Session.Username
+	actor := who
 	e, err := h.rec.Acknowledge()
 	if err != nil {
 		h.record(audit.Entry{Actor: actor, Action: "backup.identity.ack", Outcome: audit.OutcomeError, Detail: err.Error()})
@@ -366,7 +383,7 @@ func (h *recipientHandlers) acknowledge(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, out)
+	httpx.JSON(w, out)
 }
 
 type rotateResult struct {
@@ -407,7 +424,7 @@ func (h *recipientHandlers) startRewrap(keys backup.KeyStore) (int64, error) {
 		}
 		sum.OperationID = opID
 		if err := h.rec.SetRewrapLast(sum); err != nil {
-			h.s.log.Warn("backup re-wrap summary not recorded", "error", err)
+			h.log.Warn("backup re-wrap summary not recorded", "error", err)
 		}
 	})
 	if err != nil {
@@ -438,18 +455,18 @@ func (h *recipientHandlers) startRewrap(keys backup.KeyStore) (int64, error) {
 // audit entry are written, and it is shown once. The owner must
 // acknowledge it, which re-arms the doctor warning until they do.
 func (h *recipientHandlers) rotate(w http.ResponseWriter, r *http.Request) {
-	op, ok := requireOperator(w, r)
+	who, ok := h.owner(w, r)
 	if !ok {
 		return
 	}
 	var body struct {
 		Confirm bool `json:"confirm"`
 	}
-	if err := decodeBody(r, &body); err != nil {
+	if err := httpx.DecodeBody(r, &body); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	actor := op.Session.Username
+	actor := who
 	if !body.Confirm {
 		http.Error(w, "rotating the recovery identity requires \"confirm\": true", http.StatusBadRequest)
 		return
@@ -500,7 +517,7 @@ func (h *recipientHandlers) rotate(w http.ResponseWriter, r *http.Request) {
 	// Pending until a re-wrap completes; survives a restart or an
 	// unmounted destination.
 	if err := h.rec.SetRewrapLast(backup.RewrapSummary{Fingerprint: fp}); err != nil {
-		h.s.log.Warn("backup re-wrap pending marker not recorded", "error", err)
+		h.log.Warn("backup re-wrap pending marker not recorded", "error", err)
 	}
 	e, err := h.rec.RecordExport(fp, actor)
 	if err != nil {
@@ -519,13 +536,13 @@ func (h *recipientHandlers) rotate(w http.ResponseWriter, r *http.Request) {
 		detail += fmt.Sprintf(" (operation %d)", opID)
 	}
 	if err := h.audited(audit.Entry{Actor: actor, Action: "backup.identity.rotate", Outcome: audit.OutcomeOK, Detail: detail}); err != nil {
-		h.s.log.Error("backup identity rotation audit failed; identity withheld", "error", err)
+		h.log.Error("backup identity rotation audit failed; identity withheld", "error", err)
 		http.Error(w, "rotation could not be audited; export the new key with the export command", http.StatusInternalServerError)
 		return
 	}
 	h.renderAfterCommit(actor, "backup.identity.rotate")
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, rotateResult{
+	httpx.JSON(w, rotateResult{
 		exportResult: exportResult{Identity: res.New.String(), Recipient: res.New.Recipient().String(),
 			Fingerprint: fp, ExportedAt: e.ExportedAt.Format(time.RFC3339), Actor: actor},
 		PreviousFingerprint: res.OldFingerprint, RewrapOperationID: opID, RunsNote: note,
@@ -537,11 +554,11 @@ func (h *recipientHandlers) rotate(w http.ResponseWriter, r *http.Request) {
 // step-up; it is audited and refused (409) while a re-wrap runs or when
 // there is no destination.
 func (h *recipientHandlers) rewrap(w http.ResponseWriter, r *http.Request) {
-	op, ok := requireOperator(w, r)
+	who, ok := h.owner(w, r)
 	if !ok {
 		return
 	}
-	actor := op.Session.Username
+	actor := who
 	keys, err := backupKeyStore(h.secrets)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -566,5 +583,18 @@ func (h *recipientHandlers) rewrap(w http.ResponseWriter, r *http.Request) {
 	}
 	h.record(audit.Entry{Actor: actor, Action: "backup.identity.rewrap", Outcome: audit.OutcomeOK,
 		Detail: fmt.Sprintf("re-wrap of existing backups to the current recovery key started (operation %d)", opID)})
-	writeJSON(w, map[string]int64{"id": opID})
+	httpx.JSON(w, map[string]int64{"id": opID})
+}
+
+type auditRecorder interface {
+	Record(audit.Entry) (audit.Entry, error)
+}
+
+// backupKeyStore returns the secret store's backup key store.
+func backupKeyStore(secrets catalog.SecretStore) (backup.KeyStore, error) {
+	keys, ok := secrets.(backup.KeyStore)
+	if !ok || secrets == nil {
+		return nil, errors.New("backup encryption needs a secret store that holds system secrets")
+	}
+	return keys, nil
 }

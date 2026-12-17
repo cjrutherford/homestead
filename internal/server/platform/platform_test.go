@@ -1,4 +1,4 @@
-package server
+package platform
 
 import (
 	"bytes"
@@ -10,6 +10,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,7 +21,6 @@ import (
 	"testing"
 
 	"homestead/internal/audit"
-	"homestead/internal/auth"
 	"homestead/internal/debianupdate"
 	"homestead/internal/doctor"
 	"homestead/internal/platformapply"
@@ -71,11 +72,10 @@ func newPlatformEnv(t *testing.T) *platformEnv {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	srv := New("127.0.0.1:0")
 	env := &platformEnv{t: t, st: st, dir: dir}
 	env.pub, env.priv, _ = ed25519.GenerateKey(rand.Reader)
 	_, _ = rand.Read(env.keyID[:])
-	env.h = &platformHandlers{s: srv, rel: release.NewStore(st), audit: audit.New(st), trustYAML: filepath.Join(dir, "platform-trust.yaml"), marks: platformapply.NewStore(st), debian: debianupdate.Manager{Runner: &platformPackageRunner{}}}
+	env.h = &platformHandlers{log: slog.New(slog.NewTextHandler(io.Discard, nil)), owner: func(http.ResponseWriter, *http.Request) (string, bool) { return "owner", true }, rel: release.NewStore(st), audit: audit.New(st), trustYAML: filepath.Join(dir, "platform-trust.yaml"), marks: platformapply.NewStore(st), debian: debianupdate.Manager{Runner: &platformPackageRunner{}}}
 	return env
 }
 
@@ -120,8 +120,6 @@ func opRequest(method, body string, handler http.HandlerFunc, id string) *httpte
 	if id != "" {
 		req.SetPathValue("id", id)
 	}
-	req = req.WithContext(context.WithValue(req.Context(), operatorKey{},
-		operatorSession{Token: "t", Session: auth.VerifiedSession{Username: "owner"}}))
 	rec := httptest.NewRecorder()
 	handler(rec, req)
 	return rec
@@ -469,12 +467,12 @@ func TestPlatformPlaceholderKeyMarkedAndDoctorWarns(t *testing.T) {
 	if len(keys) != 1 || !keys[0].Placeholder {
 		t.Fatalf("keys = %+v", keys)
 	}
-	checks := platformDoctorCheck(e.st)()
+	checks := DoctorCheck(e.st)()
 	if len(checks) != 1 || checks[0].Status != doctor.StatusWarn || !strings.Contains(checks[0].Detail, "placeholder") {
 		t.Fatalf("doctor with only placeholder = %+v", checks)
 	}
 	e.trust()
-	if checks := platformDoctorCheck(e.st)(); checks[0].Status != doctor.StatusOK {
+	if checks := DoctorCheck(e.st)(); checks[0].Status != doctor.StatusOK {
 		t.Fatalf("doctor with owner key = %+v", checks)
 	}
 	// Removing every key warns again.
@@ -483,7 +481,7 @@ func TestPlatformPlaceholderKeyMarkedAndDoctorWarns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if checks := platformDoctorCheck(e.st)(); checks[0].Status != doctor.StatusWarn {
+	if checks := DoctorCheck(e.st)(); checks[0].Status != doctor.StatusWarn {
 		t.Fatalf("doctor with no keys = %+v", checks)
 	}
 }

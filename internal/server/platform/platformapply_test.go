@@ -1,10 +1,11 @@
-package server
+package platform
 
 import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"homestead/internal/server/httpx"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -98,11 +99,11 @@ func TestPlatformApplyRouteAndClear(t *testing.T) {
 	}
 	// Doctor: fresh marker is fine; an old one warns.
 	now := time.Now()
-	if checks := platformApplyDoctorCheck(e.st, func() time.Time { return now })(); checks[0].Status != doctor.StatusOK {
+	if checks := ApplyDoctorCheck(e.st, func() time.Time { return now })(); checks[0].Status != doctor.StatusOK {
 		t.Fatalf("fresh marker doctor = %+v", checks)
 	}
 	later := now.Add(ApplyStaleAfter + time.Minute)
-	if checks := platformApplyDoctorCheck(e.st, func() time.Time { return later })(); checks[0].Status != doctor.StatusWarn || !strings.Contains(checks[0].Detail, "clear-apply") {
+	if checks := ApplyDoctorCheck(e.st, func() time.Time { return later })(); checks[0].Status != doctor.StatusWarn || !strings.Contains(checks[0].Detail, "clear-apply") {
 		t.Fatalf("stale marker doctor = %+v", checks)
 	}
 	// clear-apply: refused while the unit runs, then clears and the
@@ -118,7 +119,7 @@ func TestPlatformApplyRouteAndClear(t *testing.T) {
 	if rec := opRequest(http.MethodPost, `{}`, e.h.clearApply, ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("second clear = %d", rec.Code)
 	}
-	checks := platformApplyDoctorCheck(e.st, time.Now)()
+	checks := ApplyDoctorCheck(e.st, time.Now)()
 	if checks[0].Status != doctor.StatusFail || !strings.Contains(checks[0].Detail, "failed") {
 		t.Fatalf("failed apply doctor = %+v", checks)
 	}
@@ -149,8 +150,8 @@ func TestPlatformRollbackRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Older counter without the override is refused with a stable code and audited.
-	if rec := opRequest(http.MethodPost, `{"component":"homestead-server"}`, e.h.rollback, ""); rec.Header().Get(ErrorCodeHeader) != ErrorCodeOlderRelease {
-		t.Fatalf("older refusal code = %q", rec.Header().Get(ErrorCodeHeader))
+	if rec := opRequest(http.MethodPost, `{"component":"homestead-server"}`, e.h.rollback, ""); rec.Header().Get(httpx.ErrorCodeHeader) != httpx.ErrorCodeOlderRelease {
+		t.Fatalf("older refusal code = %q", rec.Header().Get(httpx.ErrorCodeHeader))
 	}
 	if code, msg := roll(`{"component":"homestead-server"}`); code != http.StatusUnprocessableEntity || !strings.Contains(msg, "older") {
 		t.Fatalf("older without override = %d %s", code, msg)
@@ -233,12 +234,12 @@ func TestPlatformDoctorFailsAfterFailedRollbackAndClearsOnSuccess(t *testing.T) 
 		}
 	}
 	finish(operation.StatusFailed, "rollback failed: the daemon is still on the failed binary")
-	checks := platformApplyDoctorCheck(e.st, time.Now)()
+	checks := ApplyDoctorCheck(e.st, time.Now)()
 	if checks[0].Status != doctor.StatusFail || !strings.Contains(checks[0].Detail, "rollback failed") {
 		t.Fatalf("after failed rollback = %+v", checks)
 	}
 	finish(operation.StatusSucceeded, "")
-	if checks := platformApplyDoctorCheck(e.st, time.Now)(); checks[0].Status != doctor.StatusOK {
+	if checks := ApplyDoctorCheck(e.st, time.Now)(); checks[0].Status != doctor.StatusOK {
 		t.Fatalf("after successful rollback = %+v", checks)
 	}
 }

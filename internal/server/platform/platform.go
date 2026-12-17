@@ -1,9 +1,11 @@
-package server
+package platform
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"homestead/internal/server/httpx"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -21,35 +23,50 @@ import (
 	"homestead/internal/version"
 )
 
-// MountPlatform serves platform release verification (S264, ADR-025):
+// Deps is what the platform routes need.
+type Deps struct {
+	Log   *slog.Logger
+	Store *store.Store
+	// TrustYAML is where the trusted-key configuration renders.
+	TrustYAML string
+	// Addr and SocketPath are the daemon's listen addresses, handed to the
+	// apply unit.
+	Addr, SocketPath string
+	// Owner returns the signed-in owner's name, or writes the refusal and
+	// reports false.
+	Owner func(http.ResponseWriter, *http.Request) (string, bool)
+}
+
+// Mount serves platform release verification (S264, ADR-025):
 // the verified-state plan read, local artifact verification, and
 // owner-managed trusted keys. Nothing here fetches; the owner supplies
 // artifact, checksums, and signature paths on the appliance. trustYAML
 // is where the trusted-key configuration renders for inspection.
-func (s *Server) MountPlatform(st *store.Store, trustYAML string) {
-	h := &platformHandlers{s: s, rel: release.NewStore(st), audit: audit.New(st), trustYAML: trustYAML,
+func Mount(mux httpx.Mux, d Deps) {
+	st, trustYAML := d.Store, d.TrustYAML
+	h := &platformHandlers{log: d.Log, owner: d.Owner, rel: release.NewStore(st), audit: audit.New(st), trustYAML: trustYAML,
 		marks: platformapply.NewStore(st), debian: debianupdate.Manager{}}
 	h.applier = &platformapply.Applier{
 		Releases: h.rel, Markers: h.marks, Runner: operation.NewRunner(st), Ops: operation.New(st), Audit: h.audit,
 		Systemd: platformapply.ExecSystemd{}, BinDir: PlatformBinDir,
 		Debian:     h.debian,
 		StagingDir: filepath.Join(layout.LibDir.Path, "staging"), Unit: PlatformUnit, ApplyUnit: PlatformApplyUnit,
-		Running: version.Version, Listen: s.addr, SocketPath: s.SocketPath,
+		Running: version.Version, Listen: d.Addr, SocketPath: d.SocketPath,
 	}
 	if trustYAML != "" {
 		if err := h.render(); err != nil {
-			s.log.Warn("platform trust yaml render failed", "error", err)
+			d.Log.Warn("platform trust yaml render failed", "error", err)
 		}
 	}
-	s.mux.HandleFunc("GET /api/v1/platform/updates", h.plan)
-	s.mux.HandleFunc("POST /api/v1/platform/updates/verify", h.verify)
-	s.mux.HandleFunc("POST /api/v1/platform/updates/apply", h.apply)
-	s.mux.HandleFunc("POST /api/v1/platform/updates/clear-apply", h.clearApply)
-	s.mux.HandleFunc("POST /api/v1/platform/updates/rollback", h.rollback)
-	s.mux.HandleFunc("GET /api/v1/platform/trust-keys", h.listKeys)
-	s.mux.HandleFunc("POST /api/v1/platform/trust-keys", h.addKey)
-	s.mux.HandleFunc("PUT /api/v1/platform/trust-keys/{id}", h.replaceKey)
-	s.mux.HandleFunc("DELETE /api/v1/platform/trust-keys/{id}", h.removeKey)
+	mux.HandleFunc("GET /api/v1/platform/updates", h.plan)
+	mux.HandleFunc("POST /api/v1/platform/updates/verify", h.verify)
+	mux.HandleFunc("POST /api/v1/platform/updates/apply", h.apply)
+	mux.HandleFunc("POST /api/v1/platform/updates/clear-apply", h.clearApply)
+	mux.HandleFunc("POST /api/v1/platform/updates/rollback", h.rollback)
+	mux.HandleFunc("GET /api/v1/platform/trust-keys", h.listKeys)
+	mux.HandleFunc("POST /api/v1/platform/trust-keys", h.addKey)
+	mux.HandleFunc("PUT /api/v1/platform/trust-keys/{id}", h.replaceKey)
+	mux.HandleFunc("DELETE /api/v1/platform/trust-keys/{id}", h.removeKey)
 }
 
 // Production locations for platform apply (S265, ADR-027): the
@@ -63,7 +80,8 @@ const (
 )
 
 type platformHandlers struct {
-	s         *Server
+	log       *slog.Logger
+	owner     func(http.ResponseWriter, *http.Request) (string, bool)
 	rel       *release.Store
 	audit     *audit.Service
 	debian    debianupdate.Manager
@@ -81,7 +99,7 @@ func (h *platformHandlers) render() error {
 
 func (h *platformHandlers) record(entry audit.Entry) {
 	if _, err := h.audit.Record(entry); err != nil {
-		h.s.log.Error("platform audit record failed", "action", entry.Action, "error", err)
+		h.log.Error("platform audit record failed", "action", entry.Action, "error", err)
 	}
 }
 
@@ -208,18 +226,18 @@ func (h *platformHandlers) plan(w http.ResponseWriter, r *http.Request) {
 	} else if ok {
 		view.Pending = &marker
 	}
-	writeJSON(w, view)
+	httpx.JSON(w, view)
 }
 
 // clearApply is the owner's way out of a stale apply marker (S265): it
 // marks the operation failed, clears the marker, and audits. It refuses
 // while the apply unit is running.
 func (h *platformHandlers) clearApply(w http.ResponseWriter, r *http.Request) {
-	op, ok := requireOperator(w, r)
+	who, ok := h.owner(w, r)
 	if !ok {
 		return
 	}
-	m, err := h.applier.ClearApply(r.Context(), op.Session.Username)
+	m, err := h.applier.ClearApply(r.Context(), who)
 	switch {
 	case errors.Is(err, platformapply.ErrNoPending):
 		http.Error(w, err.Error(), http.StatusNotFound)
@@ -228,7 +246,7 @@ func (h *platformHandlers) clearApply(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	default:
-		writeJSON(w, m)
+		httpx.JSON(w, m)
 	}
 }
 
@@ -247,17 +265,17 @@ type platformRollbackBody struct {
 // back to an older counter is the explicit, audited owner override
 // (ADR-025).
 func (h *platformHandlers) rollback(w http.ResponseWriter, r *http.Request) {
-	op, ok := requireOperator(w, r)
+	who, ok := h.owner(w, r)
 	if !ok {
 		return
 	}
 	var body platformRollbackBody
-	if err := decodeBody(r, &body); err != nil {
+	if err := httpx.DecodeBody(r, &body); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	started, err := h.applier.Rollback(r.Context(), platformapply.RollbackRequest{
-		Component: body.Component, Actor: op.Session.Username, AllowOlder: body.AllowOlder,
+		Component: body.Component, Actor: who, AllowOlder: body.AllowOlder,
 	})
 	if err != nil {
 		status := http.StatusInternalServerError
@@ -271,16 +289,16 @@ func (h *platformHandlers) rollback(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusConflict
 		}
 		if errors.Is(err, platformapply.ErrOlder) {
-			w.Header().Set(ErrorCodeHeader, ErrorCodeOlderRelease)
+			w.Header().Set(httpx.ErrorCodeHeader, httpx.ErrorCodeOlderRelease)
 		}
 		if status != http.StatusInternalServerError {
-			h.record(audit.Entry{Actor: op.Session.Username, Action: platformapply.ActionRollback, Outcome: audit.OutcomeError,
+			h.record(audit.Entry{Actor: who, Action: platformapply.ActionRollback, Outcome: audit.OutcomeError,
 				Detail: "rollback refused: " + err.Error()})
 		}
 		http.Error(w, err.Error(), status)
 		return
 	}
-	writeJSON(w, map[string]any{"id": started.ID})
+	httpx.JSON(w, map[string]any{"id": started.ID})
 }
 
 type platformApplyBody struct {
@@ -298,18 +316,18 @@ type platformApplyBody struct {
 // privileged apply unit it starts verifies the copies once more before
 // replacing anything. The operation is finalized by the apply unit.
 func (h *platformHandlers) apply(w http.ResponseWriter, r *http.Request) {
-	op, ok := requireOperator(w, r)
+	who, ok := h.owner(w, r)
 	if !ok {
 		return
 	}
 	var body platformApplyBody
-	if err := decodeBody(r, &body); err != nil {
+	if err := httpx.DecodeBody(r, &body); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	started, err := h.applier.Start(r.Context(), platformapply.Request{
 		Component: body.Component, Artifact: body.Artifact, Checksums: body.Checksums, Signature: body.Signature,
-		Actor: op.Session.Username, AllowOlder: body.AllowOlder, PlanDigest: body.PlanDigest,
+		Actor: who, AllowOlder: body.AllowOlder, PlanDigest: body.PlanDigest,
 	})
 	if err != nil {
 		status := http.StatusInternalServerError
@@ -323,16 +341,16 @@ func (h *platformHandlers) apply(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusConflict
 		}
 		if errors.Is(err, platformapply.ErrOlder) {
-			w.Header().Set(ErrorCodeHeader, ErrorCodeOlderRelease)
+			w.Header().Set(httpx.ErrorCodeHeader, httpx.ErrorCodeOlderRelease)
 		}
 		if status != http.StatusInternalServerError {
-			h.record(audit.Entry{Actor: op.Session.Username, Action: platformapply.ActionApply, Outcome: audit.OutcomeError,
+			h.record(audit.Entry{Actor: who, Action: platformapply.ActionApply, Outcome: audit.OutcomeError,
 				Detail: "apply refused: " + err.Error()})
 		}
 		http.Error(w, err.Error(), status)
 		return
 	}
-	writeJSON(w, map[string]any{"id": started.ID})
+	httpx.JSON(w, map[string]any{"id": started.ID})
 }
 
 type verifyBody struct {
@@ -349,12 +367,12 @@ type platformVerifyResult struct {
 }
 
 func (h *platformHandlers) verify(w http.ResponseWriter, r *http.Request) {
-	op, ok := requireOperator(w, r)
+	who, ok := h.owner(w, r)
 	if !ok {
 		return
 	}
 	var body verifyBody
-	if err := decodeBody(r, &body); err != nil {
+	if err := httpx.DecodeBody(r, &body); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -422,7 +440,7 @@ func (h *platformHandlers) verify(w http.ResponseWriter, r *http.Request) {
 	if verr == nil && body.Component == update.ComponentDeb {
 		preview, err := h.debian.Preview(r.Context(), body.Artifact, res.Version)
 		if err != nil {
-			h.record(audit.Entry{Actor: op.Session.Username, Action: "platform.verify", Outcome: audit.OutcomeError,
+			h.record(audit.Entry{Actor: who, Action: "platform.verify", Outcome: audit.OutcomeError,
 				Detail: "Debian package preview refused: " + err.Error()})
 			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 			return
@@ -440,12 +458,12 @@ func (h *platformHandlers) verify(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, verifyFileError(verr, body), http.StatusBadRequest)
 		return
 	}
-	rec := release.Release{Component: body.Component, Actor: op.Session.Username}
+	rec := release.Release{Component: body.Component, Actor: who}
 	planJSON, _ := json.Marshal(map[string]any{
 		"component": body.Component, "artifact": body.Artifact, "checksums": body.Checksums,
 		"signature": body.Signature, "allow_older": body.AllowOlder,
 	})
-	entry := audit.Entry{Actor: op.Session.Username, Action: "platform.verify", Plan: string(planJSON)}
+	entry := audit.Entry{Actor: who, Action: "platform.verify", Plan: string(planJSON)}
 	switch {
 	case verr == nil:
 		rec.State, rec.Version, rec.Counter, rec.KeyID, rec.SHA256, rec.Override = release.StateVerified, res.Version, res.Counter, res.KeyID, res.SHA256, res.Override
@@ -457,7 +475,7 @@ func (h *platformHandlers) verify(w http.ResponseWriter, r *http.Request) {
 		// knows its own version; the CLI's is not known to it.
 		if body.Component == update.ComponentDaemon && installed.Counter == 0 && res.Version == version.Version {
 			if seeded, err := h.rel.SeedInstalled(body.Component, res.Version, res.Counter); err != nil {
-				h.s.log.Error("platform installed baseline seed failed", "component", body.Component, "error", err)
+				h.log.Error("platform installed baseline seed failed", "component", body.Component, "error", err)
 			} else if seeded {
 				rec.Detail += "; recorded as the installed baseline"
 			}
@@ -496,7 +514,7 @@ func (h *platformHandlers) verify(w http.ResponseWriter, r *http.Request) {
 			rec = candidate
 		}
 	}
-	writeJSON(w, platformVerifyResult{Release: rec, PackagePlan: packagePlan})
+	httpx.JSON(w, platformVerifyResult{Release: rec, PackagePlan: packagePlan})
 }
 
 // verifyFileError renders a file refusal without echoing paths.
@@ -516,7 +534,7 @@ func (h *platformHandlers) listKeys(w http.ResponseWriter, r *http.Request) {
 	if keys == nil {
 		keys = []release.TrustKey{}
 	}
-	writeJSON(w, keys)
+	httpx.JSON(w, keys)
 }
 
 type keyBody struct {
@@ -524,7 +542,8 @@ type keyBody struct {
 	Label     string `json:"label"`
 }
 
-func keyStatus(err error) int {
+// KeyStatus maps a trusted-key error to its HTTP status.
+func KeyStatus(err error) int {
 	switch {
 	case errors.Is(err, release.ErrKeyNotFound):
 		return http.StatusNotFound
@@ -543,12 +562,12 @@ func (h *platformHandlers) replaceKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *platformHandlers) saveKey(w http.ResponseWriter, r *http.Request, oldID string) {
-	op, ok := requireOperator(w, r)
+	who, ok := h.owner(w, r)
 	if !ok {
 		return
 	}
 	var body keyBody
-	if err := decodeBody(r, &body); err != nil {
+	if err := httpx.DecodeBody(r, &body); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -557,13 +576,13 @@ func (h *platformHandlers) saveKey(w http.ResponseWriter, r *http.Request, oldID
 	var err error
 	if oldID != "" {
 		action = "platform.trust.replace"
-		key, err = h.rel.ReplaceKey(oldID, body.PublicKey, body.Label, op.Session.Username)
+		key, err = h.rel.ReplaceKey(oldID, body.PublicKey, body.Label, who)
 	} else {
-		key, err = h.rel.AddKey(body.PublicKey, body.Label, op.Session.Username)
+		key, err = h.rel.AddKey(body.PublicKey, body.Label, who)
 	}
 	if err != nil {
-		h.record(audit.Entry{Actor: op.Session.Username, Action: action, Outcome: audit.OutcomeError, Detail: err.Error()})
-		http.Error(w, err.Error(), keyStatus(err))
+		h.record(audit.Entry{Actor: who, Action: action, Outcome: audit.OutcomeError, Detail: err.Error()})
+		http.Error(w, err.Error(), KeyStatus(err))
 		return
 	}
 	detail := "trusted key " + key.KeyID
@@ -571,33 +590,33 @@ func (h *platformHandlers) saveKey(w http.ResponseWriter, r *http.Request, oldID
 		detail = fmt.Sprintf("trusted key %s replaced by %s", oldID, key.KeyID)
 	}
 	if err := h.render(); err != nil {
-		h.record(audit.Entry{Actor: op.Session.Username, Action: action, Outcome: audit.OutcomeError,
+		h.record(audit.Entry{Actor: who, Action: action, Outcome: audit.OutcomeError,
 			Detail: detail + "; saved but YAML render failed: " + err.Error()})
 		http.Error(w, "key saved but YAML render failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	h.record(audit.Entry{Actor: op.Session.Username, Action: action, Outcome: audit.OutcomeOK, Detail: detail})
-	writeJSON(w, key)
+	h.record(audit.Entry{Actor: who, Action: action, Outcome: audit.OutcomeOK, Detail: detail})
+	httpx.JSON(w, key)
 }
 
 func (h *platformHandlers) removeKey(w http.ResponseWriter, r *http.Request) {
-	op, ok := requireOperator(w, r)
+	who, ok := h.owner(w, r)
 	if !ok {
 		return
 	}
 	id := strings.ToUpper(r.PathValue("id"))
 	if err := h.rel.RemoveKey(id); err != nil {
-		h.record(audit.Entry{Actor: op.Session.Username, Action: "platform.trust.remove", Outcome: audit.OutcomeError, Detail: err.Error()})
-		http.Error(w, err.Error(), keyStatus(err))
+		h.record(audit.Entry{Actor: who, Action: "platform.trust.remove", Outcome: audit.OutcomeError, Detail: err.Error()})
+		http.Error(w, err.Error(), KeyStatus(err))
 		return
 	}
 	if err := h.render(); err != nil {
-		h.record(audit.Entry{Actor: op.Session.Username, Action: "platform.trust.remove", Outcome: audit.OutcomeError,
+		h.record(audit.Entry{Actor: who, Action: "platform.trust.remove", Outcome: audit.OutcomeError,
 			Detail: "removed trusted key " + id + "; removed but YAML render failed: " + err.Error()})
 		http.Error(w, "key removed but YAML render failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	h.record(audit.Entry{Actor: op.Session.Username, Action: "platform.trust.remove", Outcome: audit.OutcomeOK, Detail: "removed trusted key " + id})
+	h.record(audit.Entry{Actor: who, Action: "platform.trust.remove", Outcome: audit.OutcomeOK, Detail: "removed trusted key " + id})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -608,7 +627,7 @@ const ApplyStaleAfter = 15 * time.Minute
 // platformApplyDoctorCheck reports a stale apply marker (the apply unit
 // died) and fails while the latest platform update failed, so a failed
 // apply stays visible until a later one succeeds.
-func platformApplyDoctorCheck(st *store.Store, now func() time.Time) func() []doctor.Check {
+func ApplyDoctorCheck(st *store.Store, now func() time.Time) func() []doctor.Check {
 	return func() []doctor.Check {
 		const name = "platform-apply"
 		var checks []doctor.Check
@@ -645,7 +664,7 @@ func platformApplyDoctorCheck(st *store.Store, now func() time.Time) func() []do
 // platformDoctorCheck warns while no real release key is trusted: with
 // only the embedded placeholder (whose private half was discarded) or no
 // key at all, no platform release can verify.
-func platformDoctorCheck(st *store.Store) func() []doctor.Check {
+func DoctorCheck(st *store.Store) func() []doctor.Check {
 	return func() []doctor.Check {
 		const name = "release-trust"
 		keys, err := release.NewStore(st).Keys()

@@ -1958,3 +1958,5 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S536: no person (non-owner) sign-in spec; it needs an Authentik stand-in.
 - S536: ESLint for the dashboard (and `dashboard/e2e/`) is still deferred.
 - S536: the CI Playwright steps are unverified on GitHub Actions until a push; `make dashboard-e2e` rebuilds the dashboard that the earlier CI steps already built.
+- S537: move `readlinks.go` and `migrations.go` into subpackages once the shared edge helpers (`loadEdgeRoutes`, `reconcileEdgeSet`, `stackDirFor`) and plan-error helpers (`refusePlan`, `writePlanError`, `errPlanChanged`) are exported through a small `internal/server/planx` seam; both were skipped as entangled (see docs/slices/S537-server-subpackages.md).
+- S537: remaining big groups still in package `server`, suggested order (least coupled first): `updates`, `people`, `doctorlive`, `catalog`, `sso`, `appsetup`, `apppublic`, `appmove`, `tunnel`, then `boundary` last (it wraps the mux and owns `operatorKey`).

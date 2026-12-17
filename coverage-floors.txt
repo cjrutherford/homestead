@@ -50,6 +50,9 @@ homestead/internal/scheduler 87
 homestead/internal/schema 93
 homestead/internal/secret 82
 homestead/internal/server 75
+homestead/internal/server/httpx 98
+homestead/internal/server/platform 70
+homestead/internal/server/recipients 73
 homestead/internal/setup 86
 homestead/internal/sso 75
 homestead/internal/storage 84

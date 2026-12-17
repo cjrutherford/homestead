@@ -17,6 +17,8 @@ S002 repository bootstrap. Toolchains and layout for local development.
 cmd/homestead-server/   homestead-server binary (HTTP skeleton in S010; see ADR-001)
 cmd/homesteadctl/       CLI: status/version/config over the API (S018; ADR-004)
 internal/server/        daemon HTTP surface: health/version + graceful shutdown (S010)
+internal/server/httpx/  shared HTTP seams (Mux, JSON, DecodeBody) for handler-group subpackages (S537)
+internal/server/<group>/ handler groups split out of internal/server: recipients, platform (S537)
 internal/layout/        authoritative filesystem layout + provisioner (S012)
 internal/store/         versioned SQLite operational state (S013; ADR-003)
 internal/desired/       versioned YAML desired-state storage (S014; ADR-003)
@@ -36,6 +38,16 @@ tests/                  Python conformance tests (S000 constitution, S001 ADR, S
 docs/                   product, architecture, ADRs, slices, development guide
 assets/                 brand assets
 ```
+
+### Handler-group subpackages (S537)
+
+New handler groups go in `internal/server/<group>` and never import
+`internal/server`. A group exposes `Mount(mux httpx.Mux, d Deps)`, where `Deps`
+lists only the logger, store, paths and an `Owner` callback it needs; the
+server keeps a thin `(s *Server) MountX(...)` adapter (see `mount_platform.go`)
+that fills `Deps` and passes `s.mux`, so every route is still recorded and
+classified. Tests live with the group; the adapter is covered through
+`s.Handler()` in `mount_s537_test.go`. See `docs/slices/S537-server-subpackages.md`.
 
 ## Commands
 

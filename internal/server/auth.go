@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"homestead/internal/server/httpx"
 	"net/http"
 	"strings"
 	"time"
@@ -46,11 +47,11 @@ func (s *Server) MountAuth(svc *auth.Service, auditSvc *audit.Service) {
 // ErrorCodeHeader carries a stable machine-readable error code on
 // responses whose status alone is ambiguous.
 const (
-	ErrorCodeHeader                 = "X-Homestead-Error"
+	ErrorCodeHeader                 = httpx.ErrorCodeHeader
 	ErrorCodeInvalidCurrentPassword = "invalid-current-password"
 	// ErrorCodeOlderRelease marks a platform apply or rollback refused
 	// only because it moves to an older counter without the owner override.
-	ErrorCodeOlderRelease = "older-release-needs-override"
+	ErrorCodeOlderRelease = httpx.ErrorCodeOlderRelease
 )
 
 func (s *Server) handleAdminSetup(svc *auth.Service, auditSvc *audit.Service) http.HandlerFunc {

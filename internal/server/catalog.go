@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"homestead/internal/accel"
+	"homestead/internal/server/httpx"
 	"net/http"
 	"net/netip"
 	"path/filepath"
@@ -425,17 +426,9 @@ func applyStorageOverrides(facts *catalog.HostFacts, chosen map[storage.Class]st
 }
 
 // maxJSONBody bounds every JSON request decoded through decodeBody.
-const maxJSONBody = 128 << 10
+const maxJSONBody = httpx.MaxJSONBody
 
-func decodeBody(r *http.Request, body any) error {
-	defer r.Body.Close()
-	decoder := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxJSONBody))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(body); err != nil {
-		return fmt.Errorf("invalid request: %w", err)
-	}
-	return nil
-}
+func decodeBody(r *http.Request, body any) error { return httpx.DecodeBody(r, body) }
 
 // installPlanView is the install plan with its sign-in preview (S298).
 type installPlanView struct {
