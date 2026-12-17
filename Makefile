@@ -1,4 +1,4 @@
-.PHONY: fuzz guide-build release deb test test-py test-go build lint lint-scripts coverage-floor staticcheck vulncheck dashboard-install dashboard-build dashboard-test dashboard-embed install uninstall check
+.PHONY: fuzz guide-build release deb test test-py test-go build lint lint-scripts coverage-floor staticcheck vulncheck dashboard-install dashboard-build dashboard-test dashboard-e2e dashboard-embed install uninstall check
 
 test: test-py test-go
 
@@ -85,6 +85,13 @@ dashboard-build:
 
 dashboard-test:
 	cd dashboard && pnpm exec ng test --watch=false
+
+# Browser smoke test (S536): builds the embedded daemon to a temp path, then
+# Playwright drives the real dashboard against a throwaway instance of it.
+E2E_SERVER ?= $(CURDIR)/bin/homestead-server-e2e
+dashboard-e2e: dashboard-build dashboard-embed guide-build
+	go build -tags embeddash -o $(E2E_SERVER) ./cmd/homestead-server
+	cd dashboard && HOMESTEAD_E2E_SERVER=$(E2E_SERVER) pnpm exec playwright test
 
 # Owner guide (S494): docs/guide/*.md -> internal/guide/dist, embedded with
 # -tags embeddash. Stdlib-only Python; no network.

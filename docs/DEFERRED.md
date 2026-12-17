@@ -1953,3 +1953,8 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S535: the DNS provider (Cloudflare, DigitalOcean, AdGuard) and ACME problem-document JSON decoding happens inline in HTTP client methods, with no standalone parse function, so it is not fuzzed. Extracting `decodeX([]byte)` helpers would let `make fuzz` cover them.
 - S535: `internal/catalog` `Load` (directory input) and `internal/config`/`internal/desired` `Load(path)` are not fuzzed; `desired.ParseExport` covers the owner-uploaded bytes path. The catalog is first-party and signed into the build.
 - S535: fuzz corpora are not cached between nightly CI runs, so each run starts from the seeds; the nightly fuzz job is unverified on GitHub Actions until a push.
+- S536: the smoke test does not install an app; install, the plan preview with real containers and uninstall need Docker and belong in the live acceptance run or a Docker-enabled CI job.
+- S536: public-name, tunnel and Authentik sign-in are not covered, so the People page is only checked in its "sign-in not set up" state and the owner is never seen listed.
+- S536: no person (non-owner) sign-in spec; it needs an Authentik stand-in.
+- S536: ESLint for the dashboard (and `dashboard/e2e/`) is still deferred.
+- S536: the CI Playwright steps are unverified on GitHub Actions until a push; `make dashboard-e2e` rebuilds the dashboard that the earlier CI steps already built.

@@ -50,8 +50,27 @@ make coverage-floor     # go test -cover; fails if a package drops below coverag
 make fuzz FUZZTIME=30s  # native Go fuzz targets for untrusted parsers, each for FUZZTIME; nightly CI runs 60s (S535)
 make dashboard-install  # pnpm install --frozen-lockfile in dashboard/
 make dashboard-build    # ng production build in dashboard/
+make dashboard-e2e      # Playwright smoke test of the embedded dashboard against a throwaway daemon (S536)
 make check              # lint + build + test
 ```
+
+## Dashboard browser smoke test (S536)
+
+`make dashboard-e2e` builds the dashboard, embeds it, builds
+`bin/homestead-server-e2e` (`-tags embeddash`) and runs Playwright (chromium
+only) in `dashboard/`. One-time browser install:
+`cd dashboard && pnpm exec playwright install chromium` (CI adds `--with-deps`).
+It needs Node 24 for the Angular build.
+
+- `dashboard/e2e/global-setup.ts` starts the binary in a temp dir on
+  `127.0.0.1:18480` (`HOMESTEAD_E2E_PORT`), claims it, creates the owner and
+  skips the setup walkthrough through the API, and removes everything on exit.
+  Docker is never reached (`DOCKER_HOST` points at a missing socket).
+- Re-run without rebuilding:
+  `cd dashboard && HOMESTEAD_E2E_SERVER=$PWD/../bin/homestead-server-e2e pnpm exec playwright test`
+  (`--headed`, `--debug`, or `pnpm exec playwright show-report` for traces).
+- A system browser can stand in for the download:
+  `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/google-chrome`.
 
 ## Running homestead-server (S010 skeleton)
 
