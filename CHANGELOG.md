@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Security: removed the unused Dockge stack writer and deploy plan, which would have published Dockge on every interface with the Docker socket and a first-visitor login. The Advanced page still links to a Dockge you run yourself.
 - Security: a password or recovery link shown once on the People page is now withheld if the audit record of showing it cannot be written; the new credential is already set, so you reset the password again.
 - Security: a password reset through the recovery socket (`homesteadctl admin recover`) is now written to the audit log as `admin.recover`, whether it succeeds or fails.
 - Security: adding or removing a backup recipient, applying the firewall, setting up or removing a tunnel, applying or rolling back a platform update, and changing craft or platform trust keys now ask for your local password again when you signed in with Authentik (on the public dashboard name, a fresh Authentik sign-in instead), so a stolen dashboard session can no longer add a key that reads your backups or one that approves attacker software.

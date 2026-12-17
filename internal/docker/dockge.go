@@ -1,22 +1,11 @@
 package docker
 
-import (
-	"context"
-	"fmt"
-	"os"
-	"path/filepath"
+import "fmt"
 
-	"homestead/internal/layout"
-	"homestead/internal/operation"
-)
-
-// DockgeImage pins the expert Compose interface (S210). Image updates
-// arrive with the update flow (S190+); until then this constant is the
-// version of record.
-const DockgeImage = "louislam/dockge:1.5.0"
-
-// Dockge stack layout: the advanced expert Compose interface
-// (ARCHITECTURE).
+// Dockge names: the advanced expert Compose interface (ARCHITECTURE).
+// Homestead no longer writes or deploys a Dockge stack (S550, threat model
+// G-6); an owner who runs Dockge themselves gets the local-only route
+// assessment and the administration link below.
 const (
 	// DockgeStackName is the Compose project backing Dockge.
 	DockgeStackName = "dockge"
@@ -29,111 +18,6 @@ const (
 	// publishes it for the owner.
 	DockgeUIPort = 5001
 )
-
-// DockgeStack returns the expert-interface stack value: fixed name,
-// layout directory, the Dockge service, enabled.
-func DockgeStack() Stack {
-	return Stack{
-		Name:     DockgeStackName,
-		Dir:      DirFor(DockgeStackName),
-		Services: []string{DockgeService},
-		Enabled:  true,
-	}
-}
-
-// checkDockgeStack rejects non-dockge stacks and empty dirs so deploy
-// refuses misplacement instead of writing elsewhere.
-func checkDockgeStack(stack Stack) error {
-	if stack.Name != DockgeStackName {
-		return fmt.Errorf("dockge: stack must be %q", stack.Name)
-	}
-	if stack.Dir == "" {
-		return fmt.Errorf("dockge: stack dir must not be empty")
-	}
-	return nil
-}
-
-// WriteDockgeStack generates ordinary Compose artifacts under dir:
-// compose.yaml plus the data directory. The result runs with vanilla
-// `docker compose` — no Homestead at runtime (recovery rule,
-// ADR-005). The engine socket mount is deliberate: Dockge manages
-// stacks through the engine API, which is the whole deployment. The
-// stacks directory mounts at the same path inside and out (Dockge
-// requires both to match), so experts see Homestead-managed stacks
-// beside their own — full engine control by design, with S211 gating
-// who may use it. File ownership stays root (PUID/PGID 0) like every
-// other root-owned Homestead artifact. No credentials are generated:
-// Dockge creates its login on first start through the published UI
-// port.
-func WriteDockgeStack(dir string) error {
-	if err := os.MkdirAll(filepath.Join(dir, "data"), 0o755); err != nil {
-		return fmt.Errorf("dockge: data dir: %w", err)
-	}
-	compose := `name: dockge
-services:
-  dockge:
-    image: ` + DockgeImage + `
-    container_name: ` + DockgeContainerName + `
-    restart: unless-stopped
-    ports:
-      - "5001:5001/tcp"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - ./data:/app/data
-      - ` + layout.StacksDir.Path + `:` + layout.StacksDir.Path + `
-    environment:
-      - DOCKGE_STACKS_DIR=` + layout.StacksDir.Path + `
-      - PUID=0
-      - PGID=0
-    networks:
-      - homestead-platform
-networks:
-  homestead-platform:
-    external: true
-`
-	if err := os.WriteFile(filepath.Join(dir, "compose.yaml"), []byte(compose), 0o644); err != nil {
-		return fmt.Errorf("dockge: write compose.yaml: %w", err)
-	}
-	return nil
-}
-
-// DockgeDeployDefinition plans the expert interface: the platform
-// network (a platform service home), stack files, detached up, and a
-// verify proving the Dockge container runs. Idempotent throughout:
-// existing networks short-circuit, files rewrite identically, up
-// converges. Who may reach the interface belongs to the
-// administration link (S211).
-func DockgeDeployDefinition(stack Stack) (operation.Definition, error) {
-	if err := checkDockgeStack(stack); err != nil {
-		return operation.Definition{}, err
-	}
-	def := operation.Definition{Type: "dockge.deploy"}
-	def.Steps = append(def.Steps, operation.StepDef{
-		Name: "ensure-" + NetworkPlatform,
-		Run: func(ctx context.Context) error {
-			return ensureNetwork(ctx, NetworkSpec{Name: NetworkPlatform, Driver: "bridge"})
-		},
-	})
-	def.Steps = append(def.Steps, operation.StepDef{
-		Name: "write-stack",
-		Run: func(ctx context.Context) error {
-			return WriteDockgeStack(stack.Dir)
-		},
-	})
-	def.Steps = append(def.Steps, operation.StepDef{
-		Name: "up",
-		Run: func(ctx context.Context) error {
-			return runCompose(ctx, stack, []string{"up", "-d"}, nil)
-		},
-	})
-	def.Steps = append(def.Steps, operation.StepDef{
-		Name: "verify",
-		Run: func(ctx context.Context) error {
-			return verifyService(ctx, stack, DockgeService)
-		},
-	})
-	return def, nil
-}
 
 // DockgeHealthPath probes the interface root: Dockge serves its login
 // page there on 200 while running.

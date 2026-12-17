@@ -1739,7 +1739,6 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S537: remaining big groups still in package `server`, suggested order (least coupled first): `updates`, `people`, `doctorlive`, `catalog`, `sso`, `appsetup`, `apppublic`, `appmove`, `tunnel`, then `boundary` last (it wraps the mux and owns `operatorKey`).
 - S539 (G-2): the recovery socket password reset (`internal/server/recover.go`) writes no audit event; add one with the reset account and time.
 - S539 (G-4): trust-key, backup-recipient, tunnel, firewall and platform-apply routes are not in `stepUpRoutes` (`internal/server/boundary.go`), so a stolen public session can change them without step-up.
-- S539 (G-6, latent): the Dockge stack (`internal/docker/dockge.go`) publishes 5001 on all interfaces with the Docker socket and a first-visitor login; nothing deploys it today. Bind it to loopback or the overlay and generate its login before wiring it in.
 - S539 (G-7): catalog services render no `cap_drop`, `no-new-privileges`, read-only root or user mapping; add per-app hardening defaults with tests per app.
 - S539 (G-8): secret rows are sealed with AES-GCM and nil additional data (`internal/secret/secret.go`), so a ciphertext is not bound to its row name; add the name as AAD with a migration.
 - S539 (G-10): the audit log is not tamper-evident and has no off-box copy (`internal/audit`).

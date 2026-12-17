@@ -21,7 +21,6 @@ Close calls kept at P2, worth a look in S539: sign-in made before S314 stays ope
 - Container hardening defaults for catalog services (G-7, S539)
 - Bind the secret name as AES-GCM additional data (G-8, S539)
 - Tamper-evident audit log with an off-box copy (G-10, S539)
-- Dockge stack binds 5001 on all interfaces with a first-visitor login; latent, nothing deploys it (G-6, S539)
 
 ### apps (50)
 
