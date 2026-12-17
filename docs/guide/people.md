@@ -27,6 +27,8 @@ homesteadctl people revoke alexreed jellyfin
 homesteadctl people apps alexreed
 ```
 
+Taking Gitea away from a person, disabling them or removing them also blocks their sign-in inside Gitea (its `prohibit_login` switch), so a Gitea password they set earlier stops working. Their account and repositories stay; granting Gitea again or enabling them lets them sign in again. If Gitea cannot be reached at that moment, the change still applies and Homestead tells you; it retries every ten minutes, and Doctor warns if Gitea does not match.
+
 An app admin is an administrator inside that one app. Nobody but you is ever an administrator of Homestead. The install wizard can also grant people an app as part of the install.
 
 ## Other actions

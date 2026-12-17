@@ -93,6 +93,15 @@ type Service struct {
 	// change only at the next sign-in. Nil when no app needs it. A failure
 	// never fails the People action; it is audited and returned as a warning.
 	DropAppAdmin func(ctx context.Context, app, username, email string) error
+	// BlockAppLogin stops an app's own sign-in for a person, or lets it
+	// work again (S556): Gitea keeps passwords a person set earlier, so
+	// "none" has to be enforced in Gitea itself. It does nothing when the
+	// app is not set up or the person has no account there. LoginState
+	// reads it back ("none", "blocked" or "open") for Doctor and the
+	// reconcile. Both nil when no app needs it. A failure never fails the
+	// People action; it is audited and returned as a warning.
+	BlockAppLogin func(ctx context.Context, app, username, email string, blocked bool) error
+	LoginState    func(ctx context.Context, app, username, email string) (string, error)
 }
 
 type warningsKey struct{}
@@ -130,6 +139,90 @@ func (s *Service) dropAdmin(ctx context.Context, actor string, p Person, app str
 		return
 	}
 	s.audit(actor, "people.app-admin-drop", "ok", fmt.Sprintf("%s (person %d): %s administrator rights removed", p.Username, p.ID, app))
+}
+
+// GiteaApp is the package whose own sign-in BlockAppLogin controls (S556).
+const GiteaApp = "gitea"
+
+// blockLogin sets or clears p's own sign-in in app and records the result.
+func (s *Service) blockLogin(ctx context.Context, actor string, p Person, app string, blocked bool) {
+	if s.BlockAppLogin == nil {
+		return
+	}
+	verb := "unblock"
+	if blocked {
+		verb = "block"
+	}
+	if err := s.BlockAppLogin(ctx, app, p.Username, p.Email, blocked); err != nil {
+		s.audit(actor, "people.gitea-block", "error", fmt.Sprintf("%s (person %d): could not %s %s sign-in: %v", p.Username, p.ID, verb, app, err))
+		if blocked {
+			if w, ok := ctx.Value(warningsKey{}).(*Warnings); ok {
+				w.list = append(w.list, fmt.Sprintf("Gitea could not be told to block %s; they may still sign in with a Gitea password. Homestead tries again on its own; see the audit log.", p.Username))
+			}
+		}
+		return
+	}
+	s.audit(actor, "people.gitea-block", "ok", fmt.Sprintf("%s (person %d): %s sign-in %sed", p.Username, p.ID, app, verb))
+}
+
+// GiteaWant says whether Gitea's own sign-in should be blocked for one
+// person: they are disabled or hold no Gitea grant.
+type GiteaWant struct {
+	Username, Email string
+	Blocked         bool
+}
+
+// GiteaWants lists what Gitea's sign-in should be for each person.
+func (s *Service) GiteaWants() ([]GiteaWant, error) {
+	recs, err := s.records()
+	if err != nil {
+		return nil, err
+	}
+	var out []GiteaWant
+	for _, p := range recs {
+		_, granted := grantFor(p.Grants, GiteaApp)
+		out = append(out, GiteaWant{Username: p.Username, Email: p.Email, Blocked: p.State != StateActive || !granted})
+	}
+	return out, nil
+}
+
+// ReconcileGitea brings Gitea's sign-in block in line with People access
+// (S556): it retries a block that failed earlier and covers a change made
+// while Gitea was down. It writes only where Gitea differs, and returns how
+// many people it changed and the first failure.
+func (s *Service) ReconcileGitea(ctx context.Context, actor string) (int, error) {
+	if s.BlockAppLogin == nil || s.LoginState == nil {
+		return 0, nil
+	}
+	wants, err := s.GiteaWants()
+	if err != nil {
+		return 0, err
+	}
+	changed := 0
+	var first error
+	for _, w := range wants {
+		state, err := s.LoginState(ctx, GiteaApp, w.Username, w.Email)
+		if err != nil {
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		if state == "none" || (state == "blocked") == w.Blocked {
+			continue
+		}
+		p := Person{Username: w.Username, Email: w.Email}
+		if err := s.BlockAppLogin(ctx, GiteaApp, w.Username, w.Email, w.Blocked); err != nil {
+			s.audit(actor, "people.gitea-block", "error", fmt.Sprintf("%s: Gitea sign-in could not be %s: %v", p.Username, map[bool]string{true: "blocked", false: "allowed"}[w.Blocked], err))
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		changed++
+		s.audit(actor, "people.gitea-block", "ok", fmt.Sprintf("%s: Gitea sign-in %s again to match People access", p.Username, map[bool]string{true: "blocked", false: "allowed"}[w.Blocked]))
+	}
+	return changed, first
 }
 
 // purgeNote runs the purge for a person who lost app (every Everything app
@@ -921,6 +1014,9 @@ func (s *Service) SetActive(ctx context.Context, actor string, id int64, active 
 		s.endSessions(id)
 		s.dropAdmin(ctx, actor, p, NextcloudApp)
 		note = s.endAuthentikAccess(ctx, actor, api, p)
+		s.blockLogin(ctx, actor, p, GiteaApp, true)
+	} else if _, ok := grantFor(p.Grants, GiteaApp); ok {
+		s.blockLogin(ctx, actor, p, GiteaApp, false)
 	}
 	s.audit(actor, action, "ok", fmt.Sprintf("%s (person %d)%s", p.Username, id, note))
 	if err := s.syncMember(ctx, api, p.pk, active); err != nil {
@@ -988,6 +1084,7 @@ func (s *Service) Remove(ctx context.Context, actor string, id int64) error {
 		return err
 	}
 	s.dropAdmin(ctx, actor, p, NextcloudApp)
+	s.blockLogin(ctx, actor, p, GiteaApp, true)
 	note += s.purgeNote(ctx, actor, p, "")
 	s.audit(actor, "people.remove", "ok", fmt.Sprintf("removed %s (person %d, %s)%s", p.Username, id, p.Origin, note))
 	return nil
@@ -1086,6 +1183,11 @@ func (s *Service) applyGrant(ctx context.Context, api *sso.API, actor string, id
 		}
 	}
 	s.audit(actor, "people.grant", "ok", fmt.Sprintf("person %d: %s as %s", id, g.App, g.Role))
+	if g.App == GiteaApp {
+		if p, err := s.person(id); err == nil {
+			s.blockLogin(ctx, actor, p, GiteaApp, false)
+		}
+	}
 	return nil
 }
 
@@ -1124,6 +1226,9 @@ func (s *Service) Revoke(ctx context.Context, actor string, id int64, app string
 	}
 	note := s.purgeNote(ctx, actor, p, app)
 	s.audit(actor, "people.revoke", "ok", fmt.Sprintf("person %d: %s%s", id, app, note))
+	if app == GiteaApp {
+		s.blockLogin(ctx, actor, p, GiteaApp, true)
+	}
 	return s.person(id)
 }
 

@@ -18,6 +18,7 @@ import (
 	"homestead/internal/cert"
 	"homestead/internal/docker"
 	"homestead/internal/doctor"
+	"homestead/internal/people"
 	"homestead/internal/router"
 	"homestead/internal/secret"
 	"homestead/internal/sso"
@@ -50,6 +51,9 @@ type DoctorLiveConfig struct {
 	Names      *LocalNames
 	Local      *cert.LocalTLS
 	CatalogDir string
+	// People is the People service, read when the probe runs (it is made
+	// after the probes are wired). Nil, or without hooks, means no check.
+	People func() *people.Service
 }
 
 func liveFix(text, link, command string) *doctor.Fix {
@@ -78,6 +82,7 @@ func doctorLiveProbes(c DoctorLiveConfig) func() []doctor.Probe {
 			{Name: "edge-certificate", Group: doctor.GroupCertificates, Timeout: 10 * time.Second, Run: func(ctx context.Context) []doctor.Check { return probeEdgeCertificates(ctx, c) }},
 			{Name: "authentik", Group: doctor.GroupSignIn, Run: func(ctx context.Context) []doctor.Check { return probeAuthentik(ctx, c) }},
 			{Name: "authentik-outpost", Group: doctor.GroupSignIn, Timeout: 12 * time.Second, Run: func(ctx context.Context) []doctor.Check { return gatedAppChecks(ctx, c) }},
+			{Name: "gitea-login-block", Group: doctor.GroupApps, Timeout: 12 * time.Second, Run: func(ctx context.Context) []doctor.Check { return giteaLoginChecks(ctx, c) }},
 			{Name: "gated-app-host-block", Group: doctor.GroupSignIn, Timeout: 12 * time.Second, Run: func(ctx context.Context) []doctor.Check { return gateBlockChecks(ctx, c) }},
 		}
 		entries, err := catalog.Load(c.CatalogDir)

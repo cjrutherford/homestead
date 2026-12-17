@@ -76,6 +76,20 @@ func (s *Server) mountPeople(c SSOConfig, m *sso.Manager, client func() *http.Cl
 			}
 			return appsso.RemoveNextcloudAdmin(ctx, m.Name+"-"+m.SSO.OIDC.Service, username, email)
 		},
+		BlockAppLogin: func(ctx context.Context, app, username, email string, blocked bool) error {
+			container, ok, err := giteaContainer(c, app)
+			if err != nil || !ok {
+				return err
+			}
+			return appsso.SetGiteaLoginBlocked(ctx, container, username, email, blocked)
+		},
+		LoginState: func(ctx context.Context, app, username, email string) (string, error) {
+			container, ok, err := giteaContainer(c, app)
+			if err != nil || !ok {
+				return appsso.GiteaNoAccount, err
+			}
+			return appsso.GiteaLoginState(ctx, container, username, email)
+		},
 		PublicAuthentik: func() string {
 			if spec, ok, err := m.Config(); err == nil && ok {
 				return spec.PublicAuthentikURL
@@ -458,4 +472,25 @@ func (h *peopleHandlers) resolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"revealed": rev})
+}
+
+// giteaContainer returns Gitea's app container when Gitea sign-in is set up
+// (S556). ok is false for any other app and for a Gitea without sign-in:
+// there is then no Authentik-linked account to block.
+func giteaContainer(c SSOConfig, app string) (string, bool, error) {
+	if app != people.GiteaApp {
+		return "", false, nil
+	}
+	if _, on, err := (appsso.Records{DB: c.Store.DB()}).Get(app); err != nil || !on {
+		return "", false, err
+	}
+	entries, err := catalog.Load(c.CatalogDir)
+	if err != nil {
+		return "", false, err
+	}
+	m, err := entries.Get(app)
+	if err != nil || m.SSO.OIDC == nil {
+		return "", false, err
+	}
+	return m.Name + "-" + m.SSO.OIDC.Service, true, nil
 }

@@ -68,6 +68,7 @@ var metas = map[string]meta{
 	"app-access":             {GroupSignIn, "App access", "A sign-in made before groups lets every Authentik user into the app.", Fix{Text: "Plan the sign-in again and approve it to close the app to its group.", Command: "homesteadctl apps sign-in plan <app>"}},
 	"app-containers":         {GroupApps, "App containers", "An app works only while all its containers run and are healthy.", Fix{Text: "Open the app's containers and start or restart them.", Link: "/admin/catalog", Command: "homesteadctl docker health"}},
 	"app-reach":              {GroupApps, "App address", "Each address of an app should answer, locally and publicly.", Fix{Text: "Follow the reason, then check again.", Link: "/admin/catalog"}},
+	"gitea-login-block":      {GroupApps, "Gitea sign-in follows People access", "A person whose Gitea access is none, or who is disabled, must not sign in to Gitea with a password they set earlier.", Fix{Text: "Open People and set the person's Gitea access again, or wait for the next automatic check; the audit log shows any block that failed.", Link: "/admin/people"}},
 	"app-setup":              {GroupApps, "App first run", "Some apps need their own first-run setup before sign-in or use.", Fix{Text: "Open the app in a browser and finish its setup.", Link: "/admin/catalog"}},
 }
 
