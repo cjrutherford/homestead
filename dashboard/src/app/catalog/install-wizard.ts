@@ -65,7 +65,8 @@ import {
   edgeReadiness,
   endpointsOf,
   explainPlanError,
-  isCraft,
+  isBuiltLocally,
+  isEverything,
   localAlias,
   memory,
   planSummary,
@@ -398,9 +399,15 @@ export class InstallWizard implements OnInit {
     }
     return parts.join(' \u00b7 ');
   });
+  /** The image is built on this appliance (craft or Everything), so install waits for a build. */
   protected readonly craft = computed(() => {
     const manifest = this.manifest();
-    return manifest !== null && isCraft(manifest);
+    return manifest !== null && isBuiltLocally(manifest);
+  });
+  /** An Everything app, built from the bundled pinned source rather than a signed download. */
+  protected readonly everything = computed(() => {
+    const manifest = this.manifest();
+    return manifest !== null && isEverything(manifest);
   });
   protected readonly classes = computed(() => {
     const manifest = this.manifest();
@@ -748,7 +755,7 @@ export class InstallWizard implements OnInit {
           ),
       });
     }
-    if (isCraft(manifest)) {
+    if (isBuiltLocally(manifest)) {
       this.refreshCraft(manifest);
     }
   }
@@ -1331,7 +1338,9 @@ export class InstallWizard implements OnInit {
               this.phase.set('failed');
               this.failure.set({
                 headline: `${manifest?.Title ?? 'The app'} was not built.`,
-                fix: 'Check the signed craft app list and your craft signing keys on the Updates page, then try again.',
+                fix: this.everything()
+                  ? 'Open the build operation to see which step failed, check the free disk space and network, then try again.'
+                  : 'Check the signed craft app list and your craft signing keys on the Updates page, then try again.',
                 installed: false,
               });
             }

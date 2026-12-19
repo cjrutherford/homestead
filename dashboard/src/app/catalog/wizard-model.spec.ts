@@ -5,7 +5,9 @@ import {
   endpointsOf,
   explainPlanError,
   hasSignInStep,
+  isBuiltLocally,
   isCraft,
+  isEverything,
   memory,
   planSummary,
   size,
@@ -40,6 +42,17 @@ describe('wizard step model', () => {
     });
     expect(isCraft(craft)).toBe(true);
     expect(ids(craft)).toEqual(['about', 'preflight', 'address', 'review', 'install', 'done']);
+  });
+
+  it('treats an Everything app as built on the appliance, but not as craft (S558)', () => {
+    const everything = manifest({
+      Services: [{ Name: 'sudoku', Image: 'homestead/everything-sudoku:0.1.0', Exposes: 'web', Data: [] }],
+    });
+    expect(isEverything(everything)).toBe(true);
+    expect(isCraft(everything)).toBe(false);
+    expect(isBuiltLocally(everything)).toBe(true);
+    const pulled = manifest({ Services: [{ Name: 'web', Image: 'nginx:1', Exposes: 'web', Data: [] }] });
+    expect(isBuiltLocally(pulled)).toBe(false);
   });
 
   it('adds storage when the manifest declares storage', () => {

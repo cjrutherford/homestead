@@ -33,6 +33,26 @@ const CRAFT = {
   SSO: { Class: 'unsupported' },
 };
 
+// An Everything app (ADR-057): its bridge image is built on the appliance
+// from the bundled pinned source, so install waits for a build like craft.
+const SUDOKU = {
+  ...CRAFT,
+  Name: 'sudoku',
+  Version: '0.1.0',
+  Title: 'Sudoku',
+  Category: 'games',
+  Services: [
+    {
+      Name: 'sudoku',
+      Image: 'homestead/everything-sudoku:0.1.0',
+      Exposes: 'web',
+      ContainerPort: 8081,
+      Data: [{ Target: '/tmp', Class: '', Subpath: '', Ephemeral: true }],
+    },
+  ],
+  Exposure: { ...CRAFT.Exposure, Package: 'sudoku' },
+};
+
 const NEXTCLOUD = {
   Name: 'nextcloud',
   Version: '35.0.1',
@@ -239,7 +259,7 @@ describe('InstallWizard', () => {
       http.expectOne('/api/v1/storage/mounts').flush(options.mounts ?? MOUNTS);
       http.expectOne('/api/v1/storage/assignments').flush(options.assignments ?? []);
     }
-    if (name === 'gridcraft') {
+    if (name === 'gridcraft' || name === 'sudoku') {
       http.expectOne('/api/v1/craft').flush(options.craft ?? { images: [], verdicts: [], baselines: {} });
     }
     fixture.detectChanges();
@@ -1423,6 +1443,55 @@ describe('InstallWizard', () => {
       expect(text()).toContain('signature check failed');
       expect(text()).toContain('craft signing keys on the Updates page');
       expect(button('Try again')).toBeDefined();
+    });
+  });
+
+  describe('Everything app verify and build (S558)', () => {
+    function reviewUnbuilt() {
+      start(SUDOKU);
+      to('review');
+      http.expectOne('/api/v1/catalog/sudoku/plan').flush(plan('sudoku'));
+      fixture.detectChanges();
+    }
+
+    it('asks for Verify and build before install, not a direct install that the image gate refuses', () => {
+      reviewUnbuilt();
+      expect(button('Install Sudoku')).toBeUndefined();
+      expect(button('Verify and build Sudoku')).toBeDefined();
+      expect(text()).toContain('built on this appliance from the source shipped with Homestead');
+      expect(text()).not.toContain('signed download');
+    });
+
+    it('builds through the craft build route, then offers install', () => {
+      reviewUnbuilt();
+      button('Verify and build Sudoku')!.click();
+      const build = http.expectOne('/api/v1/craft/build');
+      expect(build.request.body).toEqual({ app: 'sudoku' });
+      build.flush({ id: 7 });
+      fixture.detectChanges();
+      expect(c().phase()).toBe('building');
+      expect(text()).toContain('checks the shipped source against its pinned checksum');
+      streams.get(7)!.next(opState(7, 'succeeded'));
+      http.expectOne('/api/v1/craft').flush({ images: [{ app: 'sudoku', version: '0.1.0', present: true, match: true }], verdicts: [] });
+      fixture.detectChanges();
+      expect(c().phase()).toBe('built');
+      expect(button('Install Sudoku')).toBeDefined();
+      http.expectNone('/api/v1/catalog/sudoku/install');
+    });
+
+    it('a failed build does not point at craft signing keys', () => {
+      reviewUnbuilt();
+      button('Verify and build Sudoku')!.click();
+      http.expectOne('/api/v1/craft/build').flush({ id: 8 });
+      streams.get(8)!.next(opState(8, 'failed', 'docker build failed'));
+      http.expectOne('/api/v1/craft').flush({
+        images: [],
+        verdicts: [{ app: 'sudoku', version: '0.1.0', counter: 0, state: 'failed', refusal: 'build', detail: 'docker build failed', key_id: '', override: false }],
+      });
+      fixture.detectChanges();
+      expect(c().phase()).toBe('failed');
+      expect(text()).toContain('Sudoku was not built.');
+      expect(text()).not.toContain('craft signing keys');
     });
   });
 

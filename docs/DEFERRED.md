@@ -1757,3 +1757,5 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S539 (G-5): closed by S555 (ADR-068). Catalog images are pinned by digest and the update plan resolves new tags' digests at plan time.
 - S555: Docker Hub and other registries rate-limit anonymous HEAD requests; `make catalog-digests` and the plan resolve one image at a time with no retry or backoff.
 - S555: images that existing installs already run are not re-pulled by digest until their next re-render or update; nothing verifies a running container's image against the pinned digest beyond drift detection.
+
+- S558 (low): the operation label for an Everything app build still reads "Build craft app" / "Craft app built" (`dashboard/src/app/core/operation-labels.ts`); it should say "Build app" or name the app. Install wizard error text for a failed build does not show the failing step inline; the owner opens the operation.

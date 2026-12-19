@@ -281,8 +281,14 @@
             </app-loading>
             @if (craft() && craftBuilt() !== true && !planProblem() && !planning()) {
               <p class="hint">
-                {{ m.Title }} is built on this appliance from a signed download, never pulled. Homestead
-                verifies the download first, builds it, then you install it.
+                @if (everything()) {
+                  {{ m.Title }} is built on this appliance from the source shipped with Homestead, never
+                  pulled. Homestead checks the source against its pinned checksum, builds it, then you
+                  install it.
+                } @else {
+                  {{ m.Title }} is built on this appliance from a signed download, never pulled. Homestead
+                  verifies the download first, builds it, then you install it.
+                }
               </p>
             }
       </ng-template>
@@ -1004,7 +1010,11 @@
             @switch (phase()) {
               @case ('building') {
                 <h3>Verifying and building {{ m.Title }}</h3>
-                <p>Homestead checks the signature and checksums of the signed download, then builds it here.</p>
+                @if (everything()) {
+                  <p>Homestead checks the shipped source against its pinned checksum, then builds it here.</p>
+                } @else {
+                  <p>Homestead checks the signature and checksums of the signed download, then builds it here.</p>
+                }
                 @if (buildOperation(); as id) {
                   <app-operation-progress [id]="id" [operation]="operation()" />
                 }
