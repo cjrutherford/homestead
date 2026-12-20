@@ -7,7 +7,6 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 MANIFEST = (REPO / "catalog" / "paperless-ngx.yaml").read_text(encoding="utf-8")
-ROUTINE = (REPO / "internal" / "firstrun" / "paperless.go").read_text(encoding="utf-8")
 
 
 class TestPaperlessDefaultGroup(unittest.TestCase):
@@ -17,11 +16,6 @@ class TestPaperlessDefaultGroup(unittest.TestCase):
                      "routine: paperless-ngx", "secret: admin_password", "reveal: true"):
             with self.subTest(text=text):
                 self.assertIn(text, MANIFEST)
-
-    def test_routine_creates_the_same_group_without_passwords(self):
-        self.assertIn('PaperlessPeopleGroup = "Homestead people"', ROUTINE)
-        self.assertIn("view_uisettings", ROUTINE)
-        self.assertNotIn("set_password", ROUTINE)
 
     def test_slice_recorded(self):
         index = (REPO / "docs" / "SLICE_INDEX.md").read_text(encoding="utf-8")

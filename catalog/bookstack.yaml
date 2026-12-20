@@ -33,7 +33,12 @@ category: documents
 icon: mdi:book-open-page-variant
 services:
 - name: bookstack
-  image: lscr.io/linuxserver/bookstack:26.09.2
+  image: lscr.io/linuxserver/bookstack:26.09.2@sha256:2ece67eeffcc8601f2c3d44c77d787ce49b1e0becfcb2c4bd8ce9b69fa8393ed
+  # Capabilities (S557, confidence medium): cap_drop ALL. LinuxServer image:
+  # s6-overlay v3 starts as root, chowns /config, drops to abc, nginx binds
+  # port 80, s6 sends signals.
+  hardening:
+    capabilities: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, KILL, NET_BIND_SERVICE, SETPCAP]
   publisher: linuxserver
   exposes: web
   containerport: 80
@@ -69,7 +74,11 @@ services:
     uid: 1000
     gid: 1000
 - name: db
-  image: docker.io/library/mariadb:11.8.9
+  image: docker.io/library/mariadb:11.8.9@sha256:e1d5495f445654134f226f55a41ce0da227116f6f27f283101f405c794d841fc
+  # Capabilities (S557, confidence high): cap_drop ALL. Official mariadb image
+  # starts as root, chowns the data directory and drops to mysql with gosu.
+  hardening:
+    capabilities: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
   publisher: upstream
   exposes: ""
   environment:

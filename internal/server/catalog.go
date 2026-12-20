@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"homestead/internal/accel"
+	"homestead/internal/server/httpx"
 	"net/http"
 	"net/netip"
 	"path/filepath"
@@ -132,6 +133,9 @@ type packageSummary struct {
 	// Update is set for an installed app whose last recorded update check
 	// found a newer version (S529). Absent when no check has run.
 	Update *updateReady `json:"update,omitempty"`
+	// SignInOpen is set for an installed app whose recorded sign-in has no
+	// access groups, so every Authentik user can sign in (S552, G-1).
+	SignInOpen bool `json:"sign_in_open,omitempty"`
 }
 
 // loadPackage resolves a catalog entry or 404s unknown names: routing
@@ -170,8 +174,9 @@ func handleCatalogList(s *Server, st *store.Store, catalogDir string) http.Handl
 			if installed {
 				update = ready[name]
 			}
+			open := installed && signInOpen(st, name)
 			out = append(out, packageSummary{
-				Installed: installed, Setup: setups[name], Update: update,
+				Installed: installed, Setup: setups[name], Update: update, SignInOpen: open,
 				Name: manifest.Name, Version: manifest.Version, Title: manifest.Title,
 				Blurb: manifest.Blurb, Category: manifest.Category, Icon: manifest.Icon,
 			})
@@ -425,17 +430,9 @@ func applyStorageOverrides(facts *catalog.HostFacts, chosen map[storage.Class]st
 }
 
 // maxJSONBody bounds every JSON request decoded through decodeBody.
-const maxJSONBody = 128 << 10
+const maxJSONBody = httpx.MaxJSONBody
 
-func decodeBody(r *http.Request, body any) error {
-	defer r.Body.Close()
-	decoder := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxJSONBody))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(body); err != nil {
-		return fmt.Errorf("invalid request: %w", err)
-	}
-	return nil
-}
+func decodeBody(r *http.Request, body any) error { return httpx.DecodeBody(r, body) }
 
 // installPlanView is the install plan with its sign-in preview (S298).
 type installPlanView struct {
@@ -658,7 +655,7 @@ func handleCatalogInstall(s *Server, st *store.Store, catalogDir string, runner 
 				return
 			}
 			pub := body.Setup.Public
-			if access.Mode == "managed" && strings.ToLower(strings.TrimSpace(body.PublicName)) != strings.ToLower(strings.TrimSpace(pub.Hostname)) {
+			if access.Mode == "managed" && !strings.EqualFold(strings.TrimSpace(body.PublicName), strings.TrimSpace(pub.Hostname)) {
 				http.Error(w, "the public name and sign-in review must match", http.StatusConflict)
 				return
 			}

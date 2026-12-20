@@ -76,7 +76,7 @@ export function signInError(failure: HttpErrorResponse): string {
         @if (s.offered || s.enabled) {
           <p>
             @if (s.enabled) {
-              <button type="button" (click)="review(true)" [disabled]="busy()">Review sign-in{{ s.replan || s.open_to_all ? ' changes' : '' }}</button>
+              <button type="button" (click)="review(true)" [disabled]="busy()">{{ s.open_to_all ? 'Re-plan sign-in' : s.replan ? 'Review sign-in changes' : 'Review sign-in' }}</button>
               <button type="button" class="quiet" (click)="review(false)" [disabled]="busy()">Turn sign-in off</button>
             } @else {
               <button type="button" (click)="review(true)" [disabled]="busy()">Set up sign-in with Authentik</button>
@@ -173,6 +173,8 @@ export class AppSignIn implements OnInit {
 
   readonly name = input.required<string>();
   readonly title = input.required<string>();
+  /** Open the plan as soon as the status shows an open sign-in (S552: the card's Re-plan sign-in link). */
+  readonly autoReplan = input(false);
 
   protected readonly status = signal<AppSignInStatus | null>(null);
   protected readonly plan = signal<AppSignInPlan | null>(null);
@@ -210,7 +212,12 @@ export class AppSignIn implements OnInit {
   load(): void {
     this.error.set(null);
     this.api.appSignIn(this.name()).subscribe({
-      next: (status) => this.status.set(status),
+      next: (status) => {
+        this.status.set(status);
+        if (this.autoReplan() && status.enabled && status.open_to_all && !this.plan()) {
+          this.review(true);
+        }
+      },
       error: (failure: HttpErrorResponse) => this.error.set(signInError(failure)),
     });
   }

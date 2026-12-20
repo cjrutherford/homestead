@@ -72,7 +72,12 @@ type Service struct {
 	// owner, never a person, and is not listed.
 	OwnerSub func() string
 	Audit    func(actor, action, outcome, detail string)
-	Now      func() time.Time
+	// AuditReveal records the action that shows a credential once, and
+	// returns the error if the record could not be written (S549). The
+	// value is then withheld: a reveal that cannot be audited is not shown.
+	// Nil falls back to Audit, which cannot fail.
+	AuditReveal func(actor, action, outcome, detail string) error
+	Now         func() time.Time
 	// EndSessions ends a person's dashboard sessions (ADR-050 §1): when
 	// they are disabled, removed or no longer match Authentik.
 	EndSessions func(personID int64)
@@ -88,6 +93,15 @@ type Service struct {
 	// change only at the next sign-in. Nil when no app needs it. A failure
 	// never fails the People action; it is audited and returned as a warning.
 	DropAppAdmin func(ctx context.Context, app, username, email string) error
+	// BlockAppLogin stops an app's own sign-in for a person, or lets it
+	// work again (S556): Gitea keeps passwords a person set earlier, so
+	// "none" has to be enforced in Gitea itself. It does nothing when the
+	// app is not set up or the person has no account there. LoginState
+	// reads it back ("none", "blocked" or "open") for Doctor and the
+	// reconcile. Both nil when no app needs it. A failure never fails the
+	// People action; it is audited and returned as a warning.
+	BlockAppLogin func(ctx context.Context, app, username, email string, blocked bool) error
+	LoginState    func(ctx context.Context, app, username, email string) (string, error)
 }
 
 type warningsKey struct{}
@@ -125,6 +139,90 @@ func (s *Service) dropAdmin(ctx context.Context, actor string, p Person, app str
 		return
 	}
 	s.audit(actor, "people.app-admin-drop", "ok", fmt.Sprintf("%s (person %d): %s administrator rights removed", p.Username, p.ID, app))
+}
+
+// GiteaApp is the package whose own sign-in BlockAppLogin controls (S556).
+const GiteaApp = "gitea"
+
+// blockLogin sets or clears p's own sign-in in app and records the result.
+func (s *Service) blockLogin(ctx context.Context, actor string, p Person, app string, blocked bool) {
+	if s.BlockAppLogin == nil {
+		return
+	}
+	verb := "unblock"
+	if blocked {
+		verb = "block"
+	}
+	if err := s.BlockAppLogin(ctx, app, p.Username, p.Email, blocked); err != nil {
+		s.audit(actor, "people.gitea-block", "error", fmt.Sprintf("%s (person %d): could not %s %s sign-in: %v", p.Username, p.ID, verb, app, err))
+		if blocked {
+			if w, ok := ctx.Value(warningsKey{}).(*Warnings); ok {
+				w.list = append(w.list, fmt.Sprintf("Gitea could not be told to block %s; they may still sign in with a Gitea password. Homestead tries again on its own; see the audit log.", p.Username))
+			}
+		}
+		return
+	}
+	s.audit(actor, "people.gitea-block", "ok", fmt.Sprintf("%s (person %d): %s sign-in %sed", p.Username, p.ID, app, verb))
+}
+
+// GiteaWant says whether Gitea's own sign-in should be blocked for one
+// person: they are disabled or hold no Gitea grant.
+type GiteaWant struct {
+	Username, Email string
+	Blocked         bool
+}
+
+// GiteaWants lists what Gitea's sign-in should be for each person.
+func (s *Service) GiteaWants() ([]GiteaWant, error) {
+	recs, err := s.records()
+	if err != nil {
+		return nil, err
+	}
+	var out []GiteaWant
+	for _, p := range recs {
+		_, granted := grantFor(p.Grants, GiteaApp)
+		out = append(out, GiteaWant{Username: p.Username, Email: p.Email, Blocked: p.State != StateActive || !granted})
+	}
+	return out, nil
+}
+
+// ReconcileGitea brings Gitea's sign-in block in line with People access
+// (S556): it retries a block that failed earlier and covers a change made
+// while Gitea was down. It writes only where Gitea differs, and returns how
+// many people it changed and the first failure.
+func (s *Service) ReconcileGitea(ctx context.Context, actor string) (int, error) {
+	if s.BlockAppLogin == nil || s.LoginState == nil {
+		return 0, nil
+	}
+	wants, err := s.GiteaWants()
+	if err != nil {
+		return 0, err
+	}
+	changed := 0
+	var first error
+	for _, w := range wants {
+		state, err := s.LoginState(ctx, GiteaApp, w.Username, w.Email)
+		if err != nil {
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		if state == "none" || (state == "blocked") == w.Blocked {
+			continue
+		}
+		p := Person{Username: w.Username, Email: w.Email}
+		if err := s.BlockAppLogin(ctx, GiteaApp, w.Username, w.Email, w.Blocked); err != nil {
+			s.audit(actor, "people.gitea-block", "error", fmt.Sprintf("%s: Gitea sign-in could not be %s: %v", p.Username, map[bool]string{true: "blocked", false: "allowed"}[w.Blocked], err))
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		changed++
+		s.audit(actor, "people.gitea-block", "ok", fmt.Sprintf("%s: Gitea sign-in %s again to match People access", p.Username, map[bool]string{true: "blocked", false: "allowed"}[w.Blocked]))
+	}
+	return changed, first
 }
 
 // purgeNote runs the purge for a person who lost app (every Everything app
@@ -173,6 +271,19 @@ func (s *Service) audit(actor, action, outcome, detail string) {
 	if s.Audit != nil {
 		s.Audit(actor, action, outcome, detail)
 	}
+}
+
+// ErrRevealUnaudited is returned when a new credential was set but the audit
+// record of showing it could not be written, so the value is withheld.
+var ErrRevealUnaudited = errors.New("the new credential was set but could not be audited, so it is not shown; reset the password again")
+
+// auditReveal writes a reveal's audit record and reports a failure.
+func (s *Service) auditReveal(actor, action, outcome, detail string) error {
+	if s.AuditReveal != nil {
+		return s.AuditReveal(actor, action, outcome, detail)
+	}
+	s.audit(actor, action, outcome, detail)
+	return nil
 }
 
 // Grant is one app a person may sign in to.
@@ -697,6 +808,12 @@ func (s *Service) Add(ctx context.Context, actor string, req AddRequest) (AddRes
 	if err != nil {
 		return AddResult{}, err
 	}
+	if rev != nil {
+		if err := s.auditReveal(actor, "people.credential-reveal", "ok", fmt.Sprintf("showed a new %s for %s (person %d)", rev.Kind, req.Username, id)); err != nil {
+			rev = nil
+			problems = append(problems, "their password or link could not be audited, so it is not shown; reset their password")
+		}
+	}
 	out := AddResult{Person: p, Revealed: rev, SignInFailed: cerr != nil}
 	if len(problems) > 0 {
 		out.Warning = fmt.Sprintf("%s was added, but %s.", req.Username, strings.Join(problems, ", and "))
@@ -840,7 +957,14 @@ func (s *Service) ResetPassword(ctx context.Context, actor string, id int64, met
 	if how == "" {
 		how = MethodLink
 	}
-	s.audit(actor, "people.password-reset", "ok", fmt.Sprintf("reset %s (person %d) by %s", p.Username, id, how))
+	detail := fmt.Sprintf("reset %s (person %d) by %s", p.Username, id, how)
+	if rev != nil {
+		if err := s.auditReveal(actor, "people.password-reset", "ok", detail); err != nil {
+			return nil, ErrRevealUnaudited
+		}
+		return rev, nil
+	}
+	s.audit(actor, "people.password-reset", "ok", detail)
 	return rev, nil
 }
 
@@ -885,16 +1009,38 @@ func (s *Service) SetActive(ctx context.Context, actor string, id int64, active 
 	if _, err := s.DB.Exec(`UPDATE people SET state = ? WHERE id = ?`, state, id); err != nil {
 		return err
 	}
+	note := ""
 	if !active {
 		s.endSessions(id)
 		s.dropAdmin(ctx, actor, p, NextcloudApp)
+		note = s.endAuthentikAccess(ctx, actor, api, p)
+		s.blockLogin(ctx, actor, p, GiteaApp, true)
+	} else if _, ok := grantFor(p.Grants, GiteaApp); ok {
+		s.blockLogin(ctx, actor, p, GiteaApp, false)
 	}
-	s.audit(actor, action, "ok", fmt.Sprintf("%s (person %d)", p.Username, id))
+	s.audit(actor, action, "ok", fmt.Sprintf("%s (person %d)%s", p.Username, id, note))
 	if err := s.syncMember(ctx, api, p.pk, active); err != nil {
 		s.audit(actor, action, "error", fmt.Sprintf("%s (person %d): dashboard sign-in group not updated: %v", p.Username, id, err))
 		return fmt.Errorf("%s is %s, but their place in the dashboard sign-in group was not updated (%v): try again", p.Username, state, err)
 	}
 	return nil
+}
+
+// endAuthentikAccess ends the Authentik sessions and OAuth2 tokens p already
+// holds (S544). The disable stands whatever happens here: a failure is
+// audited and returned to the owner as a warning, and the audit text of the
+// caller says what was and was not ended.
+func (s *Service) endAuthentikAccess(ctx context.Context, actor string, api *sso.API, p Person) string {
+	ended, err := api.EndAccess(ctx, p.Username, p.pk)
+	if err == nil {
+		return "; " + ended.Summary()
+	}
+	msg := fmt.Sprintf("%s (person %d): %s before an error; not everything Authentik held could be ended: %v", p.Username, p.ID, ended.Summary(), err)
+	s.audit(actor, "people.authentik-revoke", "error", msg)
+	if w, ok := ctx.Value(warningsKey{}).(*Warnings); ok {
+		w.list = append(w.list, fmt.Sprintf("%s is disabled, but some of their Authentik sessions or app tokens could not be ended now (%s); they may last until they expire. See the audit log.", p.Username, ended.Summary()))
+	}
+	return fmt.Sprintf("; %s, then failed: %v", ended.Summary(), err)
 }
 
 // Remove removes a person. A user Homestead created is deleted from
@@ -918,11 +1064,16 @@ func (s *Service) Remove(ctx context.Context, actor string, id int64) error {
 	if err != nil {
 		return err
 	}
+	note := ""
 	if acct != nil {
 		if p.Origin == OriginCreated && acct.Managed() {
+			// Deleting the user takes their sessions and tokens with it.
 			err = api.DeleteAccount(ctx, p.pk)
 		} else {
 			err = s.release(ctx, api, p, *acct, apps)
+			if err == nil {
+				note = s.endAuthentikAccess(ctx, actor, api, p)
+			}
 		}
 		if err != nil {
 			s.audit(actor, "people.remove", "error", fmt.Sprintf("person %d", id))
@@ -933,7 +1084,8 @@ func (s *Service) Remove(ctx context.Context, actor string, id int64) error {
 		return err
 	}
 	s.dropAdmin(ctx, actor, p, NextcloudApp)
-	note := s.purgeNote(ctx, actor, p, "")
+	s.blockLogin(ctx, actor, p, GiteaApp, true)
+	note += s.purgeNote(ctx, actor, p, "")
 	s.audit(actor, "people.remove", "ok", fmt.Sprintf("removed %s (person %d, %s)%s", p.Username, id, p.Origin, note))
 	return nil
 }
@@ -1031,6 +1183,11 @@ func (s *Service) applyGrant(ctx context.Context, api *sso.API, actor string, id
 		}
 	}
 	s.audit(actor, "people.grant", "ok", fmt.Sprintf("person %d: %s as %s", id, g.App, g.Role))
+	if g.App == GiteaApp {
+		if p, err := s.person(id); err == nil {
+			s.blockLogin(ctx, actor, p, GiteaApp, false)
+		}
+	}
 	return nil
 }
 
@@ -1069,6 +1226,9 @@ func (s *Service) Revoke(ctx context.Context, actor string, id int64, app string
 	}
 	note := s.purgeNote(ctx, actor, p, app)
 	s.audit(actor, "people.revoke", "ok", fmt.Sprintf("person %d: %s%s", id, app, note))
+	if app == GiteaApp {
+		s.blockLogin(ctx, actor, p, GiteaApp, true)
+	}
 	return s.person(id)
 }
 
@@ -1192,7 +1352,7 @@ func (s *Service) Resolve(ctx context.Context, actor string, id int64, action, m
 	case acct == nil:
 		return nil, invalid("%s is missing in Authentik: recreate them or remove them from Homestead", p.Username)
 	case action == ActionPutBack:
-		err = s.putBack(ctx, api, p, *acct, apps)
+		err = s.putBack(ctx, actor, api, p, *acct, apps)
 	case action == ActionKeep:
 		err = s.keep(p, *acct, apps)
 	default:
@@ -1202,7 +1362,14 @@ func (s *Service) Resolve(ctx context.Context, actor string, id int64, action, m
 		s.audit(actor, "people.resolve", "error", fmt.Sprintf("person %d: %s", id, action))
 		return nil, err
 	}
-	s.audit(actor, "people.resolve", "ok", fmt.Sprintf("person %d (%s): %s", id, p.Username, action))
+	detail := fmt.Sprintf("person %d (%s): %s", id, p.Username, action)
+	if rev != nil {
+		if err := s.auditReveal(actor, "people.resolve", "ok", detail); err != nil {
+			return nil, ErrRevealUnaudited
+		}
+		return rev, nil
+	}
+	s.audit(actor, "people.resolve", "ok", detail)
 	return rev, nil
 }
 
@@ -1293,7 +1460,7 @@ func (s *Service) RestoreApp(ctx context.Context, app string) (int, error) {
 	return n, nil
 }
 
-func (s *Service) putBack(ctx context.Context, api *sso.API, p Person, acct sso.RemoteAccount, apps []string) error {
+func (s *Service) putBack(ctx context.Context, actor string, api *sso.API, p Person, acct sso.RemoteAccount, apps []string) error {
 	fields := map[string]any{"username": p.Username, "name": p.DisplayName, "email": p.Email, "is_active": p.State == StateActive}
 	if err := api.PatchAccount(ctx, p.pk, fields); err != nil {
 		return err
@@ -1305,6 +1472,7 @@ func (s *Service) putBack(ctx context.Context, api *sso.API, p Person, acct sso.
 	}
 	if p.State != StateActive {
 		s.endSessions(p.ID)
+		s.endAuthentikAccess(ctx, actor, api, p)
 	}
 	if err := s.syncMember(ctx, api, p.pk, p.State == StateActive); err != nil {
 		return err

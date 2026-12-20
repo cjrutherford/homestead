@@ -15,11 +15,6 @@ class VersionOnDashboard(unittest.TestCase):
         self.assertIn("daemonVersion", read("docs/slices/S485-version-on-dashboard.md"))
         self.assertIn("S485 shows the daemon version", read("docs/SLICE_INDEX.md"))
 
-    def test_wrapper_and_page(self):
-        self.assertIn("'/version'", read("dashboard/src/app/core/api.service.ts"))
-        self.assertIn("this.api.daemonVersion()", read("dashboard/src/app/status/status.ts"))
-        self.assertIn("daemonVersion()", read("dashboard/src/app/status/status.html"))
-
     def test_parity_row(self):
         text = read("docs/PARITY.md")
         self.assertIn("| GET | /version | `\"version\"` | `daemonVersion` |", text)

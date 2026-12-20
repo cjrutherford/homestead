@@ -6,7 +6,6 @@ the properties the slice and ADR-029/ADR-032 require; the served headers
 are checked against a real image by TestRealCraftBuild.
 """
 
-import re
 import unittest
 from pathlib import Path
 
@@ -15,53 +14,39 @@ WRAP = REPO / "images" / "craft" / "homestead"
 JS = (WRAP / "open.js").read_text(encoding="utf-8")
 HTML = (WRAP / "open.html").read_text(encoding="utf-8")
 NGINX = (REPO / "images" / "craft" / "nginx.conf").read_text(encoding="utf-8")
-DOCKERFILE = (REPO / "images" / "craft" / "Dockerfile").read_text(encoding="utf-8")
 
 
 class TestWrapper(unittest.TestCase):
-    def test_no_inline_script_or_style(self):
+    def test_no_inline_script_or_style(self):  # S533 keep: wrapper page stays CSP-clean (no inline script/style); no JS/Go behaviour test yet
         self.assertNotRegex(HTML, r"<script(?![^>]*\bsrc=)")
         self.assertNotIn("style=", HTML)
         self.assertNotIn("<style", HTML)
 
-    def test_bridge_only_hears_its_framed_app_on_its_own_origin(self):
+    def test_bridge_only_hears_its_framed_app_on_its_own_origin(self):  # S533 keep: postMessage bridge checks source and origin; no JS/Go behaviour test yet
         self.assertIn("e.source !== frame.contentWindow", JS)
         self.assertIn("e.origin !== location.origin", JS)
         # Messages are posted to the page's own origin, never "*".
         self.assertIn("location.origin", JS)
         self.assertNotRegex(JS, r"postMessage\([^)]*['\"]\*['\"]")
 
-    def test_bridged_apps_use_the_verified_message_names(self):
-        for app in ("gridcraft", "cadcraft", "pdfcraft"):
-            self.assertRegex(JS, app + r": 1")
-        for kind in ("ready", "dirty", "save", "failed"):
-            self.assertIn("case '%s'" % kind, JS)
-        self.assertIn("info.app + ':open'", JS)
-        self.assertIn("?host=parent", JS)
 
-    def test_open_only_apps_use_their_url_hooks(self):
-        self.assertIn("hook.importUrl(url, name)", JS)
-        self.assertIn("hook.openProject(url)", JS)
-        self.assertIn("hook.addFile(url, name)", JS)
-        self.assertRegex(JS, r"filmcraft: 1, effectcraft: 1")
-
-    def test_wrapper_holds_no_credential(self):
+    def test_wrapper_holds_no_credential(self):  # S533 keep: wrapper JS holds no credential and clears the launch code; no JS/Go behaviour test yet
         for word in ("Authorization", "Basic ", "apppassword", "app_password", "document.cookie", "localStorage", "sessionStorage"):
             self.assertNotIn(word, JS)
         # The launch code leaves the address before anything else runs.
         self.assertLess(JS.index("history.replaceState"), JS.index("FILES + '/session'", JS.index("history.replaceState")))
         self.assertIn("credentials: 'same-origin'", JS)
 
-    def test_save_names_are_validated_client_side(self):
+    def test_save_names_are_validated_client_side(self):  # S533 keep: saved file names validated against path traversal; no JS/Go behaviour test yet
         body = JS[JS.index("function validName"):JS.index("function saveFromApp")]
         for needle in ("n !== '.'", "n !== '..'", "\\/", "\\\\", "\\u0000-\\u001f"):
             self.assertIn(needle, body)
         self.assertIn("if (!validName(name))", JS[JS.index("function saveFromApp"):])
 
-    def test_only_same_origin_urls(self):
+    def test_only_same_origin_urls(self):  # S533 keep: wrapper loads only same-origin resources; no JS/Go behaviour test yet
         self.assertNotRegex(JS + HTML, r"https?://(?!\*)")
 
-    def test_nginx_serves_wrapper_but_never_proxies_files(self):
+    def test_nginx_serves_wrapper_but_never_proxies_files(self):  # S533 keep: nginx never proxies the files path and sends CSP/frame-ancestors; no JS/Go behaviour test yet
         self.assertIn("location ^~ /_homestead/ {", NGINX)
         self.assertIn("location ^~ /_homestead/files/ {", NGINX)
         files = NGINX[NGINX.index("location ^~ /_homestead/files/"):]
@@ -71,8 +56,6 @@ class TestWrapper(unittest.TestCase):
         for directive in ("default-src 'none'", "script-src 'self'", "frame-ancestors 'none'"):
             self.assertIn(directive, NGINX)
 
-    def test_dockerfile_copies_wrapper_into_the_signed_context(self):
-        self.assertIn("COPY homestead/ /usr/share/nginx/html/_homestead/", DOCKERFILE)
 
     def test_manifest_digest_covers_the_wrapper(self):
         import hashlib

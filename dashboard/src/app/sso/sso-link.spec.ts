@@ -35,8 +35,12 @@ describe('SsoLink', () => {
   afterEach(() => http.verify());
 
   const el = () => fixture.nativeElement as HTMLElement;
-  function load(state: object): void {
-    http.expectOne('/api/v1/sso').flush({ ...BASE, ...state });
+  function load(state: object, pending: object | null = null): void {
+    const merged = { ...BASE, ...state } as { configured: boolean; linked?: boolean };
+    http.expectOne('/api/v1/sso').flush(merged);
+    if (merged.configured && !merged.linked) {
+      http.expectOne('/api/v1/sso/link').flush({ pending });
+    }
     fixture.detectChanges();
   }
   function button(label: string): HTMLButtonElement {
@@ -58,6 +62,30 @@ describe('SsoLink', () => {
     expect(req.request.method).toBe('POST');
     req.flush({ url: 'https://authentik.lan/authorize?x=1', expires_at: '2099-01-01T00:00:00Z' });
     expect(go).toHaveBeenCalledWith('https://authentik.lan/authorize?x=1');
+  });
+
+  const WAITING = { username: 'sam', email: 'sam@example.test', subject: 's', expires_at: '2099-01-01T00:00:00Z' };
+
+  it('shows the account Authentik returned by name and confirms it', () => {
+    load({ linked: false }, WAITING);
+    expect(el().textContent).toContain('sam');
+    expect(el().textContent).toContain('sam@example.test');
+    expect(button('Link Authentik')).toBeUndefined();
+    button('Confirm this account').click();
+    const req = http.expectOne('/api/v1/sso/link/confirm');
+    expect(req.request.method).toBe('POST');
+    req.flush({ ...BASE, linked: true, subject: 'abcdef0123456789abcdef0123456789' });
+    fixture.detectChanges();
+    expect(el().textContent).toContain('Linked to the Authentik account');
+  });
+
+  it('discards the waiting account and offers linking again', () => {
+    load({ linked: false }, WAITING);
+    button('Discard').click();
+    http.expectOne('/api/v1/sso/link/discard').flush(null, { status: 204, statusText: 'No Content' });
+    fixture.detectChanges();
+    expect(el().textContent).not.toContain('sam@example.test');
+    expect(button('Link Authentik')).toBeDefined();
   });
 
   it('cancelling the unlink dialog changes nothing', () => {

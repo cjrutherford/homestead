@@ -263,7 +263,7 @@ func writeSeeds(seeds []PlannedSeed) error {
 		if err := os.MkdirAll(filepath.Dir(seed.Source), 0o755); err != nil {
 			return fmt.Errorf("seed %s: %w", seed.Target, err)
 		}
-		f, err := os.OpenFile(seed.Source, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		f, err := os.OpenFile(seed.Source, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) // #nosec G302 -- mode is intended: non-secret, or a unix socket whose group access is the access control
 		if err != nil {
 			return fmt.Errorf("seed %s: %w", seed.Target, err)
 		}

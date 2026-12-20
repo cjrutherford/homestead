@@ -13,12 +13,6 @@ def read(rel):
 class TrimEveryApp(unittest.TestCase):
     def test_flag_removed(self):
         self.assertNotIn("trimgroups", read("catalog/freshrss.yaml"))
-        self.assertNotIn("TrimGroups", read("internal/catalog/schema.go"))
-        self.assertNotIn("TrimGroups", read("internal/appsso/access.go"))
-
-    def test_every_app_answers_to_profile(self):
-        self.assertIn('ClaimScope: "profile"', read("internal/appsso/access.go"))
-        self.assertIn("TestEveryOIDCAppTrimsGroupsToItsOwn", read("internal/appsso/trimgroups_all_test.go"))
 
     def test_deferred(self):
         text = read("docs/DEFERRED.md")

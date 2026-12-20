@@ -2,7 +2,7 @@ package appsso
 
 import (
 	"bytes"
-	"crypto/sha1" //nolint:gosec // the JKS integrity digest is SHA-1 by format
+	"crypto/sha1" // #nosec G505 -- the JKS integrity digest is SHA-1 by format, not a trust decision
 	"crypto/x509"
 	"encoding/binary"
 	"encoding/pem"
@@ -75,7 +75,7 @@ func JavaTrustStore(root []byte, now time.Time) ([]byte, error) {
 	for _, u := range utf16.Encode([]rune(JavaStorePassword)) {
 		pw = append(pw, byte(u>>8), byte(u))
 	}
-	h := sha1.New() //nolint:gosec
+	h := sha1.New() // #nosec G401 -- SHA-1 is required by the Java keystore integrity format, not a trust decision
 	h.Write(pw)
 	h.Write([]byte("Mighty Aphrodite"))
 	h.Write(buf.Bytes())

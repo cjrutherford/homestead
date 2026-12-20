@@ -15,14 +15,6 @@ class CraftVersionSignature(unittest.TestCase):
         self.assertIn("craft-version", read("docs/slices/S487-craft-version-signature.md"))
         self.assertIn("S487 adds a Version input", read("docs/SLICE_INDEX.md"))
 
-    def test_version_input(self):
-        self.assertIn('name="craft-version"', read("dashboard/src/app/updates/craft-images.html"))
-        self.assertIn("version: this.version || undefined", read("dashboard/src/app/updates/craft-images.ts"))
-
-    def test_signature_input(self):
-        self.assertIn("'craft-signature-'", read("dashboard/src/app/updates/updates.html"))
-        self.assertIn("'signature'", read("dashboard/src/app/updates/updates.ts"))
-
     def test_parity_and_checklist(self):
         self.assertIn("--version", read("docs/PARITY.md"))
         text = read("docs/reviews/OWNER_ACCEPTANCE_CHECKLIST.md")

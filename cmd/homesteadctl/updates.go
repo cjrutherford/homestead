@@ -47,6 +47,10 @@ func runUpdatesList(ctx context.Context, client *apiclient.Client, stdout, stder
 			fmt.Fprintf(stdout, "%s not installed\n", row.Package)
 			continue
 		}
+		if row.Refused != "" {
+			fmt.Fprintf(stdout, "%s update plan refused: %s\n", row.Package, row.Refused)
+			continue
+		}
 		if len(row.Plan.Services) == 0 {
 			fmt.Fprintf(stdout, "%s already current\n", row.Package)
 			continue
@@ -54,6 +58,9 @@ func runUpdatesList(ctx context.Context, client *apiclient.Client, stdout, stder
 		fmt.Fprintf(stdout, "%s updates:\n", row.Package)
 		for _, move := range row.Plan.Services {
 			fmt.Fprintf(stdout, "  %s: %s -> %s (%s)\n", move.Service, move.Current, move.Target, move.Source)
+			if move.Digest != "" {
+				fmt.Fprintf(stdout, "    digest: %s\n", move.Digest)
+			}
 		}
 		for _, warning := range row.Plan.Warnings {
 			fmt.Fprintf(stdout, "  warning: %s\n", warning)
@@ -134,13 +141,31 @@ func runUpdatesApply(ctx context.Context, client *apiclient.Client, args []strin
 		}
 		dbPassword = password
 	}
+	// Plan first, show the pinned targets, and send them so a tag that
+	// moves before the apply is refused (ADR-068).
+	rows, err := client.UpdatesList(ctx)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	targets := map[string]string{}
+	for _, row := range rows {
+		if row.Package != positional[0] {
+			continue
+		}
+		if row.Refused != "" {
+			return fail(stderr, fmt.Errorf("update plan refused: %s", row.Refused))
+		}
+		for _, move := range row.Plan.Services {
+			fmt.Fprintf(stdout, "  %s: %s -> %s\n", move.Service, move.Current, move.Target)
+			targets[move.Service] = move.Target
+		}
+	}
 	var id int64
 	var detail string
-	var err error
 	if craftUsed {
-		id, detail, err = client.ApplyUpdateCraft(ctx, positional[0], backup, dbPassword, &craftIn)
+		id, detail, err = client.ApplyUpdateCraft(ctx, positional[0], backup, dbPassword, targets, &craftIn)
 	} else {
-		id, detail, err = client.ApplyUpdate(ctx, positional[0], backup, dbPassword)
+		id, detail, err = client.ApplyUpdate(ctx, positional[0], backup, dbPassword, targets)
 	}
 	if err != nil {
 		return fail(stderr, err)

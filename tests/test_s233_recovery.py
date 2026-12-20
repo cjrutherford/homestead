@@ -21,18 +21,15 @@ def read(rel: str) -> str:
 
 
 class TestEmergencyRecovery(unittest.TestCase):
-    def test_compose_validation(self):
-        src = read("internal/catalog/recovery_test.go")
-        for symbol in ("TestGeneratedStacksValidateWithCompose",
-                       "TestOverrideMergesWithCompose",
-                       '"docker", "compose"',
-                       "homestead-edge"):
-            with self.subTest(symbol=symbol):
-                self.assertIn(symbol, src)
-
-    def test_no_proprietary_extensions(self):
-        src = read("internal/catalog/compose.go")
-        self.assertNotIn("x-homestead", src)
+    def test_no_proprietary_compose_extensions(self):
+        # Ownership/recovery rule (PROJECT.md): stacks stay vanilla Compose.
+        # Repo-wide ban: no generator, catalog package or script may emit an
+        # x-homestead extension.
+        for root in ("internal", "catalog", "scripts", "images"):
+            for path in (REPO / root).rglob("*"):
+                if path.is_file() and path.suffix in {".go", ".yaml", ".yml", ".sh", ".py", ".json", ".tmpl"}:
+                    with self.subTest(path=str(path.relative_to(REPO))):
+                        self.assertNotIn("x-homestead", path.read_text(encoding="utf-8", errors="replace"))
 
     def test_runbook(self):
         docs = read("docs/DEVELOPMENT.md")

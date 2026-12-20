@@ -145,7 +145,7 @@ func publicKeyEqual(a any, b *ecdsa.PublicKey) bool {
 	if !ok {
 		return false
 	}
-	return other.X.Cmp(b.X) == 0 && other.Y.Cmp(b.Y) == 0 && other.Curve == b.Curve
+	return other.Equal(b)
 }
 
 // IssueServerCert signs a server certificate for dnsNames (wildcards

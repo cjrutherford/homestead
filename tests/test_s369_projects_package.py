@@ -1,10 +1,8 @@
 """S369: Projects as an Everything catalog package (ADR-057)."""
 import hashlib
 import importlib.util
-import io
 import json
 import re
-import shutil
 from _tools import require_tool
 import subprocess
 import tarfile

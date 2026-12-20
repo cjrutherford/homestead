@@ -162,7 +162,7 @@ func configureRepository(ctx context.Context, d Distro) error {
 	if err := fetchFile(ctx, d.GPGURL, keyPath); err != nil {
 		return err
 	}
-	if err := os.Chmod(keyPath, 0o644); err != nil {
+	if err := os.Chmod(keyPath, 0o644); err != nil { // #nosec G302 -- mode is intended: non-secret, or a unix socket whose group access is the access control
 		return fmt.Errorf("repository key mode: %w", err)
 	}
 	line := fmt.Sprintf("deb [arch=%s signed-by=%s] https://download.docker.com/linux/%s %s stable\n",

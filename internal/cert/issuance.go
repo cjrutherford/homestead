@@ -918,8 +918,8 @@ func (i *Issuing) issue(ctx context.Context, plan IssuancePlan, certificate Cert
 			Probe: i.Probe, Interval: i.Interval,
 			Issuances: NewIssuances(i.Store), Now: i.now,
 			Deliver: func(name string, issued Issued) error {
-				if err := docker.PlaceCert(i.StackDir, docker.PlacedCert{Name: name, Names: plan.Names},
-					issued.ChainPEM, issued.KeyPEM); err != nil {
+				if err := docker.PlaceCertAt(i.StackDir, docker.PlacedCert{Name: name, Names: plan.Names},
+					issued.ChainPEM, issued.KeyPEM, i.now()); err != nil {
 					return err
 				}
 				delivered = true
@@ -1040,7 +1040,7 @@ func (i *Issuing) reusable(plan IssuancePlan, approval Approval) bool {
 		if !rec.Fingerprint.Equal(want) {
 			return false
 		}
-		placed, ok := docker.ReadPlacedChain(i.StackDir, plan.Certificate, plan.Names)
+		placed, ok := docker.ReadPlacedChain(i.StackDir, plan.Certificate, plan.Names, i.now())
 		return ok && string(placed) == string(rec.ChainPEM)
 	}
 	return false

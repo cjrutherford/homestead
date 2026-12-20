@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"homestead/internal/imageref"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -68,7 +69,7 @@ func TestCuratedJellyfin(t *testing.T) {
 	if manifest.Version != "12.2" {
 		t.Fatalf("version = %q", manifest.Version)
 	}
-	if len(manifest.Services) != 1 || manifest.Services[0].Image != "jellyfin/jellyfin:12.2" {
+	if len(manifest.Services) != 1 || unpinned(manifest.Services[0].Image) != "jellyfin/jellyfin:12.2" {
 		t.Fatalf("services = %+v", manifest.Services)
 	}
 	if manifest.Requirements.MemoryMB < 1024 || manifest.Services[0].ContainerPort != 8096 {
@@ -109,7 +110,7 @@ func TestCuratedNextcloud(t *testing.T) {
 	if manifest.Version != "35.0.1" {
 		t.Fatalf("version = %q", manifest.Version)
 	}
-	if len(manifest.Services) != 1 || manifest.Services[0].Image != "nextcloud:35.0.1-apache" {
+	if len(manifest.Services) != 1 || unpinned(manifest.Services[0].Image) != "nextcloud:35.0.1-apache" {
 		t.Fatalf("services = %+v", manifest.Services)
 	}
 	endpoint, ok := manifest.Exposure.Find("web")
@@ -240,7 +241,7 @@ func TestCuratedVaultwarden(t *testing.T) {
 	if manifest.Version != "1.37.4" {
 		t.Fatalf("version = %q", manifest.Version)
 	}
-	if len(manifest.Services) != 1 || manifest.Services[0].Image != "vaultwarden/server:1.37.4" {
+	if len(manifest.Services) != 1 || unpinned(manifest.Services[0].Image) != "vaultwarden/server:1.37.4" {
 		t.Fatalf("services = %+v", manifest.Services)
 	}
 	service := manifest.Services[0]
@@ -335,7 +336,7 @@ func TestCuratedPaperless(t *testing.T) {
 		web.Environment["PAPERLESS_STATIC_URL"] != "{{route_path}}/static/" {
 		t.Fatalf("subpath settings: serve=%q path=%q env=%v", manifest.Serve, manifest.Path, web.Environment)
 	}
-	if web.Image != "ghcr.io/paperless-ngx/paperless-ngx:3.3.4" {
+	if unpinned(web.Image) != "ghcr.io/paperless-ngx/paperless-ngx:3.3.4" {
 		t.Fatalf("web image = %q", web.Image)
 	}
 	if len(web.Entrypoint) != 1 || web.Entrypoint[0] != "/init" {
@@ -466,7 +467,7 @@ func TestCuratedGitea(t *testing.T) {
 	if manifest.Version != "28.2.0" {
 		t.Fatalf("version = %q", manifest.Version)
 	}
-	if len(manifest.Services) != 1 || manifest.Services[0].Image != "docker.io/gitea/gitea:28.2.0" {
+	if len(manifest.Services) != 1 || unpinned(manifest.Services[0].Image) != "docker.io/gitea/gitea:28.2.0" {
 		t.Fatalf("services = %+v", manifest.Services)
 	}
 	service := manifest.Services[0]
@@ -552,7 +553,7 @@ func TestCuratedFreshRSS(t *testing.T) {
 		t.Fatalf("version = %q", manifest.Version)
 	}
 	if len(manifest.Services) != 1 ||
-		manifest.Services[0].Image != "docker.io/freshrss/freshrss:1.30.4" {
+		unpinned(manifest.Services[0].Image) != "docker.io/freshrss/freshrss:1.30.4" {
 		t.Fatalf("services = %+v", manifest.Services)
 	}
 	service := manifest.Services[0]
@@ -637,7 +638,7 @@ func TestCuratedLinkding(t *testing.T) {
 		t.Fatalf("version = %q", manifest.Version)
 	}
 	if len(manifest.Services) != 1 ||
-		manifest.Services[0].Image != "docker.io/sissbruecker/linkding:1.47.0" {
+		unpinned(manifest.Services[0].Image) != "docker.io/sissbruecker/linkding:1.47.0" {
 		t.Fatalf("services = %+v", manifest.Services)
 	}
 	service := manifest.Services[0]
@@ -774,7 +775,7 @@ func TestCuratedMealie(t *testing.T) {
 		t.Fatalf("version = %q", manifest.Version)
 	}
 	if len(manifest.Services) != 1 ||
-		manifest.Services[0].Image != "ghcr.io/mealie-recipes/mealie:v3.29.0" {
+		unpinned(manifest.Services[0].Image) != "ghcr.io/mealie-recipes/mealie:v3.29.0" {
 		t.Fatalf("services = %+v", manifest.Services)
 	}
 	service := manifest.Services[0]
@@ -851,7 +852,7 @@ func TestCuratedUptimeKuma(t *testing.T) {
 		t.Fatalf("version = %q", manifest.Version)
 	}
 	if len(manifest.Services) != 1 ||
-		manifest.Services[0].Image != "docker.io/louislam/uptime-kuma:2.5.7" {
+		unpinned(manifest.Services[0].Image) != "docker.io/louislam/uptime-kuma:2.5.7" {
 		t.Fatalf("services = %+v", manifest.Services)
 	}
 	service := manifest.Services[0]
@@ -921,7 +922,7 @@ func TestCuratedAudiobookshelf(t *testing.T) {
 		t.Fatalf("version = %q", manifest.Version)
 	}
 	if len(manifest.Services) != 1 ||
-		manifest.Services[0].Image != "ghcr.io/advplyr/audiobookshelf:2.37.1" {
+		unpinned(manifest.Services[0].Image) != "ghcr.io/advplyr/audiobookshelf:2.37.1" {
 		t.Fatalf("services = %+v", manifest.Services)
 	}
 	service := manifest.Services[0]
@@ -1016,7 +1017,7 @@ func TestCuratedNavidrome(t *testing.T) {
 		t.Fatalf("version = %q", manifest.Version)
 	}
 	if len(manifest.Services) != 1 ||
-		manifest.Services[0].Image != "docker.io/navidrome/navidrome:0.64.2" {
+		unpinned(manifest.Services[0].Image) != "docker.io/navidrome/navidrome:0.64.2" {
 		t.Fatalf("services = %+v", manifest.Services)
 	}
 	service := manifest.Services[0]
@@ -1104,7 +1105,7 @@ func TestCuratedKomga(t *testing.T) {
 		t.Fatalf("version = %q", manifest.Version)
 	}
 	if len(manifest.Services) != 1 ||
-		manifest.Services[0].Image != "docker.io/gotson/komga:1.29.1" {
+		unpinned(manifest.Services[0].Image) != "docker.io/gotson/komga:1.29.1" {
 		t.Fatalf("services = %+v", manifest.Services)
 	}
 	service := manifest.Services[0]
@@ -1223,7 +1224,7 @@ func TestCuratedCalibreWebAutomated(t *testing.T) {
 		t.Fatalf("version = %q", manifest.Version)
 	}
 	if len(manifest.Services) != 1 ||
-		manifest.Services[0].Image != "docker.io/crocodilestick/calibre-web-automated:v4.0.8" {
+		unpinned(manifest.Services[0].Image) != "docker.io/crocodilestick/calibre-web-automated:v4.0.8" {
 		t.Fatalf("services = %+v", manifest.Services)
 	}
 	service := manifest.Services[0]
@@ -1413,4 +1414,14 @@ func TestCuratedImageTrust(t *testing.T) {
 	if cwa.Services[0].Publisher != PublisherCommunity {
 		t.Errorf("calibre-web-automated must be classified community, got %q", cwa.Services[0].Publisher)
 	}
+}
+
+// unpinned strips the digest from an image reference: curated tests judge
+// the reviewed tag, and TestEveryCuratedImageIsPinnedByDigest the digest.
+func unpinned(image string) string {
+	ref, err := imageref.Parse(image)
+	if err != nil {
+		return image
+	}
+	return ref.WithDigest("").String()
 }

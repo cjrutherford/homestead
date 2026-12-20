@@ -20,7 +20,10 @@ category: identity
 icon: mdi:key
 services:
 - name: server
-  image: ghcr.io/goauthentik/server:2026.8.3
+  image: ghcr.io/goauthentik/server:2026.8.3@sha256:ab9b4e8cc4ab3f8d1198d2db6aeea66bafea1963b3f2843589e0d163f97d9849
+  # Capabilities (S557, confidence medium): cap_drop ALL. Image runs as uid
+  # 1000 from the start (the manifest chowns data to 1000) and listens on
+  # 9000; nothing to add back.
   publisher: upstream
   exposes: web
   containerport: 9000
@@ -47,7 +50,10 @@ services:
     uid: 1000
     gid: 1000
 - name: worker
-  image: ghcr.io/goauthentik/server:2026.8.3
+  image: ghcr.io/goauthentik/server:2026.8.3@sha256:ab9b4e8cc4ab3f8d1198d2db6aeea66bafea1963b3f2843589e0d163f97d9849
+  # Capabilities (S557, confidence medium): cap_drop ALL. Same image and user
+  # as the server (uid 1000); the manifest cannot set user: root, so
+  # certificate discovery from the host is not used and nothing is added back.
   publisher: upstream
   exposes: ""
   command: [worker]
@@ -73,7 +79,12 @@ services:
     uid: 1000
     gid: 1000
 - name: postgresql
-  image: docker.io/library/postgres:16-alpine
+  image: docker.io/library/postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
+  # Capabilities (S557, confidence high): cap_drop ALL. Official postgres
+  # image starts as root, chowns the data directory and drops to postgres with
+  # gosu.
+  hardening:
+    capabilities: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
   publisher: upstream
   exposes: ""
   environment:

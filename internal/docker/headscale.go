@@ -81,7 +81,7 @@ log:
 // control endpoint, and LAN-only http servers enrol through S112
 // directly instead of a managed deployment.
 func WriteHeadscaleStack(dir, serverURL string) error {
-	var server overlay.HeadscaleServer = overlay.HeadscaleServer{URL: serverURL}
+	server := overlay.HeadscaleServer{URL: serverURL}
 	if err := server.Validate(); err != nil {
 		return err
 	}
@@ -99,6 +99,14 @@ services:
     image: ` + HeadscaleImage + `
     container_name: ` + HeadscaleContainerName + `
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    # cap_drop ALL (S557): DAC_OVERRIDE to write the config and data
+    # volumes and its unix socket; the listener is port 8080.
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_OVERRIDE
     ports:
       - "8080:8080"
     volumes:

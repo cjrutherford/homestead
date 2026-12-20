@@ -26,7 +26,7 @@ func recoverDaemon(t *testing.T) string {
 	srv := server.New("127.0.0.1:0")
 	srv.MountClaim(claimSvc)
 	srv.MountAuth(authSvc, audit.New(st))
-	srv.MountRecovery(authSvc)
+	srv.MountRecovery(authSvc, nil)
 	token, err := claimSvc.MintToken(claim.TokenTTL)
 	if err != nil {
 		t.Fatalf("MintToken: %v", err)

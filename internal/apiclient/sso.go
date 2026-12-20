@@ -100,6 +100,41 @@ func (c *Client) SSOLink(ctx context.Context, password, origin string) (SSOLinkI
 	return out, err
 }
 
+// SSOPendingLink is the Authentik account a link callback is holding for
+// the owner to confirm (S545); nil when nothing waits.
+type SSOPendingLink struct {
+	Pending *sso.PendingAccount `json:"pending"`
+}
+
+// SSOLinkPending reads the account waiting for the owner's confirmation.
+func (c *Client) SSOLinkPending(ctx context.Context) (SSOPendingLink, error) {
+	var out SSOPendingLink
+	err := c.get(ctx, "/api/v1/sso/link", &out)
+	return out, err
+}
+
+func (c *Client) ssoLinkAction(ctx context.Context, path, password string, okStatus int, out any) error {
+	req, err := c.post(ctx, path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set(ReauthHeader, password)
+	return c.roundTrip(req, okStatus, out)
+}
+
+// SSOLinkConfirm records the waiting Authentik account as the owner's link;
+// password is the fresh local password.
+func (c *Client) SSOLinkConfirm(ctx context.Context, password string) (SSOState, error) {
+	var out SSOState
+	err := c.ssoLinkAction(ctx, "/api/v1/sso/link/confirm", password, http.StatusOK, &out)
+	return out, err
+}
+
+// SSOLinkDiscard drops the waiting Authentik account.
+func (c *Client) SSOLinkDiscard(ctx context.Context, password string) error {
+	return c.ssoLinkAction(ctx, "/api/v1/sso/link/discard", password, http.StatusNoContent, nil)
+}
+
 func (c *Client) ssoDelete(ctx context.Context, path, password string) (SSOState, error) {
 	var out SSOState
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.base+path, bytes.NewReader(nil))

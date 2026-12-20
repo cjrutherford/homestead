@@ -8,9 +8,9 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"homestead/internal/people"
+	"homestead/internal/server/httpx"
 	"log/slog"
 	"net"
 	"net/http"
@@ -145,10 +145,7 @@ func (s *Server) Handler() http.Handler { return s.http.Handler }
 // SocketHandler exposes the Unix-socket mux for tests.
 func (s *Server) SocketHandler() http.Handler { return s.unix.Handler }
 
-func writeJSON(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(v)
-}
+func writeJSON(w http.ResponseWriter, v any) { httpx.JSON(w, v) }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, healthResponse{Status: "ok", Version: version.Version})

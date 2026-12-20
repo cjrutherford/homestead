@@ -77,13 +77,6 @@ class ThreeDPackageTest(unittest.TestCase):
         self.assertNotRegex(shim, r'(?m)^\s*ui\s*[:=]')
         self.assertRegex(shim, r'(?m)^\s*async rename\(')  # S376, reused
 
-    def test_the_inline_wasm_rule_is_reused_and_unsafe_eval_stays_refused(self):
-        go = (ROOT / 'internal/everything/static.go').read_text()
-        self.assertEqual(go.count("scripts += \" 'wasm-unsafe-eval'\""), 1)  # one rule, not a second copy
-        page = go[go.index('func contentSecurityPolicy'):go.index('// hashedAsset')]  # S464: eval only per worker/sandbox page
-        self.assertNotIn("'unsafe-eval'", page.replace("'wasm-unsafe-eval'", ''))
-        self.assertIn('WebAssembly.instantiate', go)
-
     def test_preparation_applies_patches_and_new_generic_features(self):
         generic = load('prepare_app')
         d = generic.load_definition('three-d')

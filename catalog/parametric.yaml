@@ -32,6 +32,8 @@ icon: mdi:ruler-square
 services:
 - name: parametric
   image: homestead/everything-parametric:0.1.0
+  # Capabilities (S557, confidence high): cap_drop ALL. Image sets USER 65532
+  # and listens on 8081; nothing to add back.
   exposes: web
   containerport: 8081
   environment:

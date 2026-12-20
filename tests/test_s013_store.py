@@ -24,35 +24,6 @@ class TestDriverChoice(unittest.TestCase):
         self.assertIn("modernc.org/sqlite", gomod)
         self.assertNotIn("mattn/go-sqlite3", gomod)
 
-    def test_store_imports_no_cgo_driver(self):
-        src = read("internal/store/store.go")
-        self.assertIn("modernc.org/sqlite", src)
-
-
-class TestStoreContract(unittest.TestCase):
-    def test_default_path_under_lib_dir(self):
-        src = read("internal/store/store.go")
-        self.assertIn("layout.LibDir", src)
-        self.assertIn("homestead.db", src)
-
-    def test_four_domain_tables_created(self):
-        src = read("internal/store/store.go")
-        for table in ("operations", "identities", "sessions", "onboarding"):
-            with self.subTest(table=table):
-                self.assertIn(f"CREATE TABLE IF NOT EXISTS {table}", src)
-
-    def test_pragmas_enforced(self):
-        src = read("internal/store/store.go")
-        for pragma in ("foreign_keys = ON", "journal_mode = WAL", "busy_timeout"):
-            with self.subTest(pragma=pragma):
-                self.assertIn(pragma, src)
-
-    def test_migrations_versioned_and_recorded(self):
-        src = read("internal/store/store.go")
-        self.assertIn("schema_migrations", src)
-        self.assertIn("CurrentVersion", src)
-        self.assertIn("MaxOpenConns(1)", src)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,7 +12,7 @@ import (
 func composeManifest() Manifest {
 	manifest := validManifest()
 	manifest.Services = append(manifest.Services, Service{
-		Name: "worker", Image: "jellyfin/worker:1.2.3", Exposes: "web",
+		Name: "worker", Image: "jellyfin/worker:1.2.3@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Exposes: "web",
 	})
 	return manifest
 }

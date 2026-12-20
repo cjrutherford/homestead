@@ -34,6 +34,16 @@ export function isCraft(manifest: CatalogManifest): boolean {
   return manifest.Services.some((service) => service.Image.startsWith('homestead/craft-'));
 }
 
+/** An Everything app: its bridge image is built on this appliance from the bundled, pinned source (ADR-057). */
+export function isEverything(manifest: CatalogManifest): boolean {
+  return manifest.Services.some((service) => service.Image.startsWith('homestead/everything-'));
+}
+
+/** An app whose image is built on this appliance (craft or Everything) and must be built before install. */
+export function isBuiltLocally(manifest: CatalogManifest): boolean {
+  return isCraft(manifest) || isEverything(manifest);
+}
+
 /** The storage classes the package needs: declared floors plus every persistent data path. */
 export function storageClasses(manifest: CatalogManifest): string[] {
   const classes: string[] = [];

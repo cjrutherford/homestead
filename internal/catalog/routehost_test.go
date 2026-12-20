@@ -166,7 +166,7 @@ func TestRouteHostTokenWithoutRouteIsLeftOut(t *testing.T) {
 }
 
 func TestRouteHostTokenNeedsAnEndpoint(t *testing.T) {
-	svc := Service{Name: "db", Image: "postgres:16", Environment: map[string]string{"X": RouteHostToken}}
+	svc := Service{Name: "db", Image: "postgres:16@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Environment: map[string]string{"X": RouteHostToken}}
 	if err := svc.Validate(map[string]bool{}); err == nil || !strings.Contains(err.Error(), "exposes no endpoint") {
 		t.Fatalf("err = %v", err)
 	}
@@ -239,9 +239,9 @@ func TestContainerPortWithOccupiedHostPortPlansCaddyRoute(t *testing.T) {
 
 func TestServiceContainerPortValidation(t *testing.T) {
 	for _, svc := range []Service{
-		{Name: "web", Image: "example:1", Exposes: "web", ContainerPort: -1},
-		{Name: "web", Image: "example:1", Exposes: "web", ContainerPort: 65536},
-		{Name: "db", Image: "example:1", ContainerPort: 8080},
+		{Name: "web", Image: "example:1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Exposes: "web", ContainerPort: -1},
+		{Name: "web", Image: "example:1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Exposes: "web", ContainerPort: 65536},
+		{Name: "db", Image: "example:1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", ContainerPort: 8080},
 	} {
 		if err := svc.Validate(map[string]bool{"web": true}); err == nil {
 			t.Fatalf("accepted %+v", svc)

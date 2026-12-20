@@ -138,9 +138,10 @@ request field), `cli-only` (the owner's exceptions above).
 | `sso.go` | `--follow` | sso apply | (none) | n/a (`output`) |
 | `sso.go` | `--keep-token` | sso apply | keep_token | `keepToken` |
 | `sso.go` | `--origin` | sso plan/login | public_origins | `origin` |
-| `sso.go` | `--password-file` | sso login/link | password | `reauth` |
+| `sso.go` | `--password-file` | sso login/link/link confirm/link discard | password | `reauth` |
 | `sso.go` | `--signing-key` | sso plan | signing_key | `signing_key` |
 | `sso.go` | `--token-file` | sso plan/apply | api_token | `api_token` |
+| `sso.go` | `--yes` | sso link confirm | (none) | n/a (`output`) |
 | `storage.go` | `--acknowledge-impact` | storage assign | acknowledge_impact | `acknowledge_impact` |
 | `storage.go` | `--actor` | storage | actor | n/a (`actor`) |
 | `storage.go` | `--class` | storage assign/unassign | class | `class` |

@@ -37,7 +37,7 @@ func TestAppURLTokenRendersPublicOrLocal(t *testing.T) {
 }
 
 func TestAppURLTokenNeedsAnEndpoint(t *testing.T) {
-	svc := Service{Name: "db", Image: "postgres:16", Environment: map[string]string{"X": AppURLToken}}
+	svc := Service{Name: "db", Image: "postgres:16@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Environment: map[string]string{"X": AppURLToken}}
 	if err := svc.Validate(map[string]bool{}); err == nil || !strings.Contains(err.Error(), "exposes no endpoint") {
 		t.Fatalf("err = %v", err)
 	}

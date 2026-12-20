@@ -372,3 +372,25 @@ func TestInternalRouteServesOnlyLocalPlacements(t *testing.T) {
 		t.Fatal("removed placement still served")
 	}
 }
+
+// S531: expiry is judged at the caller's clock, not the wall clock, so
+// callers with an injected clock (and their tests) do not depend on the date.
+func TestPlaceCertAtJudgesExpiryByGivenClock(t *testing.T) {
+	dir := t.TempDir()
+	names := []string{"app.example.com"}
+	chain, key := testPair(t, names...) // valid from now-1h to now+48h
+	later := time.Now().Add(72 * time.Hour)
+	if err := PlaceCertAt(dir, PlacedCert{Name: "apps", Names: names}, chain, key, later); err == nil ||
+		!strings.Contains(err.Error(), "already expired") {
+		t.Fatalf("placed a certificate expired at the given clock: %v", err)
+	}
+	if err := PlaceCertAt(dir, PlacedCert{Name: "apps", Names: names}, chain, key, time.Now()); err != nil {
+		t.Fatalf("PlaceCertAt(now): %v", err)
+	}
+	if _, ok := ReadPlacedChain(dir, "apps", names, time.Now()); !ok {
+		t.Fatal("ReadPlacedChain(now) refused a valid placement")
+	}
+	if _, ok := ReadPlacedChain(dir, "apps", names, later); ok {
+		t.Fatal("ReadPlacedChain returned a chain expired at the given clock")
+	}
+}

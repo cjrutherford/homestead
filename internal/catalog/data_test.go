@@ -184,7 +184,7 @@ func TestCuratedImageVolumesCovered(t *testing.T) {
 	for _, name := range cat.Names() {
 		manifest, _ := cat.Get(name)
 		for _, service := range manifest.Services {
-			row, ok := knownImageVolumes[service.Image]
+			row, ok := knownImageVolumes[unpinned(service.Image)]
 			volumes := row.Volumes
 			if !ok {
 				t.Errorf("%s/%s: image %s missing from knownImageVolumes; verify its VOLUMEs and add a row", name, service.Name, service.Image)
@@ -587,7 +587,7 @@ func TestDataValidation(t *testing.T) {
 
 func TestDataSharedDirectoryMustAgree(t *testing.T) {
 	m := dataManifest()
-	m.Services = append(m.Services, Service{Name: "worker", Image: "x/y:1", Data: []DataPath{
+	m.Services = append(m.Services, Service{Name: "worker", Image: "x/y:1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Data: []DataPath{
 		{Target: "/config", Class: storage.ClassApplication, Subpath: "config"},
 	}})
 	err := m.Validate()

@@ -50,5 +50,5 @@ func (h *Handler) wrapper(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodHead {
 		return
 	}
-	_, _ = w.Write(body)
+	_, _ = w.Write(body) // #nosec G705 -- the body is a daemon-owned asset or JSON for a non-HTML content type, not reflected request input
 }

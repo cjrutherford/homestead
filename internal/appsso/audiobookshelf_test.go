@@ -43,7 +43,7 @@ func realAudiobookshelf(t *testing.T) catalog.Manifest {
 func TestAudiobookshelfSignInPinnedToVerifiedVersion(t *testing.T) {
 	m := realAudiobookshelf(t)
 	image := m.Services[0].Image
-	if m.Version != absSignInVerified || !strings.HasSuffix(image, ":"+absSignInVerified) {
+	if m.Version != absSignInVerified || !strings.Contains(image, ":"+absSignInVerified+"@") {
 		t.Fatalf("audiobookshelf is %s (%s) but its Authentik sign-in script (the inline onapply/onoff script in catalog/audiobookshelf.yaml) "+
 			"was verified against %s. Before bumping: re-verify the settings table and the server-settings auth fields in /config/absdatabase.sqlite "+
 			"(server/objects/settings/ServerSettings.js), /app/package.json, node:sqlite in the image, that settings are read only at startup, "+

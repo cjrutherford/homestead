@@ -31,7 +31,7 @@ func socketServer(t *testing.T) (*Server, *auth.Service, string) {
 	srv.MountClaim(claimSvc)
 	srv.MountAuth(authSvc, audit.New(st))
 	srv.MountSessionBoundary(authSvc, claimSvc, audit.New(st))
-	srv.MountRecovery(authSvc)
+	srv.MountRecovery(authSvc, audit.New(st))
 	if _, err := authSvc.SetupAdmin("owner", "long-enough-password"); err == nil {
 		t.Fatal("setup succeeded unclaimed, want failure")
 	}

@@ -18,6 +18,7 @@ import (
 	"homestead/internal/firewall"
 	"homestead/internal/mdns"
 	"homestead/internal/operation"
+	"homestead/internal/people"
 	"homestead/internal/scheduler"
 	"homestead/internal/schema"
 	"homestead/internal/secret"
@@ -83,7 +84,7 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 	srv.MountClaim(claimSvc)
 	srv.MountAuth(authSvc, audit.New(st))
 	srv.MountAudit(audit.New(st))
-	srv.MountRecovery(authSvc)
+	srv.MountRecovery(authSvc, audit.New(st))
 	srv.MountWizards(wizard.New(st))
 	issuing, err := NewCertIssuing(st, secrets)
 	if err != nil {
@@ -108,6 +109,7 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 	sched.Register("localtls", localTLSSource(local, sched.Now))
 	purger := NewEverythingPurger(st, c.CatalogDir, sched.Now)
 	sched.Register("everything-purge", everythingPurgeSource(purger, sched.Now))
+	sched.Register("people-gitea-block", giteaBlockSource(st, func() *people.Service { return srv.people }, sched.Now))
 	srv.MountScheduler(sched)
 	srv.MountDriftScan(st, sched.Now)
 	srv.MountDrift(st, c.CatalogDir)
@@ -155,6 +157,7 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 		migrationDoctorChecks(st, c.CatalogDir),
 		backupEncryptionDoctorCheck(st),
 		backupRewrapDoctorCheck(st, secrets),
+		auditChainDoctorCheck(audit.New(st)),
 		localTLSDoctorChecks(local, time.Now),
 		craftFilesDoctorCheck(st, docker.CraftMountPresent, docker.CraftSocketPath),
 		edgeUpstreamDoctorCheck(st, docker.NewClient("").Containers),
@@ -167,6 +170,7 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 	)
 	srv.MountDoctorLive(doctorLiveProbes(DoctorLiveConfig{
 		Store: st, Secrets: secrets, SSO: ssoManager, Names: names, Local: local, CatalogDir: c.CatalogDir,
+		People: func() *people.Service { return srv.people },
 	}), doctor.DefaultBudget)
 	srv.MountSetup(SetupConfig{
 		Store: st, Secrets: secrets, Wizards: wizard.New(st), SSO: ssoManager, CatalogDir: c.CatalogDir,

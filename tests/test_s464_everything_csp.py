@@ -18,16 +18,6 @@ class TestEverythingCsp(unittest.TestCase):
             self.assertEqual("HOMESTEAD_EVERYTHING_WORKER_EVAL" in text, f.name == "parametric.yaml", f.name)
             self.assertEqual("HOMESTEAD_EVERYTHING_SANDBOX_PAGE" in text, f.name == "api-client.yaml", f.name)
 
-    def test_page_policy_never_gets_eval(self):
-        go = read("internal/everything/static.go")
-        page = go[go.index("func contentSecurityPolicy"):go.index("// hashedAsset")]
-        self.assertNotIn("unsafe-eval'", page.replace("'wasm-unsafe-eval'", ""))
-        self.assertIn('"Sec-Fetch-Dest") == "worker"', go)
-
-    def test_sandbox_policy_has_no_network(self):
-        go = read("internal/everything/static.go")
-        self.assertIn("connect-src 'none'", go[go.index("const sandboxPolicy"):])
-
     def test_api_client_frames_the_sandbox_page(self):
         d = json.loads(read("scripts/everything/apps/api-client.json"))
         self.assertTrue(any("homestead-sandbox.html" in p["new"] for p in d["patches"]))

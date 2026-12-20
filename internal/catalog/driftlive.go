@@ -15,6 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 	"homestead/internal/craft"
 	"homestead/internal/docker"
+	"homestead/internal/imageref"
 )
 
 // Running container drift (S262). The comparison is read-only: it
@@ -667,23 +668,15 @@ var anonymousVolume = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 type imageRef struct{ name, tag, digest string }
 
+// normalizeImage reduces a reference to the comparison form: Docker Hub
+// spellings collapse, and an untagged, undigested reference means latest.
+// Anything the shared parser refuses (a bare image ID) compares as itself.
 func normalizeImage(ref string) imageRef {
-	var r imageRef
-	if i := strings.Index(ref, "@"); i >= 0 {
-		r.digest = ref[i+1:]
-		ref = ref[:i]
+	parsed, err := imageref.Parse(ref)
+	if err != nil {
+		return imageRef{name: ref}
 	}
-	if i := strings.LastIndex(ref, ":"); i >= 0 && !strings.Contains(ref[i+1:], "/") {
-		r.tag = ref[i+1:]
-		ref = ref[:i]
-	}
-	for _, prefix := range []string{"docker.io/", "index.docker.io/"} {
-		ref = strings.TrimPrefix(ref, prefix)
-	}
-	if strings.HasPrefix(ref, "library/") && strings.Count(ref, "/") == 1 {
-		ref = strings.TrimPrefix(ref, "library/")
-	}
-	r.name = ref
+	r := imageRef{name: parsed.Canonical(), tag: parsed.Tag, digest: parsed.Digest}
 	if r.tag == "" && r.digest == "" {
 		r.tag = "latest"
 	}

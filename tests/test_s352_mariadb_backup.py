@@ -19,40 +19,6 @@ def read(rel: str) -> str:
 
 
 class TestMariaDBBackupContract(unittest.TestCase):
-    def setUp(self):
-        self.catalog = read("internal/catalog/backup.go")
-        self.database = read("internal/backup/database.go")
-        self.schedule = read("internal/backup/schedule.go")
-
-    def test_kinds_are_declared(self):
-        self.assertIn('DatabaseMariaDB DatabaseKind = "mariadb"', self.catalog)
-        self.assertIn('DatabaseMySQL DatabaseKind = "mysql"', self.catalog)
-        self.assertIn("func (k DatabaseKind) Server() bool", self.catalog)
-        self.assertIn("must be sqlite, postgres, mariadb or mysql", self.catalog)
-
-    def test_dump_uses_each_engine_client(self):
-        self.assertIn('"mariadb-dump"', self.database)
-        self.assertIn('"mysqldump"', self.database)
-
-    def test_dump_is_consistent_and_non_blocking(self):
-        for flag in ("--single-transaction", "--quick",
-                     "--skip-lock-tables", "--no-tablespaces"):
-            with self.subTest(flag=flag):
-                self.assertIn(flag, self.database)
-        # MySQL needs its own GTID handling; MariaDB's client rejects it.
-        self.assertIn("--set-gtid-purged=OFF", self.database)
-
-    def test_password_never_enters_argv(self):
-        self.assertIn("MYSQL_PWD", self.database)
-        self.assertIn("IFS= read -r MYSQL_PWD", self.database)
-        self.assertNotIn("--password=", self.database)
-
-    def test_dump_connects_over_loopback(self):
-        self.assertIn("--host=127.0.0.1", self.database)
-
-    def test_schedules_require_a_password_for_every_server_engine(self):
-        self.assertIn("Kind.Server() && j.Password ==", self.schedule)
-
     def test_restore_is_documented(self):
         runbook = read("docs/architecture/BACKUP_RESTORE_RUNBOOK.md")
         for symbol in ("### MariaDB and MySQL",
@@ -62,11 +28,6 @@ class TestMariaDBBackupContract(unittest.TestCase):
                        '"$DBCLIENT"'):
             with self.subTest(symbol=symbol):
                 self.assertIn(symbol, runbook)
-
-    def test_password_rotation_refuses_clearly(self):
-        rotate = read("internal/catalog/rotate.go")
-        self.assertIn("not supported yet", rotate)
-        self.assertIn("register the new value with --skip-verify", rotate)
 
     def test_slice_is_recorded(self):
         plan = read("docs/SLICE_PLAN.md")

@@ -66,7 +66,7 @@ Every other app is set up by Homestead with no first-run screen for you to fill 
 2. Open `https://homestead.local/apps/auth/` and create the `akadmin` account with a strong password.
 3. In Authentik, go to **Admin interface**, then **Directory**, then **Tokens and App passwords** and create a token for `akadmin` with intent **API Token**. Copy the key.
 4. On Homestead's **Sign-in** page, paste the token and choose **Plan**. Review what will be created in Authentik and **Approve**. The token is used for this change only and then forgotten, unless you choose to keep it. People management needs a kept token.
-5. Choose **Link**, sign in to Authentik and come back. The login page now offers **Sign in with Authentik**. Your local password still works on your network as the way back in.
+5. Choose **Link**, sign in to Authentik and come back. Homestead shows the account Authentik returned by name: choose **Confirm this account** if it is yours (or **Discard** if not) and enter your local password. Nothing is linked until you confirm. The login page now offers **Sign in with Authentik**. Your local password still works on your network as the way back in.
 
 ## The dashboard
 

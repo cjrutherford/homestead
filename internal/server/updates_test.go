@@ -105,7 +105,7 @@ category: testing
 icon: mdi:test
 services:
 - name: web
-  image: example/web:2.0.0
+  image: example/web:2.0.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
   exposes: web
 requirements:
   memorymb: 64
@@ -133,7 +133,7 @@ category: testing
 icon: mdi:test
 services:
 - name: web
-  image: example/web:2.0.0
+  image: example/web:2.0.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
   exposes: web
 requirements:
   memorymb: 64
@@ -199,11 +199,11 @@ func TestUpdatesList(t *testing.T) {
 	if !demo.Installed {
 		t.Fatalf("list = %+v", list)
 	}
-	if len(demo.Plan.Services) != 1 || demo.Plan.Services[0].Target != "example/web:2.0.0" {
+	if len(demo.Plan.Services) != 1 || demo.Plan.Services[0].Target != "example/web:2.0.0"+updatesTestDigest {
 		t.Fatalf("plan = %+v", demo.Plan)
 	}
 	// Current images plan empty.
-	srv = updatesTestServer(t, "example/web:2.0.0")
+	srv = updatesTestServer(t, "example/web:2.0.0"+updatesTestDigest)
 	recorder = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/updates", nil))
 	if recorder.Code != http.StatusOK {
@@ -231,10 +231,58 @@ func TestCatalogSummaryShowsRecordedUpdate(t *testing.T) {
 	}
 }
 
+// reviewedBody is the apply body a client builds from the preview: the
+// plan's pinned targets, by service.
+func reviewedBody(t *testing.T, srv *Server, pkg, extra string) string {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/updates", nil))
+	var rows []struct {
+		Package string `json:"package"`
+		Plan    struct {
+			Services []struct{ Service, Target string }
+		}
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &rows); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	targets := map[string]string{}
+	for _, row := range rows {
+		if row.Package == pkg {
+			for _, move := range row.Plan.Services {
+				targets[move.Service] = move.Target
+			}
+		}
+	}
+	raw, _ := json.Marshal(targets)
+	return `{` + extra + `"targets":` + string(raw) + `}`
+}
+
+// A tag that moved between preview and apply is refused; matching targets
+// apply (ADR-068).
+func TestUpdatesApplyBindsToReviewedTargets(t *testing.T) {
+	srv := updatesTestServer(t, "example/web:1.0.0")
+	post := func(body string) *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/updates/plain/apply", strings.NewReader(body)))
+		return recorder
+	}
+	moved := `{"targets":{"web":"example/web:2.0.0@sha256:` + strings.Repeat("f", 64) + `"}}`
+	for _, body := range []string{moved, `{}`, `{"targets":{}}`} {
+		recorder := post(body)
+		if recorder.Code != http.StatusConflict || !strings.Contains(recorder.Body.String(), "review the update again") {
+			t.Fatalf("%s: code = %d (%s)", body, recorder.Code, recorder.Body.String())
+		}
+	}
+	if recorder := post(reviewedBody(t, srv, "plain", "")); recorder.Code != http.StatusOK {
+		t.Fatalf("matching targets: code = %d (%s)", recorder.Code, recorder.Body.String())
+	}
+}
+
 func TestUpdatesApply(t *testing.T) {
 	srv := updatesTestServer(t, "example/web:1.0.0")
 	recorder := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/updates/plain/apply", strings.NewReader(`{"backup":false}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/updates/plain/apply", strings.NewReader(reviewedBody(t, srv, "plain", `"backup":false,`)))
 	srv.Handler().ServeHTTP(recorder, req)
 	// No docker daemon runs compose here: the route accepted a valid
 	// reviewed plan and returned an operation; execution fails async.
@@ -252,13 +300,13 @@ func TestUpdatesApply(t *testing.T) {
 	}
 	// Backup-required plans refuse without backup requested.
 	recorder = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodPost, "/api/v1/updates/demo/apply", strings.NewReader(`{}`))
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/updates/demo/apply", strings.NewReader(reviewedBody(t, srv, "demo", "")))
 	srv.Handler().ServeHTTP(recorder, req)
 	if recorder.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("code = %d (%s)", recorder.Code, recorder.Body.String())
 	}
 	// Current packages report no-op instead of empty operations.
-	srv = updatesTestServer(t, "example/web:2.0.0")
+	srv = updatesTestServer(t, "example/web:2.0.0"+updatesTestDigest)
 	recorder = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/updates/demo/apply", strings.NewReader(`{}`))
 	srv.Handler().ServeHTTP(recorder, req)
@@ -312,3 +360,6 @@ func TestSelectBackupSourcesSkipsBackupClassAndDuplicates(t *testing.T) {
 		t.Fatalf("sources = %+v, want app and bulk once each", got)
 	}
 }
+
+// updatesTestDigest is the digest pin the fixture manifest carries (ADR-068).
+const updatesTestDigest = "@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

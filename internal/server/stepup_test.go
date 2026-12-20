@@ -41,12 +41,13 @@ func TestPublicNameStepUpMatrix(t *testing.T) {
 	for p := range publicStepUpRoutes {
 		peopleRoutes = append(peopleRoutes, p)
 	}
-	// ADR-054 adds the app-admin installation action to the five People routes and resume-admin.
-	if len(peopleRoutes) != 7 {
-		t.Fatalf("public step-up routes = %d, want 7", len(peopleRoutes))
+	// ADR-054 adds the app-admin installation action to the five People routes and resume-admin;
+	// S547 adds the 13 exposure and trust routes.
+	if len(peopleRoutes) != 20 {
+		t.Fatalf("public step-up routes = %d, want 20", len(peopleRoutes))
 	}
 	for _, p := range peopleRoutes {
-		if stepUpRoutes[p] != stepUpBoundary || (!strings.Contains(p, "/api/v1/people/") && p != "POST /api/v1/catalog/{name}/install-admin" && p != "POST /api/v1/catalog/{name}/setup/resume-admin") {
+		if stepUpRoutes[p] != stepUpBoundary || (!strings.Contains(p, "/api/v1/people/") && p != "POST /api/v1/catalog/{name}/install-admin" && p != "POST /api/v1/catalog/{name}/setup/resume-admin" && !s547Routes[p]) {
 			t.Errorf("%s is not an approved step-up boundary route", p)
 		}
 	}
@@ -75,8 +76,8 @@ func TestPublicNameStepUpMatrix(t *testing.T) {
 			t.Errorf("%s stepped up was refused: %d %q", p, rec.Code, c)
 		}
 	}
-	if got := a.auditCount(t, "session.step-up.authorised", "ok"); got != before+7 {
-		t.Errorf("authorised audit entries grew by %d, want 7", got-before)
+	if got := a.auditCount(t, "session.step-up.authorised", "ok"); got != before+20 {
+		t.Errorf("authorised audit entries grew by %d, want 20", got-before)
 	}
 	// Every other step-up route is local-only on the public name (the link
 	// routes are refused earlier as public-host); the name never takes the
@@ -231,3 +232,47 @@ func TestStepUpIsOnlyForOIDCSessionsAndReachableOnPublicNames(t *testing.T) {
 }
 
 func jsonString(s string) string { b, _ := json.Marshal(s); return string(b) }
+
+// s547Routes are the exposure and trust routes S547 made step-up (G-4).
+var s547Routes = map[string]bool{
+	"POST /api/v1/backups/recipients":                 true,
+	"DELETE /api/v1/backups/recipients/{fingerprint}": true,
+	"POST /api/v1/firewall/apply":                     true,
+	"POST /api/v1/tunnel/setup":                       true,
+	"DELETE /api/v1/tunnel/tunnels/{id}":              true,
+	"POST /api/v1/platform/updates/apply":             true,
+	"POST /api/v1/platform/updates/rollback":          true,
+	"POST /api/v1/craft/trust-keys":                   true,
+	"PUT /api/v1/craft/trust-keys/{id}":               true,
+	"DELETE /api/v1/craft/trust-keys/{id}":            true,
+	"POST /api/v1/platform/trust-keys":                true,
+	"PUT /api/v1/platform/trust-keys/{id}":            true,
+	"DELETE /api/v1/platform/trust-keys/{id}":         true,
+}
+
+func TestExposureAndTrustRoutesStepUp(t *testing.T) {
+	a, cookie, _ := oidcOwner(t)
+	for p := range s547Routes {
+		if stepUpRoutes[p] != stepUpBoundary || !publicStepUpRoutes[p] {
+			t.Errorf("%s is not a boundary step-up route with public step-up", p)
+		}
+		m, path := patternRequest(p)
+		path = strings.ReplaceAll(path, "{fingerprint}", "abc")
+		path = strings.ReplaceAll(path, "{id}", "1")
+		// An oidc session without the password is asked for it.
+		rec := a.req(m, path, "{}", "", cookie)
+		if rec.Code != 403 || stepUpCode(rec) != ErrorCodeReauthRequired {
+			t.Errorf("%s oidc without password: %d %q", p, rec.Code, stepUpCode(rec))
+		}
+		// The right password passes the boundary.
+		rec = a.req(m, path, "{}", "", cookie, func(r *http.Request) { r.Header.Set(ReauthHeader, ownerPassword) })
+		if c := stepUpCode(rec); c == ErrorCodeReauthRequired || c == ErrorCodeReauthInvalid {
+			t.Errorf("%s oidc with password refused: %d %q", p, rec.Code, c)
+		}
+		// A local password session passes without the header.
+		rec = a.req(m, path, "{}", a.owner.token)
+		if c := stepUpCode(rec); c == ErrorCodeReauthRequired || c == ErrorCodeReauthInvalid || c == ErrorCodeStepUpRequired {
+			t.Errorf("%s password session refused: %d %q", p, rec.Code, c)
+		}
+	}
+}

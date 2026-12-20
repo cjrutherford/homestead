@@ -41,7 +41,7 @@ func realKuma(t *testing.T) catalog.Manifest {
 func TestKumaOwnLoginOffPinnedToVerifiedVersion(t *testing.T) {
 	m := realKuma(t)
 	fa := m.SSO.ForwardAuth
-	if m.Version != kumaSignInVerified || !strings.HasSuffix(m.Services[0].Image, ":"+kumaSignInVerified) {
+	if m.Version != kumaSignInVerified || !strings.Contains(m.Services[0].Image, ":"+kumaSignInVerified+"@") {
 		t.Fatalf("uptime-kuma is %s but its own-login-off script was verified against %s. Before bumping: re-check db-config.json (server/database.js), "+
 			"the user and setting tables (db/knex_init_db.js), the JSON-encoded setting value (server/settings.js), disableAuth in server/server.js and server/auth.js, "+
 			"the /app/node_modules/@louislam/sqlite3 path in the image, and every bypass path for anything disableAuth would make writable; then update the script's VERIFIED and kumaSignInVerified (S422).",

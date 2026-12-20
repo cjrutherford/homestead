@@ -71,6 +71,14 @@ export interface SsoState {
   open_apps?: string[];
 }
 
+/** The account Authentik returned for a link, shown by name until the owner decides (S545). */
+export interface PendingLinkAccount {
+  username: string;
+  email: string;
+  subject: string;
+  expires_at: string;
+}
+
 /**
  * Sign-in with Authentik (S286, ADR-033): the configuration plan flow, link
  * and unlink. Link, unlink and the step-up routes ask for the local password
@@ -105,6 +113,19 @@ export class SsoService {
 
   ssoLink(origin?: string): Observable<{ url: string; expires_at: string }> {
     return this.http.post<{ url: string; expires_at: string }>('/api/v1/sso/link', origin ? { origin } : {});
+  }
+
+  /** The Authentik account a link callback is holding for the owner to confirm (S545). */
+  ssoLinkPending(): Observable<{ pending: PendingLinkAccount | null }> {
+    return this.http.get<{ pending: PendingLinkAccount | null }>('/api/v1/sso/link');
+  }
+
+  ssoLinkConfirm(): Observable<SsoState> {
+    return this.http.post<SsoState>('/api/v1/sso/link/confirm', {});
+  }
+
+  ssoLinkDiscard(): Observable<void> {
+    return this.http.post<void>('/api/v1/sso/link/discard', {});
   }
 
   /** Starts a fresh Authentik sign-in for the People actions on the public address (ADR-049). */

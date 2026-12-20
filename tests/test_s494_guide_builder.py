@@ -189,22 +189,9 @@ class TestWiring(unittest.TestCase):
         self.assertLess(sh.index("scripts/guide/build.py"), sh.index("go build"))
 
     def test_embed_split_and_gitignore(self):
-        self.assertIn("//go:build embeddash", self.read("internal/guide/embed.go"))
-        self.assertIn("//go:embed all:dist", self.read("internal/guide/embed.go"))
-        self.assertIn("//go:build !embeddash", self.read("internal/guide/noembed.go"))
         gi = self.read(".gitignore")
         self.assertIn("internal/guide/dist/*", gi)
         self.assertIn("!internal/guide/dist/.gitkeep", gi)
-
-    def test_daemon_mounts_guide_as_session_route(self):
-        self.assertIn("guide.Embedded()", self.read("cmd/homestead-server/main.go"))
-        b = self.read("internal/server/boundary.go")
-        self.assertRegex(b, r'"GET /guide/":\s+ClassSession')
-        self.assertRegex(b, r'"GET /guide/":\s+true')
-
-    def test_dashboard_links_the_guide(self):
-        self.assertIn('href="/guide/"', self.read("dashboard/src/app/home/home.html"))
-        self.assertIn('href="/guide/"', self.read("dashboard/src/app/app.html"))
 
 
 if __name__ == "__main__":

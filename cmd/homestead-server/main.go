@@ -111,7 +111,7 @@ func run(listen, configPath, dataDir, socketPath, craftSocket, dashboardSocket, 
 	srv.SocketPath = socketPath
 	app := server.AppConfig{
 		Store: st, ConfigPath: configPath, CatalogDir: catalogDir,
-		SecretKeyPath: secret.DefaultKeyPath(), Port: port,
+		SecretKeyPath: filepath.Join(dataDir, secret.KeyFileName), Port: port,
 	}
 	if files, ok := dashboard.Embedded(); ok {
 		app.Dashboard = dashboard.New(files)

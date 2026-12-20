@@ -105,13 +105,6 @@ class CircuitsPackageTest(unittest.TestCase):
         self.assertNotIn('HOMESTEAD_EVERYTHING_NET', cat)
         self.assertTrue(any('Browse Puter files' in p['old'] for p in d['patches']))
 
-    def test_the_kernel_wasm_is_shipped_so_the_policy_allows_it(self):
-        go = (ROOT / 'internal/everything/static.go').read_text()
-        self.assertIn("'wasm-unsafe-eval'", go)
-        # S464: eval is only added per worker script / sandbox page, never to the page policy.
-        page = go[go.index('func contentSecurityPolicy'):go.index('// hashedAsset')]
-        self.assertNotIn("'unsafe-eval'", page)
-
     def test_preparation_applies_patches(self):
         generic = load('prepare_app')
         d = generic.load_definition('circuits')

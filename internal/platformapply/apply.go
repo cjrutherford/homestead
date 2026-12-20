@@ -439,7 +439,7 @@ func (r *run) stage(ctx context.Context) error {
 	if err := os.MkdirAll(r.a.StagingDir, 0o700); err != nil {
 		return err
 	}
-	if err := os.Chmod(r.a.StagingDir, 0o700); err != nil {
+	if err := os.Chmod(r.a.StagingDir, 0o700); err != nil { // #nosec G302 -- mode is intended: non-secret, or a unix socket whose group access is the access control
 		return err
 	}
 	cleanDir(r.a.StagingDir)

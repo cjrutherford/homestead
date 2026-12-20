@@ -420,9 +420,7 @@ func buildForwardPlan(in Inputs, enable bool) (Plan, error) {
 		if p.ReplacedIssuer != "" {
 			p.Changes = append(p.Changes, fmt.Sprintf("People sign in at %s: it replaces %s.", base, p.ReplacedIssuer))
 		}
-		for _, line := range listDiff(in.Applied.RedirectURIs, p.RedirectURIs) {
-			p.Changes = append(p.Changes, line)
-		}
+		p.Changes = append(p.Changes, listDiff(in.Applied.RedirectURIs, p.RedirectURIs)...)
 	}
 	if len(redirects) > 0 {
 		p.Changes = append(p.Changes, fmt.Sprintf("%s answers only on %s; %s answer with a permanent redirect to it.", m.Title, g.Canonical, strings.Join(redirects, ", ")))
@@ -450,7 +448,7 @@ func buildForwardPlan(in Inputs, enable bool) (Plan, error) {
 	if g.Shared {
 		p.Changes = append(p.Changes, fmt.Sprintf("Who can reach it: Authentik signs the person in, then the edge admits only members of %s (an exact match on the group name) and answers 403 to everyone else. Client-sent X-Authentik-* headers are deleted first.", strings.Join(g.Groups, ", ")))
 	} else if fa.Access == catalog.AccessAdminOnly {
-		p.Changes = append(p.Changes, fmt.Sprintf("Who can reach it: the owner and members of the admins group only. No users group is created; a person with the user role is refused at Authentik."))
+		p.Changes = append(p.Changes, "Who can reach it: the owner and members of the admins group only. No users group is created; a person with the user role is refused at Authentik.")
 	} else {
 		p.Changes = append(p.Changes, "Who can reach it: the owner, and members of the app's two groups (admins are also users).")
 	}

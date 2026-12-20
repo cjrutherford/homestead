@@ -93,6 +93,7 @@ var (
 	ErrInput         = errors.New("invalid request")
 	ErrOrigin        = errors.New("this address is not one of the sign-in addresses in the plan")
 	ErrNotOwner      = errors.New("this session is not the linked owner's")
+	ErrNoPending     = errors.New("no Authentik account is waiting to be confirmed: start the link again")
 )
 
 // FlowError is a sign-in failure with its browser-facing code.
@@ -857,6 +858,7 @@ func (m *Manager) Unlink(actor string) error {
 		return err
 	}
 	_, _ = m.DB.Exec(`DELETE FROM sso_state`)
+	_, _ = m.DB.Exec(`DELETE FROM sso_link_pending`)
 	m.audit(actor, "sso.unlink", "ok", "method=password subject="+link.Sub)
 	return nil
 }
@@ -1089,6 +1091,9 @@ type Outcome struct {
 	Subject    string
 	Actor      string
 	Secure     bool
+	// Username and Email name the Authentik account a link callback is
+	// holding for confirmation.
+	Username, Email string
 	// SessionID and ReturnTo are the step-up's session and dashboard path.
 	SessionID int64
 	ReturnTo  string
@@ -1195,12 +1200,20 @@ func (m *Manager) Callback(ctx context.Context, state, code, providerError, cook
 	}
 	switch row.kind {
 	case kindLink:
-		now := stamp(m.now())
-		if _, err := m.DB.Exec(`INSERT INTO sso_link (id, issuer, sub, identity_id, linked_at) VALUES (1, ?, ?, ?, ?)`,
-			claims.Issuer, claims.Subject, row.identityID, now); err != nil {
+		// The callback records nothing as the owner's link: the account
+		// waits for the owner's confirmation (ADR-033, S545).
+		if _, linked, err := m.readLink(); err != nil {
+			return out, err
+		} else if linked {
 			return out, flowErr(CodeConflict, errors.New("a link already exists"))
 		}
+		if _, err := m.DB.Exec(`INSERT INTO sso_link_pending (identity_id, issuer, sub, username, email, expires_at) VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT(identity_id) DO UPDATE SET issuer = excluded.issuer, sub = excluded.sub, username = excluded.username, email = excluded.email, expires_at = excluded.expires_at`,
+			row.identityID, claims.Issuer, claims.Subject, claims.Username, claims.Email, stamp(m.now().Add(StateTTL))); err != nil {
+			return out, fmt.Errorf("sso: hold pending link: %w", err)
+		}
 		out.IdentityID = row.identityID
+		out.Username, out.Email = claims.Username, claims.Email
 	case kindStepUp:
 		// A fresh sign-in by the linked owner, for the session that
 		// asked. No session is created (ADR-049 §1). A token without
@@ -1250,6 +1263,76 @@ func (m *Manager) Callback(ctx context.Context, state, code, providerError, cook
 		out.Person = &pm
 	}
 	return out, nil
+}
+
+// PendingAccount is the Authentik account a link callback returned, held
+// until the owner confirms or discards it (ADR-033, S545).
+type PendingAccount struct {
+	Username  string    `json:"username"`
+	Email     string    `json:"email"`
+	Subject   string    `json:"subject"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// PendingAccountFor returns the live pending link of an identity; ok is
+// false when there is none or it expired.
+func (m *Manager) PendingAccountFor(identityID int64) (PendingAccount, bool, error) {
+	var p PendingAccount
+	var exp string
+	err := m.DB.QueryRow(`SELECT sub, username, email, expires_at FROM sso_link_pending WHERE identity_id = ?`, identityID).
+		Scan(&p.Subject, &p.Username, &p.Email, &exp)
+	if errors.Is(err, sql.ErrNoRows) {
+		return PendingAccount{}, false, nil
+	}
+	if err != nil {
+		return PendingAccount{}, false, fmt.Errorf("sso: read pending link: %w", err)
+	}
+	p.ExpiresAt, _ = time.Parse(time.RFC3339Nano, exp)
+	if !p.ExpiresAt.After(m.now()) {
+		_, _ = m.DB.Exec(`DELETE FROM sso_link_pending WHERE identity_id = ?`, identityID)
+		return PendingAccount{}, false, nil
+	}
+	return p, true, nil
+}
+
+// ConfirmLink records the identity's pending Authentik account as the
+// owner's link, exactly as the callback did before S545. The pending link
+// is consumed whatever the outcome.
+func (m *Manager) ConfirmLink(actor string, identityID int64) (PendingAccount, error) {
+	var p PendingAccount
+	var issuer, exp string
+	err := m.DB.QueryRow(`DELETE FROM sso_link_pending WHERE identity_id = ? RETURNING issuer, sub, username, email, expires_at`, identityID).
+		Scan(&issuer, &p.Subject, &p.Username, &p.Email, &exp)
+	if errors.Is(err, sql.ErrNoRows) {
+		return PendingAccount{}, ErrNoPending
+	}
+	if err != nil {
+		return PendingAccount{}, fmt.Errorf("sso: read pending link: %w", err)
+	}
+	p.ExpiresAt, _ = time.Parse(time.RFC3339Nano, exp)
+	if !p.ExpiresAt.After(m.now()) {
+		return PendingAccount{}, ErrNoPending
+	}
+	if _, err := m.DB.Exec(`INSERT INTO sso_link (id, issuer, sub, identity_id, linked_at) VALUES (1, ?, ?, ?, ?)`,
+		issuer, p.Subject, identityID, stamp(m.now())); err != nil {
+		return PendingAccount{}, ErrAlreadyLinked
+	}
+	m.audit(actor, "sso.link.confirm", "ok", "method=password subject="+p.Subject)
+	return p, nil
+}
+
+// DiscardLink drops the identity's pending Authentik account.
+func (m *Manager) DiscardLink(actor string, identityID int64) error {
+	var sub string
+	err := m.DB.QueryRow(`DELETE FROM sso_link_pending WHERE identity_id = ? RETURNING sub`, identityID).Scan(&sub)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNoPending
+	}
+	if err != nil {
+		return fmt.Errorf("sso: discard pending link: %w", err)
+	}
+	m.audit(actor, "sso.link.discard", "ok", "method=password subject="+sub)
+	return nil
 }
 
 // PendingLink reports whether state names a live link intent. The first

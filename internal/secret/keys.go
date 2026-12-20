@@ -268,7 +268,7 @@ func (s *Store) retireOlderLocked(keep int) error {
 
 // verifyAllLocked requires every row to sit on version want and decrypt.
 func (s *Store) verifyAllLocked(want int) error {
-	rows, err := s.db.Query(`SELECT name, nonce, ciphertext, ` + versionExpr + ` FROM secrets`)
+	rows, err := s.db.Query(`SELECT name, nonce, ciphertext, ` + versionExpr + `, aad FROM secrets`)
 	if err != nil {
 		return fmt.Errorf("secret: verify: %w", err)
 	}
@@ -276,14 +276,14 @@ func (s *Store) verifyAllLocked(want int) error {
 	for rows.Next() {
 		var name string
 		var nonce, ct []byte
-		var v int
-		if err := rows.Scan(&name, &nonce, &ct, &v); err != nil {
+		var v, aad int
+		if err := rows.Scan(&name, &nonce, &ct, &v, &aad); err != nil {
 			return fmt.Errorf("secret: verify: %w", err)
 		}
 		if v != want {
 			return fmt.Errorf("secret: row %q is on key version %d, want %d", name, v, want)
 		}
-		if _, err := s.open(v, nonce, ct); err != nil {
+		if _, err := s.open(v, aad, name, nonce, ct); err != nil {
 			return fmt.Errorf("secret: row %q does not verify", name)
 		}
 	}

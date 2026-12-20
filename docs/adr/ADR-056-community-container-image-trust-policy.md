@@ -170,3 +170,7 @@ that is also in the manifest.
   everything else needs per-image justification and re-review.
 - **Verify signatures at install.** Rejected for v1: LinuxServer and most
   upstreams publish none, so the check would be vacuous for most of the catalog.
+
+## Amended by ADR-068
+
+Catalog images are now pinned by tag and digest, and the update plan resolves and shows the new digest (ADR-068). This reverses "Pin digests in the manifest" under Alternatives.

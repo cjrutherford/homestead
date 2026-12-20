@@ -345,6 +345,9 @@ func (h *harness) link() {
 	if out.Kind != KindLink || out.Subject != "user-1" || out.IdentityID != 7 {
 		h.t.Fatalf("link outcome = %+v", out)
 	}
+	if _, err := h.m.ConfirmLink("owner", 7); err != nil {
+		h.t.Fatalf("confirm link: %v", err)
+	}
 }
 
 // login starts a login and returns the callback inputs.

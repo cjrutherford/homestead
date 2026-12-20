@@ -77,16 +77,6 @@ type GatewayInfo struct {
 	Protocols  []MappingProtocol
 }
 
-// has reports protocol support.
-func (g GatewayInfo) has(protocol MappingProtocol) bool {
-	for _, supported := range g.Protocols {
-		if supported == protocol {
-			return true
-		}
-	}
-	return false
-}
-
 // ProbePMP unicasts a NAT-PMP public-address request at addr
 // (host:port, normally the gateway mapping port) and reports the
 // responder version with the disclosed external address. Versions

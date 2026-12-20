@@ -50,6 +50,9 @@ type packageUpdate struct {
 	// (S279), whether the target is already built and the app's latest
 	// verification verdict. Applying verifies the manifest and rebuilds.
 	Craft []craftUpdate `json:"craft,omitempty"`
+	// Refused is why no plan was made: a proposed tag could not be pinned
+	// to a registry digest (ADR-068). Empty for a normal plan.
+	Refused string `json:"refused,omitempty"`
 }
 
 // craftUpdate is the craft build status of one move.
@@ -132,6 +135,29 @@ func registryDiscoveries(images map[string]string) map[string]update.Discovery {
 	return out
 }
 
+// digestResolver pins newly proposed tags at plan time (ADR-068). Tests
+// replace it with a fake.
+var digestResolver update.DigestResolver = update.RegistryResolver{HTTP: &http.Client{Timeout: 8 * time.Second}}
+
+// errImageMoved is the refusal when the fresh plan differs from what the
+// owner reviewed (ADR-068).
+const errImageMoved = "the image changed since you reviewed it; review the update again"
+
+// checkReviewedTargets requires the reviewed digest-pinned targets to match
+// the fresh plan exactly, so a tag that moved between preview and apply is
+// refused rather than applied.
+func checkReviewedTargets(moves []update.ServiceUpdate, reviewed map[string]string) error {
+	if len(reviewed) != len(moves) {
+		return errors.New(errImageMoved)
+	}
+	for _, move := range moves {
+		if reviewed[move.Service] != move.Target {
+			return fmt.Errorf("%s: %s", errImageMoved, move.Service)
+		}
+	}
+	return nil
+}
+
 // planPackage reviews one package: manifest, running images, registry
 // maxima, then the update plan.
 func planPackage(catalogDir string, client *docker.Client, r *http.Request, name string) (catalog.Manifest, update.UpdatePlan, bool, error) {
@@ -151,7 +177,7 @@ func planPackage(catalogDir string, client *docker.Client, r *http.Request, name
 	for _, service := range manifest.Services {
 		images[service.Name] = service.Image
 	}
-	plan, err := update.PlanUpdateFromDiscoveries(manifest, running, registryDiscoveries(images))
+	plan, err := update.PlanUpdateFromDiscoveries(manifest, running, registryDiscoveries(images), digestResolver)
 	if err != nil {
 		return catalog.Manifest{}, update.UpdatePlan{}, false, err
 	}
@@ -168,6 +194,11 @@ func handleUpdatesList(st *store.Store, catalogDir string, client *docker.Client
 		var out []packageUpdate
 		for _, name := range entries.Names() {
 			_, plan, installed, err := planPackage(catalogDir, client, r, name)
+			var refused *update.RefusedError
+			if errors.As(err, &refused) {
+				out = append(out, packageUpdate{Package: name, Installed: true, Refused: refused.Reason})
+				continue
+			}
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusBadGateway)
 				return
@@ -190,6 +221,9 @@ func handleUpdatesList(st *store.Store, catalogDir string, client *docker.Client
 type applyBody struct {
 	Backup     bool   `json:"backup"`
 	DBPassword string `json:"db_password"`
+	// Targets are the digest-pinned images the owner reviewed, by service
+	// (ADR-068). Apply re-plans and refuses when any differs.
+	Targets map[string]string `json:"targets"`
 	// Craft carries the inputs for a craft image move (S279); every field
 	// is optional (the catalog's shipped manifest and the signed URL are
 	// the defaults).
@@ -432,12 +466,14 @@ func handleUpdatesApply(st *store.Store, catalogDir string, client *docker.Clien
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		if err := checkReviewedTargets(plan.Services, body.Targets); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
 		req := update.UpdateRequest{
 			Package: name, StackDir: docker.DirFor(name), Store: st,
 		}
-		for _, move := range plan.Services {
-			req.Moves = append(req.Moves, move)
-		}
+		req.Moves = append(req.Moves, plan.Services...)
 		var backupNote string
 		if body.Backup && manifest.Stateless() {
 			// A pre-update backup of a stateless package is skipped, with a

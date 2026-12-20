@@ -290,7 +290,7 @@ func (t *LocalTLS) issue(authority Authority, caFP string, host string, aliases 
 		return Leaf{}, err
 	}
 	name := docker.LocalCertName(docker.Hostname(host))
-	if err := docker.PlaceCert(t.StackDir, docker.PlacedCert{Name: name, Names: names}, chain, key); err != nil {
+	if err := docker.PlaceCertAt(t.StackDir, docker.PlacedCert{Name: name, Names: names}, chain, key, now); err != nil {
 		return Leaf{}, err
 	}
 	cert, err := parseCert(chain)

@@ -4,8 +4,10 @@ import (
 	"strings"
 	"testing"
 
+	"homestead/internal/craft"
 	"homestead/internal/exposure"
 	"homestead/internal/identity"
+	"homestead/internal/imageref"
 	"homestead/internal/storage"
 )
 
@@ -17,7 +19,7 @@ func validManifest() Manifest {
 		Category:    "media",
 		Icon:        "mdi:plex",
 		Services: []Service{
-			{Name: "jellyfin", Image: "jellyfin/jellyfin:10.10.3", Exposes: "web"},
+			{Name: "jellyfin", Image: "jellyfin/jellyfin:10.10.3@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Exposes: "web"},
 		},
 		Requirements: Requirements{
 			MemoryMB: 1024,
@@ -171,7 +173,7 @@ func TestEnvOIDCValidation(t *testing.T) {
 	}
 	// A secret consumed by another service does not count.
 	m := envOIDCManifest()
-	m.Services = append(m.Services, Service{Name: "other", Image: "o:1"})
+	m.Services = append(m.Services, Service{Name: "other", Image: "o:1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"})
 	m.Secrets[0].Consumers[0].Service = "other"
 	if err := m.Validate(); err == nil || !strings.Contains(err.Error(), "consumed by service") {
 		t.Fatalf("other consumer: %v", err)
@@ -203,14 +205,14 @@ func TestServicePublisherValidation(t *testing.T) {
 		svc  Service
 		ok   bool
 	}{
-		{"none", Service{Name: "a", Image: "x/y:1"}, true},
-		{"upstream", Service{Name: "a", Image: "x/y:1", Publisher: PublisherUpstream}, true},
-		{"linuxserver", Service{Name: "a", Image: "lscr.io/linuxserver/y:1", Publisher: PublisherLinuxServer}, true},
-		{"community without justification", Service{Name: "a", Image: "x/y:1", Publisher: PublisherCommunity}, false},
-		{"community short justification", Service{Name: "a", Image: "x/y:1", Publisher: PublisherCommunity, Justification: "trust me"}, false},
-		{"community justified", Service{Name: "a", Image: "x/y:1", Publisher: PublisherCommunity, Justification: "Single maintainer, public Dockerfile, amd64 and arm64."}, true},
-		{"justification on upstream", Service{Name: "a", Image: "x/y:1", Publisher: PublisherUpstream, Justification: "Single maintainer, public Dockerfile, amd64 and arm64."}, false},
-		{"unknown publisher", Service{Name: "a", Image: "x/y:1", Publisher: "shady"}, false},
+		{"none", Service{Name: "a", Image: "x/y:1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}, true},
+		{"upstream", Service{Name: "a", Image: "x/y:1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Publisher: PublisherUpstream}, true},
+		{"linuxserver", Service{Name: "a", Image: "lscr.io/linuxserver/y:1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Publisher: PublisherLinuxServer}, true},
+		{"community without justification", Service{Name: "a", Image: "x/y:1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Publisher: PublisherCommunity}, false},
+		{"community short justification", Service{Name: "a", Image: "x/y:1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Publisher: PublisherCommunity, Justification: "trust me"}, false},
+		{"community justified", Service{Name: "a", Image: "x/y:1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Publisher: PublisherCommunity, Justification: "Single maintainer, public Dockerfile, amd64 and arm64."}, true},
+		{"justification on upstream", Service{Name: "a", Image: "x/y:1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Publisher: PublisherUpstream, Justification: "Single maintainer, public Dockerfile, amd64 and arm64."}, false},
+		{"unknown publisher", Service{Name: "a", Image: "x/y:1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Publisher: "shady"}, false},
 		{"latest still refused", Service{Name: "a", Image: "x/y:latest", Publisher: PublisherUpstream}, false},
 	}
 	for _, tc := range cases {
@@ -218,5 +220,61 @@ func TestServicePublisherValidation(t *testing.T) {
 		if (err == nil) != tc.ok {
 			t.Errorf("%s: ok=%v err=%v", tc.name, tc.ok, err)
 		}
+	}
+}
+
+// ADR-068: a pulled image needs a sha256 digest; craft images are exempt.
+func TestPulledImageRequiresDigest(t *testing.T) {
+	const d = "@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	for image, wantErr := range map[string]bool{
+		"jellyfin/jellyfin:10.10.3" + d:          false,
+		"ghcr.io/x/y:v1.2" + d:                   false,
+		"registry.local:5000/x/y:1.0" + d:        false,
+		"jellyfin/jellyfin:10.10.3":              true,
+		"jellyfin/jellyfin:10.10.3@sha256:abc":   true,
+		"jellyfin/jellyfin:10.10.3@md5:" + d[8:]: true,
+		"jellyfin/jellyfin" + d:                  true,
+		"jellyfin/jellyfin:latest" + d:           true,
+	} {
+		m := validManifest()
+		m.Services[0].Image = image
+		err := m.Validate()
+		if (err != nil) != wantErr {
+			t.Errorf("%s: err = %v, want error %v", image, err, wantErr)
+		}
+	}
+	m := validManifest()
+	m.Services[0].Image = "jellyfin/jellyfin:10.10.3"
+	if err := m.Validate(); err == nil || !strings.Contains(err.Error(), "pinned by digest") {
+		t.Fatalf("missing digest err = %v", err)
+	}
+}
+
+// Every curated manifest image, GPU variants included, is pinned by
+// digest (ADR-068); locally built craft images are the only exemption.
+func TestEveryCuratedImageIsPinnedByDigest(t *testing.T) {
+	cat := loadCurated(t)
+	pulled := 0
+	for _, name := range cat.Names() {
+		manifest, _ := cat.Get(name)
+		for _, service := range manifest.Services {
+			images := []string{service.Image}
+			for _, variant := range service.GPUImages {
+				images = append(images, variant)
+			}
+			for _, image := range images {
+				if _, _, local := craft.ParseRef(image); local {
+					continue
+				}
+				pulled++
+				ref, err := imageref.Parse(image)
+				if err != nil || ref.Tag == "" || !imageref.ValidDigest(ref.Digest) {
+					t.Errorf("%s/%s: image %q is not tag@sha256:<digest>", name, service.Name, image)
+				}
+			}
+		}
+	}
+	if pulled == 0 {
+		t.Fatal("no pulled images checked")
 	}
 }

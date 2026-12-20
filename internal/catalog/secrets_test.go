@@ -224,24 +224,6 @@ type execCall struct {
 	args             []string
 }
 
-func stubDB(t *testing.T, fail func(execCall) error) *[]execCall {
-	t.Helper()
-	var calls []execCall
-	old := dbExec
-	dbExec = func(_ context.Context, container, stdin string, args ...string) (string, error) {
-		c := execCall{container, stdin, args}
-		calls = append(calls, c)
-		if fail != nil {
-			if err := fail(c); err != nil {
-				return "", err
-			}
-		}
-		return "", nil
-	}
-	t.Cleanup(func() { dbExec = old })
-	return &calls
-}
-
 func stubCompose(t *testing.T) *[][]string {
 	t.Helper()
 	var calls [][]string

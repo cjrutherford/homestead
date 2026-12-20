@@ -89,6 +89,11 @@ type RestorePlan struct {
 	Entries     []PlannedEntry
 	Destructive bool
 	Warnings    []string
+	// Notes says what restore does beyond copying trees; Snapshot, when
+	// set, is the database restored from its consistent snapshot after
+	// the trees are back (S543).
+	Notes    []string
+	Snapshot *PlannedSnapshot
 }
 
 // databaseSuffixes mark entries needing application quiescence: live
@@ -117,7 +122,19 @@ func PlanRestore(run Run, overrides map[string]string) (RestorePlan, error) {
 			run.Stamp, run.Manifest.Format(), CurrentFormat)
 	}
 	plan := RestorePlan{Package: run.Package, Stamp: run.Stamp}
+	rec := run.Manifest.Database
+	targets := map[string]string{}
+	if rec != nil {
+		if err := validateDatabaseRecord(run.Manifest, rec); err != nil {
+			return RestorePlan{}, err
+		}
+	}
 	for _, entry := range run.Manifest.Entries {
+		if rec != nil && entry == rec.Entry {
+			if _, ok := overrides[entry]; !ok {
+				continue // restored over the live file after the trees
+			}
+		}
 		target, ok := overrides[entry]
 		if !ok {
 			mountpoint, ok := run.Manifest.Sources[entry]
@@ -158,7 +175,15 @@ func PlanRestore(run Run, overrides map[string]string) (RestorePlan, error) {
 			plan.Warnings = append(plan.Warnings,
 				fmt.Sprintf("stop %s before restoring database entry %q", run.Package, entry))
 		}
+		targets[entry] = target
 		plan.Entries = append(plan.Entries, planned)
+	}
+	if rec != nil {
+		if _, own := overrides[rec.Entry]; !own {
+			if err := planSnapshot(&plan, run, rec, targets); err != nil {
+				return RestorePlan{}, err
+			}
+		}
 	}
 	return plan, nil
 }

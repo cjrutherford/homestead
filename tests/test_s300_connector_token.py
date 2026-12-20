@@ -31,11 +31,6 @@ class TestConnectorToken(unittest.TestCase):
         self.assertNotIn("TUNNEL_TOKEN", exec_start)
         self.assertTrue(exec_start.endswith(" run"), exec_start)
 
-    def test_connector_writes_token_env(self):
-        src = (REPO / "internal/server/tunnelconnector.go").read_text(encoding="utf-8")
-        self.assertIn('"TUNNEL_TOKEN="+runToken', src)
-        self.assertIn('"token.env"', src)
-
     def test_install_restarts_running_connector(self):
         script = (REPO / "scripts/install-systemd.sh").read_text(encoding="utf-8")
         reload_at = script.index("systemctl daemon-reload")

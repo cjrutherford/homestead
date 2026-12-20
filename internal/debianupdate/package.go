@@ -64,7 +64,7 @@ func (ExecRunner) Run(ctx context.Context, name string, args ...string) ([]byte,
 	out.limit = 32 * 1024
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Run(); err != nil {
-		return out.Bytes(), fmt.Errorf("%s failed: %w: %s", name, err, strings.TrimSpace(string(out.Bytes())))
+		return out.Bytes(), fmt.Errorf("%s failed: %w: %s", name, err, strings.TrimSpace(out.String()))
 	}
 	return out.Bytes(), nil
 }

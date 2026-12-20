@@ -37,11 +37,11 @@ func probePublicPath(ctx context.Context, url string) error {
 		Timeout:       10 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil) // #nosec G704 -- the URL is built from daemon-owned config or a validated plan, not request input
 	if err != nil {
 		return err
 	}
-	resp, err := client.Do(req)
+	resp, err := client.Do(req) // #nosec G704 -- the URL is built from daemon-owned config or a validated plan, not request input
 	if err != nil {
 		return fmt.Errorf("%s did not answer through the public edge: %w", url, err)
 	}

@@ -171,7 +171,8 @@ func (e *ProblemError) RateLimited() bool {
 }
 
 // parseRetryAfter reads a Retry-After header: delay seconds or an HTTP
-// date, relative to now. Zero when absent, malformed, or in the past.
+// date, relative to now. Zero when absent, malformed, or in the past;
+// at most MaxRetryAfter, so a huge value cannot overflow negative.
 func parseRetryAfter(value string, now time.Time) time.Duration {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -181,10 +182,13 @@ func parseRetryAfter(value string, now time.Time) time.Duration {
 		if secs < 0 {
 			return 0
 		}
+		if secs > int(MaxRetryAfter/time.Second) {
+			return MaxRetryAfter
+		}
 		return time.Duration(secs) * time.Second
 	}
 	if at, err := http.ParseTime(value); err == nil && at.After(now) {
-		return at.Sub(now)
+		return min(at.Sub(now), MaxRetryAfter)
 	}
 	return 0
 }
@@ -414,30 +418,6 @@ func (c *Client) postJSON(ctx context.Context, url string, signed []byte) (int, 
 		return 0, "", "", nil, "", fmt.Errorf("cert: acme read: %w", err)
 	}
 	return resp.StatusCode, resp.Header.Get("Replay-Nonce"), resp.Header.Get("Location"), raw, resp.Header.Get("Retry-After"), nil
-}
-
-// get fetches an ACME resource (authorizations poll unsigned GETs).
-func (c *Client) get(ctx context.Context, url string, out any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return fmt.Errorf("cert: acme get request: %w", err)
-	}
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return fmt.Errorf("cert: acme get: %w", err)
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return fmt.Errorf("cert: acme get read: %w", err)
-	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("cert: acme get %s: status %s", url, resp.Status)
-	}
-	if err := json.Unmarshal(raw, out); err != nil {
-		return fmt.Errorf("cert: acme get decode: %w", err)
-	}
-	return nil
 }
 
 // pollAuthz waits for one authorization to leave pending, polling the

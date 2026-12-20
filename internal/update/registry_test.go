@@ -27,7 +27,7 @@ func TestParseImage(t *testing.T) {
 		{"docker.io/library/redis:7", RegistryHub, "library/redis", "7", false},
 		{"ghcr.io/immich-app/immich-server:v1.119.0", RegistryGHCR, "immich-app/immich-server", "v1.119.0", false},
 		{"ghcr.io/paperless-ngx/paperless-ngx:2.15.1", RegistryGHCR, "paperless-ngx/paperless-ngx", "2.15.1", false},
-		{"ghcr.io/owner/app@sha256:abc", RegistryGHCR, "owner/app", "", false},
+		{"ghcr.io/owner/app@" + fakeDigest("x"), RegistryGHCR, "owner/app", "", false},
 		{"localhost:5000/app:1.0", RegistryUnknown, "", "", true},
 		{"lscr.io/linuxserver/sonarr:4.0", RegistryUnknown, "", "", true},
 		{"", RegistryUnknown, "", "", true},
@@ -169,8 +169,8 @@ func provenanceManifest() catalog.Manifest {
 		Name: "demo", Version: "1.0.0", Title: "Demo", Blurb: "Demo package.",
 		Description: "Demo package for update planning.", Category: "media", Icon: "mdi:test",
 		Services: []catalog.Service{
-			{Name: "web", Image: "nextcloud:35.0.1-apache", Exposes: "web"},
-			{Name: "media", Image: "ghcr.io/owner/media:1.0.0", Exposes: "web"},
+			{Name: "web", Image: pin("nextcloud:35.0.1-apache"), Exposes: "web"},
+			{Name: "media", Image: pin("ghcr.io/owner/media:1.0.0"), Exposes: "web"},
 		},
 		Requirements: catalog.Requirements{
 			MemoryMB: 512,
@@ -185,15 +185,15 @@ func provenanceManifest() catalog.Manifest {
 
 func TestPlanRecordsDiscoveryProvenance(t *testing.T) {
 	running := map[string]string{
-		"web":   "nextcloud:35.0.1-apache",
-		"media": "ghcr.io/owner/media:1.0.0",
+		"web":   pin("nextcloud:35.0.1-apache"),
+		"media": pin("ghcr.io/owner/media:1.0.0"),
 	}
 	plan, err := PlanUpdateFromDiscoveries(provenanceManifest(), running, map[string]Discovery{
 		"web": {Service: "web", Registry: RegistryHub, Repository: "library/nextcloud",
 			Tags: []string{"35.0.2-apache"}},
 		"media": {Service: "media", Registry: RegistryGHCR, Repository: "owner/media",
 			Err: errTestRegistry},
-	})
+	}, &fakeResolver{})
 	if err != nil {
 		t.Fatalf("PlanUpdateFromDiscoveries: %v", err)
 	}
@@ -216,12 +216,12 @@ func TestPlanRecordsDiscoveryProvenance(t *testing.T) {
 
 func TestPlanRecordsLocalBuilds(t *testing.T) {
 	m := provenanceManifest()
-	m.Services[1].Image = "craft/media:1.0.0"
+	m.Services[1].Image = pin("craft/media:1.0.0")
 	plan, err := PlanUpdateFromDiscoveries(m, map[string]string{
-		"web": "nextcloud:35.0.1-apache", "media": "craft/media:1.0.0",
+		"web": pin("nextcloud:35.0.1-apache"), "media": pin("craft/media:1.0.0"),
 	}, map[string]Discovery{
 		"media": {Service: "media", Registry: RegistryLocal, Repository: "craft/media:1.0.0", Local: true},
-	})
+	}, &fakeResolver{})
 	if err != nil {
 		t.Fatalf("PlanUpdateFromDiscoveries: %v", err)
 	}

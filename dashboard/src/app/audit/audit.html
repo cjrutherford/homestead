@@ -8,6 +8,33 @@
     newest entries up to the limit you choose, and the filters narrow what is loaded.
   </p>
 
+  <section class="field-panel" aria-label="Integrity">
+    <p>
+      Each entry is chained to the one before it, and each night's backup keeps a copy. Checking
+      recomputes the chain and compares it with the last copy.
+    </p>
+    <button type="button" (click)="checkIntegrity()" [disabled]="checking()">Check integrity</button>
+    @if (integrityError()) {
+      <p class="integrity-error" role="alert">{{ integrityError() }}</p>
+    }
+    @if (integrity(); as result) {
+      @if (result.intact) {
+        <p class="integrity-result" role="status">
+          <span class="badge badge-ok">Intact</span>
+          {{ result.count }} entries checked. Newest hash {{ result.head }}.
+        </p>
+      } @else {
+        <p class="integrity-result" role="alert">
+          <span class="badge badge-fail">Not intact</span>
+          {{ result.reason }}
+          @if (result.broken_at) {
+            (first broken entry: {{ result.broken_at }})
+          }
+        </p>
+      }
+    }
+  </section>
+
   <section class="field-panel" aria-label="Audit entries">
     <label>
       Load newest

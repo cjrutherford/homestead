@@ -22,7 +22,7 @@ func exportingManifest() Manifest {
 		Icon:        "mdi:file",
 		Services: []Service{
 			{
-				Name: "webserver", Image: "ghcr.io/paperless-ngx/paperless-ngx:2.15.1", Exposes: "web",
+				Name: "webserver", Image: "ghcr.io/paperless-ngx/paperless-ngx:2.15.1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Exposes: "web",
 				Entrypoint: []string{"/sbin/docker-entrypoint.sh"},
 				Command:    []string{"gunicorn", "-c", "/usr/src/paperless/gunicorn.conf.py"},
 			},

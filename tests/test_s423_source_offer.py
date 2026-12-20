@@ -107,14 +107,6 @@ class SourceOfferTest(unittest.TestCase):
                 self.assertEqual((cmp.left_only, cmp.right_only, cmp.diff_files), ([], [], []))
                 self.assertTrue(filecmp.cmpfiles(t / 'prepared' / d['subtree'], direct / d['subtree'], ['index.html'], shallow=False)[0])
 
-    def test_image_recipe_ships_the_offer_and_the_context_copy_matches(self):
-        docker = (ROOT / 'images/everything/Dockerfile').read_text()
-        self.assertIn('make_source_offer.py', docker)
-        self.assertIn('COPY --from=prepare /offer/ /out/srv/source/', docker)
-        self.assertIn('HOMESTEAD_EVERYTHING_SOURCE_DIR=/srv/source', docker)
-        self.assertTrue(filecmp.cmp(ROOT / 'scripts/everything/make_source_offer.py',
-                                    ROOT / 'images/everything/scripts/everything/make_source_offer.py', shallow=False))
-
     def test_old_deferred_lines_are_closed(self):
         text = (ROOT / 'docs/DEFERRED.md').read_text()
         self.assertNotIn('S371: AGPL section 13', text)

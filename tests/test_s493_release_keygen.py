@@ -84,12 +84,9 @@ class TestKeygen(unittest.TestCase):
 
 class TestSeamAndDocs(unittest.TestCase):
     def test_build_time_seam(self):
-        self.assertIn("ReleasePublicKey", read("internal/release/store.go"))
         mk = read("Makefile")
         self.assertIn("RELEASE_PUBLIC_KEY_FILE", mk)
         self.assertIn("homestead/internal/release.ReleasePublicKey", mk)
-        self.assertIn("TestBuildTimeReleaseKeyReplacesPlaceholder", read("internal/release/store_test.go"))
-        self.assertIn("TestRotationEndToEnd", read("internal/release/store_test.go"))
 
     def test_script_never_prints_private_key(self):
         sh = SCRIPT.read_text()

@@ -23,9 +23,9 @@ class TestBookStackManifest(unittest.TestCase):
 
     def test_images_pinned_without_latest(self):
         self.assertEqual(self.m["version"], "26.09.2")
-        self.assertEqual(self.svc["bookstack"]["image"], "lscr.io/linuxserver/bookstack:26.09.2")
+        self.assertRegex(self.svc["bookstack"]["image"], r"^lscr\.io/linuxserver/bookstack:26\.09\.2@sha256:[0-9a-f]{64}$")
         self.assertEqual(self.svc["bookstack"]["publisher"], "linuxserver")
-        self.assertEqual(self.svc["db"]["image"], "docker.io/library/mariadb:11.8.9")
+        self.assertRegex(self.svc["db"]["image"], r"^docker\.io/library/mariadb:11\.8\.9@sha256:[0-9a-f]{64}$")
         self.assertEqual(self.svc["db"]["publisher"], "upstream")
         for s in self.svc.values():
             self.assertNotIn("latest", s["image"])

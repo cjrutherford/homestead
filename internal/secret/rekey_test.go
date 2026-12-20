@@ -119,11 +119,12 @@ func TestMigratesLegacyKeyFromPreS258Fixture(t *testing.T) {
 			t.Fatalf("row %s stamped %d", name, v)
 		}
 	}
-	// Ciphertext unchanged by migration.
-	for name, ct := range before {
-		var got []byte
-		if err := db.DB().QueryRow(`SELECT ciphertext FROM secrets WHERE name = ?`, name).Scan(&got); err != nil || string(got) != string(ct) {
-			t.Fatalf("ciphertext changed for %s", name)
+	// S553: the rows are re-sealed with the name bound (ADR-066); the
+	// values were verified readable above.
+	for name := range before {
+		var aad int
+		if err := db.DB().QueryRow(`SELECT aad FROM secrets WHERE name = ?`, name).Scan(&aad); err != nil || aad != 1 {
+			t.Fatalf("row %s aad = %d, %v", name, aad, err)
 		}
 	}
 	// A legacy file that disagrees with v1 (before any re-key) refuses start.

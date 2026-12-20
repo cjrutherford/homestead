@@ -449,9 +449,7 @@ func BuildPlan(in Inputs, enable bool) (Plan, error) {
 		if p.ReplacedIssuer != "" {
 			p.Changes = append(p.Changes, fmt.Sprintf("Sign in at %s: the issuer %s replaces %s.", base, p.Issuer, p.ReplacedIssuer))
 		}
-		for _, line := range listDiff(in.Applied.RedirectURIs, p.RedirectURIs) {
-			p.Changes = append(p.Changes, line)
-		}
+		p.Changes = append(p.Changes, listDiff(in.Applied.RedirectURIs, p.RedirectURIs)...)
 		if was, _, _ := strings.Cut(in.Applied.PluginVersion, "+"); pluginVersion(p.Plugin) != was {
 			p.Changes = append(p.Changes, fmt.Sprintf("Plugin %s %s replaces %s.", p.Plugin.Name, p.Plugin.Version, was))
 		} else if pluginState(p.Plugin) != in.Applied.PluginVersion {

@@ -86,6 +86,7 @@ func FetchChain(ctx context.Context, addr, serverName string) ([]byte, error) {
 		return nil, fmt.Errorf("cert: address and server name must not be empty")
 	}
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	// #nosec G402 -- certificate inspection only; nothing is trusted from this connection
 	conn, err := tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{
 		InsecureSkipVerify: true, // inspection only; see above.
 		ServerName:         serverName,

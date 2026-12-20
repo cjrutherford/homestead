@@ -122,7 +122,9 @@ func scanArchive(file, name string, max int64) error {
 				return fmt.Errorf("%w: more than %d entries", ErrArchive, maxArchiveEntries)
 			}
 			switch hdr.Typeflag {
-			case tar.TypeReg, tar.TypeRegA, tar.TypeDir:
+			// '\x00' is the legacy TypeRegA; Go's reader already maps it to
+			// TypeReg, but keep accepting it defensively.
+			case tar.TypeReg, '\x00', tar.TypeDir:
 			case tar.TypeXGlobalHeader:
 				continue
 			default:
@@ -218,7 +220,7 @@ func ensureStaging(dir string) error {
 		return fmt.Errorf("%s is owned by uid %d, not by the daemon", dir, st.Uid)
 	}
 	if info.Mode().Perm() != 0o700 {
-		if err := os.Chmod(dir, 0o700); err != nil {
+		if err := os.Chmod(dir, 0o700); err != nil { // #nosec G302 -- mode is intended: non-secret, or a unix socket whose group access is the access control
 			return err
 		}
 	}

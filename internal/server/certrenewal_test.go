@@ -135,6 +135,11 @@ func TestRenewalCheckSchedulesQuietlyAndReports(t *testing.T) {
 		t.Fatal(err)
 	}
 	ops = waitTerminalOps(t, st, 2)
+	for _, op := range ops {
+		if op.Status != operation.StatusSucceeded {
+			t.Fatalf("op = %+v", op)
+		}
+	}
 	entries := certAuditEntries(t, st)
 	if len(entries) != 1 || entries[0].Actor != scheduler.Actor || !strings.Contains(entries[0].Detail, "renewal-due") {
 		t.Fatalf("audit = %+v", entries)

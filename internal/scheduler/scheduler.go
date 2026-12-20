@@ -595,7 +595,7 @@ func (s *Scheduler) save(id, set string, args ...any) error {
 	if _, err := s.db.Exec(`INSERT OR IGNORE INTO scheduler_jobs (job_id) VALUES (?)`, id); err != nil {
 		return fmt.Errorf("scheduler: save %q: %w", id, err)
 	}
-	if _, err := s.db.Exec(`UPDATE scheduler_jobs SET `+set+` WHERE job_id = ?`, append(args, id)...); err != nil {
+	if _, err := s.db.Exec(`UPDATE scheduler_jobs SET `+set+` WHERE job_id = ?`, append(args, id)...); err != nil { // #nosec G202 -- the interpolated text is a fixed internal identifier or an escaped literal, never request data
 		return fmt.Errorf("scheduler: save %q: %w", id, err)
 	}
 	return nil

@@ -25,7 +25,11 @@
       @for (row of installedRows(); track row.package) {
         <section class="field-panel" [attr.aria-labelledby]="'updates-' + row.package">
           <h2 [id]="'updates-' + row.package">{{ row.package }}</h2>
-          @if ((row.plan.Services ?? []).length === 0) {
+          @if (row.refused) {
+            <p class="warning" data-testid="update-refused">
+              Update plan refused: {{ row.refused }}
+            </p>
+          } @else if ((row.plan.Services ?? []).length === 0) {
             <p>Already current.</p>
           } @else {
             <ul>
@@ -33,6 +37,9 @@
                 <li>
                   {{ move.Service }}: {{ move.Current }} → {{ move.Target }}
                   ({{ move.Source }})
+                  @if (move.Digest) {
+                    <br /><span class="muted">digest <code>{{ move.Digest }}</code></span>
+                  }
                 </li>
               }
             </ul>

@@ -14,12 +14,14 @@ import (
 // surface: the trail is append-only, written by the daemon itself.
 func runAudit(ctx context.Context, client *apiclient.Client, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: homesteadctl audit <list> [--limit N]")
+		fmt.Fprintln(stderr, "usage: homesteadctl audit <list|verify> [--limit N]")
 		return exitUsage
 	}
 	switch args[0] {
 	case "list":
 		return runAuditList(ctx, client, args[1:], stdout, stderr)
+	case "verify":
+		return runAuditVerify(ctx, client, args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown audit subcommand %q\n", args[0])
 		return exitUsage
@@ -57,4 +59,24 @@ func runAuditList(ctx context.Context, client *apiclient.Client, args []string, 
 			entry.Actor, entry.Action, entry.Outcome, entry.Detail, override)
 	}
 	return exitOK
+}
+
+// runAuditVerify recomputes the audit chain on the daemon (S554). It exits
+// non-zero when the log is not intact.
+func runAuditVerify(ctx context.Context, client *apiclient.Client, args []string, stdout, stderr io.Writer) int {
+	set := flag.NewFlagSet("audit verify", flag.ContinueOnError)
+	set.SetOutput(stderr)
+	if err := set.Parse(args); err != nil || set.NArg() != 0 {
+		return exitUsage
+	}
+	res, err := client.AuditVerify(ctx)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if res.Intact {
+		fmt.Fprintf(stdout, "intact: %d entries, head %s\n", res.Count, res.Head)
+		return exitOK
+	}
+	fmt.Fprintf(stdout, "NOT INTACT: %s (first broken entry: %d, %d entries checked)\n", res.Reason, res.BrokenAt, res.Count)
+	return exitError
 }

@@ -77,7 +77,13 @@ describe('SignIn', () => {
     fixture.detectChanges();
   }
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    // The embedded link panel asks for the account waiting to be confirmed (S545).
+    for (const r of http.match((req) => req.method === 'GET' && req.url === '/api/v1/sso/link')) {
+      r.flush({ pending: null });
+    }
+    http.verify();
+  });
 
   const el = () => fixture.nativeElement as HTMLElement;
   const text = () => el().textContent ?? '';
@@ -286,6 +292,14 @@ describe('SignIn', () => {
     expect(text()).toContain('Authentik is linked');
   });
 
+  it('asks the owner to check and confirm the account the callback held (S545)', async () => {
+    await open({ link: 'confirm' });
+    http.expectOne('/api/v1/setup').flush(SETUP_DONE);
+    status(NONE);
+    expect(text()).toContain('Authentik returned an account');
+    expect(text()).not.toContain('Authentik is linked');
+  });
+
   it('shows a failed link in words', async () => {
     await open({ sso_error: 'unlinked' });
     http.expectOne('/api/v1/setup').flush(SETUP_DONE);
@@ -299,7 +313,18 @@ describe('SignIn', () => {
     http.expectOne('/api/v1/setup').flush({ legacy: false, complete: false });
     status(NONE);
     expect(navigate).toHaveBeenCalledWith(['/setup'], {
-      queryParams: { linked: '1', sso_error: undefined },
+      queryParams: { linked: '1', sso_error: undefined, link: undefined },
+      replaceUrl: true,
+    });
+  });
+
+  it('takes a pending link back to the setup wizard to confirm there (S545)', async () => {
+    await open({ link: 'confirm' });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    http.expectOne('/api/v1/setup').flush({ legacy: false, complete: false });
+    status(NONE);
+    expect(navigate).toHaveBeenCalledWith(['/setup'], {
+      queryParams: { linked: undefined, sso_error: undefined, link: 'confirm' },
       replaceUrl: true,
     });
   });

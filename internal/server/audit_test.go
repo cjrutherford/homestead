@@ -1,15 +1,19 @@
 package server
 
 import (
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"homestead/internal/audit"
 	"homestead/internal/auth"
 	"homestead/internal/claim"
+	"homestead/internal/doctor"
 	"homestead/internal/store"
 )
 
@@ -104,4 +108,79 @@ func TestAuditLimitValidation(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET status = %d, want 200", rec.Code)
 	}
+}
+
+func TestAuditVerifyRoute(t *testing.T) {
+	srv, tok := auditServer(t)
+	rec := doAudit(t, srv, "", http.MethodGet, "/api/v1/audit/verify", "")
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("no session = %d, want 401", rec.Code)
+	}
+	rec = doAudit(t, srv, tok, http.MethodGet, "/api/v1/audit/verify", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
+	}
+	var res audit.Result
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil || !res.Intact {
+		t.Fatalf("result = %+v, %v (%s)", res, err, rec.Body)
+	}
+}
+
+func TestAuditChainDoctorCheck(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	svc := audit.New(st)
+	if _, err := svc.Record(audit.Entry{Actor: "a", Action: "x", Outcome: audit.OutcomeOK}); err != nil {
+		t.Fatal(err)
+	}
+	check := auditChainDoctorCheck(svc)
+	if got := check(); len(got) != 1 || got[0].Status != doctor.StatusOK {
+		t.Fatalf("intact = %+v", got)
+	}
+	if _, err := st.DB().Exec(`UPDATE audit_entries SET detail = 'forged'`); err != nil {
+		t.Fatal(err)
+	}
+	got := check()
+	if got[0].Status != doctor.StatusWarn || !strings.Contains(got[0].Detail, "not intact") {
+		t.Fatalf("broken = %+v", got)
+	}
+}
+
+func TestRunAuditCopyFailureIsAWarningNotAFailure(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	svc := audit.New(st)
+	if _, err := svc.Record(audit.Entry{Actor: "a", Action: "x", Outcome: audit.OutcomeOK}); err != nil {
+		t.Fatal(err)
+	}
+	// No identity can be made without a key store that holds it.
+	keys := &failingKeys{}
+	if err := runAuditCopy(st, svc, t.TempDir(), keys, time.Now); err != nil {
+		t.Fatalf("runAuditCopy = %v, want nil (warning only)", err)
+	}
+	head, ok, _ := svc.CopyHead()
+	if !ok || head.LastError == "" || head.ID != 0 {
+		t.Fatalf("head = %+v, %v", head, ok)
+	}
+	got := auditChainDoctorCheck(svc)()
+	if got[0].Status != doctor.StatusWarn {
+		t.Fatalf("doctor = %+v", got)
+	}
+	entries, _ := svc.List(5)
+	if entries[0].Action != "backup.audit.copy" || entries[0].Outcome != audit.OutcomeError {
+		t.Fatalf("entry = %+v", entries[0])
+	}
+}
+
+type failingKeys struct{}
+
+func (failingKeys) Get(string) (string, error) { return "", errors.New("secret store unavailable") }
+func (failingKeys) SetSystem(string, string) error {
+	return errors.New("secret store unavailable")
 }
