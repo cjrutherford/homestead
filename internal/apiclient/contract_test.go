@@ -307,6 +307,10 @@ func contractCalls() []contractCall {
 		{name: "BackupIdentityRotate", call: func(ctx context.Context, c *Client) error { return ok(c.BackupIdentityRotate(ctx)) }},
 		{name: "BackupIdentityRewrap", call: func(ctx context.Context, c *Client) error { return ok(c.BackupIdentityRewrap(ctx)) }},
 		{name: "UpdatesList", body: list, call: func(ctx context.Context, c *Client) error { return ok(c.UpdatesList(ctx)) }},
+		{name: "UpdatesListMajor", body: list, call: func(ctx context.Context, c *Client) error { return ok(c.UpdatesListMajor(ctx, "paperless")) }},
+		{name: "ApplyUpdateMajor", call: func(ctx context.Context, c *Client) error {
+			return ok2(c.ApplyUpdateMajor(ctx, "jellyfin", true, "pw", nil, nil, true))
+		}},
 		{name: "ApplyUpdate", call: func(ctx context.Context, c *Client) error {
 			return ok2(c.ApplyUpdate(ctx, "jellyfin", true, "pw", nil))
 		}},

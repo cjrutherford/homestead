@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -70,6 +71,53 @@ func sameMajorTags(currentTag string, tags []string) []string {
 		}
 	}
 	return out
+}
+
+// prereleaseTag matches tags carrying a prerelease marker (rc, beta, alpha,
+// devel and the like), including glued forms such as "18rc1".
+var prereleaseTag = regexp.MustCompile(`(?i)(^|[^a-z])(rc|beta|alpha|devel|dev|pre|preview|nightly|snapshot)[0-9]*([^a-z]|$)`)
+
+// stableSameVariant keeps the registry tags that have the running tag's
+// variant suffix exactly (16-alpine only offers -alpine tags, never a
+// non-alpine or -bookworm one) and carry no prerelease marker.
+func stableSameVariant(currentTag string, tags []string) []string {
+	_, suffix, ok := splitTag(currentTag)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, tag := range tags {
+		if _, s, ok := splitTag(tag); ok && s == suffix && !prereleaseTag.MatchString(tag) {
+			out = append(out, tag)
+		}
+	}
+	return out
+}
+
+// newestOtherMajor is the newest stable same-variant registry tag on a
+// major above the running one, or "" when there is none.
+func newestOtherMajor(currentTag string, tags []string) string {
+	major, ok := majorOf(currentTag)
+	if !ok {
+		return ""
+	}
+	var higher []string
+	for _, tag := range stableSameVariant(currentTag, tags) {
+		if m, ok := majorOf(tag); ok && m > major {
+			higher = append(higher, tag)
+		}
+	}
+	// NewerTags orders newest first; comparing against a floor below every
+	// candidate keeps them all.
+	if newest := NewerTags(fmt.Sprintf("%d%s", major, variantOf(currentTag)), higher); len(newest) > 0 {
+		return newest[0]
+	}
+	return ""
+}
+
+func variantOf(tag string) string {
+	_, suffix, _ := splitTag(tag)
+	return suffix
 }
 
 // databaseMajorChanges reports a move between two parseable, different

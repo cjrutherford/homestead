@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -80,5 +81,45 @@ func TestUpdatesApply(t *testing.T) {
 	code, _, _ = invoke(t, []string{"--server", url, "updates", "apply"})
 	if code != exitUsage {
 		t.Fatalf("exit = %d, want usage", code)
+	}
+}
+
+func TestUpdatesDatabaseMajorFlags(t *testing.T) {
+	var queries, bodies []string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/updates":
+			queries = append(queries, r.URL.RawQuery)
+			_, _ = w.Write([]byte(`[{"package":"paperless","installed":true,"plan":{"Services":[{"Service":"db","Current":"postgres:16-alpine","Target":"postgres:16.4-alpine"}],"DatabaseMajorsAvailable":[{"Service":"db","Current":"16-alpine","Offered":"18.0-alpine"}]}}]`))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/updates/paperless/apply":
+			raw, _ := io.ReadAll(r.Body)
+			bodies = append(bodies, string(raw))
+			_, _ = w.Write([]byte(`{"id":5}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(ts.Close)
+	code, stdout, _ := invoke(t, []string{"--server", ts.URL, "updates", "list"})
+	if code != exitOK || !strings.Contains(stdout, "database major available: db 16-alpine -> 18.0-alpine") {
+		t.Fatalf("code = %d stdout = %q", code, stdout)
+	}
+	if code, _, _ := invoke(t, []string{"--server", ts.URL, "updates", "list", "--database-major", "paperless"}); code != exitOK {
+		t.Fatalf("list --database-major exit = %d", code)
+	}
+	if code, _, _ := invoke(t, []string{"--server", ts.URL, "updates", "list", "--bogus"}); code != exitUsage {
+		t.Fatalf("bogus flag exit = %d", code)
+	}
+	if code, _, _ := invoke(t, []string{"--server", ts.URL, "updates", "apply", "paperless", "--database-major"}); code != exitOK {
+		t.Fatalf("apply --database-major exit = %d", code)
+	}
+	if code, _, _ := invoke(t, []string{"--server", ts.URL, "updates", "apply", "paperless"}); code != exitOK {
+		t.Fatalf("apply exit = %d", code)
+	}
+	if len(queries) != 4 || queries[0] != "" || queries[1] != "database_major=paperless" || queries[2] != "database_major=paperless" || queries[3] != "" {
+		t.Fatalf("queries = %q", queries)
+	}
+	if len(bodies) != 2 || !strings.Contains(bodies[0], `"database_major":true`) || strings.Contains(bodies[1], "database_major") {
+		t.Fatalf("bodies = %q", bodies)
 	}
 }

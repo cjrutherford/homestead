@@ -174,6 +174,50 @@ describe('Updates', () => {
     fixture.detectChanges();
     expect(text()).toContain('already current');
   });
+
+  it('offers a registry database major and re-plans with the opt-in (S562)', () => {
+    fixture.detectChanges();
+    const offered: any[] = structuredClone(ROWS);
+    offered[0].plan = {
+      ...offered[0].plan,
+      DatabaseMajorsAvailable: [{ Service: 'db', Current: '16-alpine', Offered: '18.0-alpine' }],
+    };
+    http.expectOne('/api/v1/updates').flush(offered);
+    fixture.detectChanges();
+    expect(text()).toContain('16-alpine → 18.0-alpine');
+    const button = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('button'),
+    ).find((b) => b.textContent?.includes('Include database upgrade')) as HTMLButtonElement;
+    button.click();
+    const replan = http.expectOne('/api/v1/updates?database_major=jellyfin');
+    const included: any[] = structuredClone(ROWS);
+    included[0].plan = {
+      ...included[0].plan,
+      DatabaseMajor: true,
+      Warnings: ['db: postgres major upgrade 16 -> 18 by dump and restore'],
+    };
+    replan.flush(included);
+    fixture.detectChanges();
+    expect(text()).toContain('includes a database major upgrade');
+    expect(text()).toContain('by dump and restore');
+    expect(text()).not.toContain('Include database upgrade');
+    fixture.componentInstance['setBackup']('jellyfin', true);
+    fixture.componentInstance['apply']('jellyfin');
+    const apply = http.expectOne('/api/v1/updates/jellyfin/apply');
+    expect(apply.request.body.database_major).toBe(true);
+    apply.flush({ id: 9 });
+  });
+
+  it('does not send the database-major opt-in for a default plan (S562)', () => {
+    fixture.detectChanges();
+    http.expectOne('/api/v1/updates').flush(ROWS);
+    fixture.detectChanges();
+    fixture.componentInstance['setBackup']('jellyfin', true);
+    fixture.componentInstance['apply']('jellyfin');
+    const apply = http.expectOne('/api/v1/updates/jellyfin/apply');
+    expect(apply.request.body.database_major).toBeUndefined();
+    apply.flush({ id: 9 });
+  });
 });
 
 describe('Updates craft inputs (S279)', () => {

@@ -92,3 +92,22 @@ reversibly.
 - Rollback restarts the old images from the pins in the previous
   `compose.yaml`, so it needs the old images still present locally (pulls
   never delete them).
+
+## Amendment: registry majors are an opt-in (S562)
+
+- The default plan stays in-major. It lists `DatabaseMajorsAvailable`
+  (service, running tag, offered tag) for supported services when the
+  registry has a newer major, so the owner can see the option.
+- The opt-in is `database_major` on the plan request (`GET
+  /api/v1/updates?database_major=<package>`, one package) and on the apply
+  body. With it, a supported service's registry-newer tags across majors are
+  allowed and the move becomes a `DatabaseUpgrade` like a manifest-driven
+  one. Unsupported services stay in-major and the plan carries a warning.
+- Tag choice: the offered tag keeps the running tag's exact variant suffix
+  (`16-alpine` offers only `-alpine` tags) and skips prerelease tags (rc, beta,
+  alpha, devel, dev, pre, preview, nightly, snapshot); it is the newest such
+  tag of the newest major.
+- Binding: no separate digest exists for updates. The owner reviews the
+  digest-pinned targets and apply re-plans with the same opt-in and refuses
+  (409) when the targets differ, so a default review cannot apply an opted-in
+  plan or the reverse.

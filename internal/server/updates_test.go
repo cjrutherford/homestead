@@ -16,6 +16,7 @@ import (
 	"homestead/internal/docker"
 	"homestead/internal/storage"
 	"homestead/internal/store"
+	"homestead/internal/update"
 )
 
 // dockerFake serves Engine API subsets over a Unix socket: ping,
@@ -363,3 +364,26 @@ func TestSelectBackupSourcesSkipsBackupClassAndDuplicates(t *testing.T) {
 
 // updatesTestDigest is the digest pin the fixture manifest carries (ADR-068).
 const updatesTestDigest = "@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+// The database-major opt-in changes the pinned targets, so a review made
+// without it cannot apply an opted-in plan, and the reverse (S562).
+func TestReviewedTargetsBindDatabaseMajorOptIn(t *testing.T) {
+	plain := []update.ServiceUpdate{{Service: "postgresql", Target: "postgres:16.4-alpine@sha256:aa"}}
+	opted := []update.ServiceUpdate{{Service: "postgresql", Target: "postgres:18.0-alpine@sha256:bb"}}
+	reviewed := func(moves []update.ServiceUpdate) map[string]string {
+		out := map[string]string{}
+		for _, m := range moves {
+			out[m.Service] = m.Target
+		}
+		return out
+	}
+	if err := checkReviewedTargets(opted, reviewed(opted)); err != nil {
+		t.Fatalf("same opt-in: %v", err)
+	}
+	if err := checkReviewedTargets(opted, reviewed(plain)); err == nil {
+		t.Fatal("a plain review applied an opted-in plan")
+	}
+	if err := checkReviewedTargets(plain, reviewed(opted)); err == nil {
+		t.Fatal("an opted-in review applied a plain plan")
+	}
+}

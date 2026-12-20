@@ -56,6 +56,29 @@ export class Updates implements OnInit {
     });
   }
 
+  /**
+   * Re-plans one package with (or without) the database-major opt-in so the
+   * owner reviews the resulting plan, warnings and backup before applying
+   * (S562). Only that package's row changes.
+   */
+  planDatabaseMajor(name: string, include: boolean): void {
+    this.busy.set(true);
+    this.error.set(null);
+    this.api.updates(include ? name : undefined).subscribe({
+      next: (rows) => {
+        this.busy.set(false);
+        const fresh = rows.find((r) => r.package === name);
+        if (fresh) {
+          this.rows.update((all) => all.map((r) => (r.package === name ? fresh : r)));
+        }
+      },
+      error: (failure: HttpErrorResponse) => {
+        this.busy.set(false);
+        this.error.set(failure.error ?? failure.message);
+      },
+    });
+  }
+
   setBackup(name: string, wanted: boolean): void {
     this.withBackup.update((flags) => ({ ...flags, [name]: wanted }));
   }
@@ -96,6 +119,10 @@ export class Updates implements OnInit {
       .applyUpdate(name, {
         backup: this.withBackup()[name] ?? false,
         db_password: this.dbPasswords()[name] ?? '',
+        // The apply must plan with the same opt-in the owner reviewed (S562).
+        ...(this.rows().find((r) => r.package === name)?.plan.DatabaseMajor
+          ? { database_major: true }
+          : {}),
         // The digest-pinned images the owner reviewed; the daemon refuses
         // when the fresh plan differs (ADR-068).
         targets: this.reviewedTargets(name),

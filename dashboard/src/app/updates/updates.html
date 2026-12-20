@@ -125,6 +125,26 @@
               Apply update
             </button>
           }
+          @if (!row.refused) {
+            @if (row.plan.DatabaseMajor) {
+              <p data-testid="database-major-included">
+                This plan includes a database major upgrade you opted into.
+                <button type="button" (click)="planDatabaseMajor(row.package, false)" [disabled]="busy()">
+                  Leave the database on its running major
+                </button>
+              </p>
+            }
+            @for (offer of (row.plan.DatabaseMajorsAvailable ?? []); track offer.Service) {
+              <p data-testid="database-major-offer">
+                Database {{ offer.Service }}: {{ offer.Current }} → {{ offer.Offered }} is available.
+                Moving a database to a new major dumps and restores it, stops the app for that time,
+                and keeps the old data for 14 days.
+                <button type="button" (click)="planDatabaseMajor(row.package, true)" [disabled]="busy()">
+                  Include database upgrade
+                </button>
+              </p>
+            }
+          }
         </section>
       } @empty {
         <p>{{ rows().length === 0 ? 'No apps in the catalog yet.' : 'No installed apps to update. Install one from the Catalog.' }}</p>

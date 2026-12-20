@@ -160,7 +160,7 @@ func checkReviewedTargets(moves []update.ServiceUpdate, reviewed map[string]stri
 
 // planPackage reviews one package: manifest, running images, registry
 // maxima, then the update plan.
-func planPackage(catalogDir string, client *docker.Client, r *http.Request, name string) (catalog.Manifest, update.UpdatePlan, bool, error) {
+func planPackage(catalogDir string, client *docker.Client, r *http.Request, name string, opts update.PlanOptions) (catalog.Manifest, update.UpdatePlan, bool, error) {
 	entries, err := catalog.Load(catalogDir)
 	if err != nil {
 		return catalog.Manifest{}, update.UpdatePlan{}, false, fmt.Errorf("catalog unavailable: %w", err)
@@ -177,7 +177,7 @@ func planPackage(catalogDir string, client *docker.Client, r *http.Request, name
 	for _, service := range manifest.Services {
 		images[service.Name] = service.Image
 	}
-	plan, err := update.PlanUpdateFromDiscoveries(manifest, running, registryDiscoveries(images), digestResolver)
+	plan, err := update.PlanUpdateWith(manifest, running, registryDiscoveries(images), digestResolver, opts)
 	if err != nil {
 		return catalog.Manifest{}, update.UpdatePlan{}, false, err
 	}
@@ -193,8 +193,11 @@ func handleUpdatesList(st *store.Store, catalogDir string, client *docker.Client
 			return
 		}
 		var out []packageUpdate
+		// database_major=<package> opts that one package into registry
+		// database majors (S562); every other package plans in-major.
+		majorFor := r.URL.Query().Get("database_major")
 		for _, name := range entries.Names() {
-			_, plan, installed, err := planPackage(catalogDir, client, r, name)
+			_, plan, installed, err := planPackage(catalogDir, client, r, name, update.PlanOptions{DatabaseMajor: majorFor == name})
 			var refused *update.RefusedError
 			if errors.As(err, &refused) {
 				out = append(out, packageUpdate{Package: name, Installed: true, Refused: refused.Reason})
@@ -222,6 +225,10 @@ func handleUpdatesList(st *store.Store, catalogDir string, client *docker.Client
 type applyBody struct {
 	Backup     bool   `json:"backup"`
 	DBPassword string `json:"db_password"`
+	// DatabaseMajor repeats the owner's opt-in into registry database
+	// majors (S562). Apply plans with it, so the reviewed targets only match
+	// when the review used the same choice.
+	DatabaseMajor bool `json:"database_major"`
 	// Targets are the digest-pinned images the owner reviewed, by service
 	// (ADR-068). Apply re-plans and refuses when any differs.
 	Targets map[string]string `json:"targets"`
@@ -453,18 +460,18 @@ func handleUpdatesApply(st *store.Store, catalogDir string, client *docker.Clien
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
-		manifest, plan, _, err := planPackage(catalogDir, client, r, name)
+		var body applyBody
+		if err := decodeBody(r, &body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		manifest, plan, _, err := planPackage(catalogDir, client, r, name, update.PlanOptions{DatabaseMajor: body.DatabaseMajor})
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		if len(plan.Services) == 0 {
 			writeJSON(w, map[string]any{"id": 0, "detail": "already current"})
-			return
-		}
-		var body applyBody
-		if err := decodeBody(r, &body); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		if err := checkReviewedTargets(plan.Services, body.Targets); err != nil {
