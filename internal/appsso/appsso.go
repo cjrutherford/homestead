@@ -188,6 +188,34 @@ func Origins(routes []docker.Route) []string {
 	return out
 }
 
+// PrimaryOrigin is the origin an app builds its own address on (S560):
+// a public name when the app has one (the local names redirect there),
+// else the .local name (ADR-039, local-first), else the first origin.
+// Origins may end in an app path; the result keeps it.
+func PrimaryOrigin(origins []string) string {
+	local := ""
+	for _, o := range origins {
+		u, err := url.Parse(o)
+		if err != nil {
+			continue
+		}
+		host := docker.Hostname(u.Hostname())
+		if !docker.IsPrivateName(host) {
+			return o
+		}
+		if local == "" && strings.HasSuffix(string(host), ".local") {
+			local = o
+		}
+	}
+	if local != "" {
+		return local
+	}
+	if len(origins) > 0 {
+		return origins[0]
+	}
+	return ""
+}
+
 // Inputs is everything a plan is made from; the server gathers it.
 type Inputs struct {
 	Manifest  catalog.Manifest
@@ -291,6 +319,10 @@ type Plan struct {
 	AppSettings    []string              `json:"app_settings"`
 	Plugin         *catalog.PinnedPlugin `json:"plugin,omitempty"`
 	SignInURL      string                `json:"sign_in_url,omitempty"`
+	// AppURL is the address the app builds its own origin and sign-in
+	// return on (S560): its public address while it has one, else its
+	// .local name. It fills the env-oidc {{app_url}} and {{app_origin}}.
+	AppURL string `json:"app_url,omitempty"`
 	// PublicSignInURL is where visitors through the tunnel start, set
 	// while the app has a public name.
 	PublicSignInURL string `json:"public_sign_in_url,omitempty"`
@@ -415,6 +447,7 @@ func BuildPlan(in Inputs, enable bool) (Plan, error) {
 	origins := Origins(in.Routes)
 	p.RedirectURIs = adapter.RedirectURIs(origins)
 	p.SignInURL = signInURL(adapter, m, origins[0])
+	p.AppURL = PrimaryOrigin(origins)
 	for _, o := range origins {
 		if u, err := url.Parse(o); err == nil && !docker.IsPrivateName(docker.Hostname(u.Hostname())) {
 			p.PublicSignInURL = signInURL(adapter, m, o)
@@ -615,7 +648,7 @@ func replacedOwnerEnv(in Inputs, m catalog.Manifest, adapter Adapter, p Plan) []
 	if len(in.OwnerEnv) == 0 {
 		return nil
 	}
-	settings := Settings{Issuer: p.Issuer, ClientID: p.ClientID, Groups: groupNames(m.Name)}
+	settings := Settings{Issuer: p.Issuer, ClientID: p.ClientID, AppURL: p.AppURL, Groups: groupNames(m.Name)}
 	want := wiring(m, adapter, p.Issuer, settings).Env
 	var earlier map[string]string
 	if in.Applied != nil {

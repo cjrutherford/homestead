@@ -720,6 +720,18 @@ export interface ServiceUpdate {
  * Where one service's update discovery came from: the registry asked,
  * whether it answered, and why not when it did not.
  */
+export interface DatabaseUpgrade {
+  Service: string;
+  Engine: string;
+  FromMajor: number;
+  ToMajor: number;
+  DataTarget: string;
+  DataDir: string;
+  DataBytes: number;
+  NeededBytes: number;
+  Dependents?: string[];
+}
+
 export interface ServiceProvenance {
   Service: string;
   Registry: string;
@@ -738,6 +750,19 @@ export interface UpdatePlan {
   Affected: string[];
   Warnings: string[];
   Provenance?: ServiceProvenance[];
+  /** Database major upgrades by dump and restore (ADR-070). */
+  DatabaseUpgrades?: DatabaseUpgrade[];
+  /** True when this plan was made with the owner's database-major opt-in (S562). */
+  DatabaseMajor?: boolean;
+  /** Registry database majors the owner may opt into (S562). */
+  DatabaseMajorsAvailable?: DatabaseMajorOffer[];
+}
+
+/** A registry database major offered as an explicit opt-in (S562). */
+export interface DatabaseMajorOffer {
+  Service: string;
+  Current: string;
+  Offered: string;
 }
 
 /** GET /api/v1/updates — one row of the review list. */
@@ -1867,8 +1892,12 @@ export class ApiService {
     );
   }
 
-  updates(): Observable<PackageUpdate[]> {
-    return this.http.get<PackageUpdate[]>('/api/v1/updates');
+  /** databaseMajorFor opts that one package into registry database majors (S562). */
+  updates(databaseMajorFor?: string): Observable<PackageUpdate[]> {
+    return this.http.get<PackageUpdate[]>(
+      '/api/v1/updates',
+      databaseMajorFor ? { params: { database_major: databaseMajorFor } } : {},
+    );
   }
 
   applyUpdate(

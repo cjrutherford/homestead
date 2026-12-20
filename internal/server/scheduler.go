@@ -33,6 +33,7 @@ func NewSchedulerWith(st *store.Store, catalogDir string, secrets catalog.Secret
 		return policyJobs(st, catalogDir, secrets, s.Now)
 	}))
 	s.Register("drift", driftSource(st, s.Now))
+	s.Register("retained-data", retainedExpirySource(st, s.Now))
 	s.Register("cert", certRenewalSource(st, s.Now, issuing))
 	return s
 }

@@ -18,7 +18,7 @@ func TestMigrationChainsExistingAuditRows(t *testing.T) {
 		`DROP TABLE audit_copy_state`,
 		`ALTER TABLE audit_entries DROP COLUMN prev_hash`,
 		`ALTER TABLE audit_entries DROP COLUMN hash`,
-		`DELETE FROM schema_migrations WHERE version = 64`,
+		`DELETE FROM schema_migrations WHERE version >= 64`,
 		`INSERT INTO audit_entries (actor, action, outcome, detail, created_at) VALUES ('a', 'one', 'ok', 'd1', '2026-01-01T00:00:00Z')`,
 		`INSERT INTO audit_entries (actor, action, outcome, detail, created_at) VALUES ('b', 'two', 'error', 'd2', '2026-01-01T00:00:01.5Z')`,
 	} {

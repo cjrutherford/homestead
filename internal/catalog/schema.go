@@ -645,11 +645,11 @@ const TrustBundleJava = "java"
 const TrustBundleSystem = "system"
 
 // EnvPlaceholders are the only placeholders an env-oidc template may use.
-var EnvPlaceholders = []string{"issuer", "authentik_base", "client_id", "admin_group", "user_group"}
+var EnvPlaceholders = []string{"issuer", "authentik_base", "client_id", "admin_group", "user_group", "app_url", "app_origin"}
 
 // SecretFilePlaceholders are the placeholders a secretfile template may
 // use: the env ones and the client secret (S413).
-var SecretFilePlaceholders = append(append([]string{}, EnvPlaceholders...), "client_secret")
+var SecretFilePlaceholders = []string{"issuer", "authentik_base", "client_id", "admin_group", "user_group", "client_secret"}
 
 var validRoleValue = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 
@@ -811,7 +811,7 @@ func (e EnvOIDC) validate(service string, svc Service, secrets []SecretDecl) err
 				ok = ok || m[1] == name
 			}
 			if !ok {
-				return fmt.Errorf("catalog: env-oidc variable %q uses placeholder {{%s}}; only issuer, authentik_base, client_id, admin_group and user_group are allowed", key, m[1])
+				return fmt.Errorf("catalog: env-oidc variable %q uses placeholder {{%s}}; only issuer, authentik_base, client_id, admin_group, user_group, app_url and app_origin are allowed", key, m[1])
 			}
 		}
 		if strings.Contains(strings.ReplaceAll(envPlaceholder.ReplaceAllString(tmpl, ""), "}}", ""), "{{") {

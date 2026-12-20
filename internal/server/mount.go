@@ -158,6 +158,7 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 		backupEncryptionDoctorCheck(st),
 		backupRewrapDoctorCheck(st, secrets),
 		auditChainDoctorCheck(audit.New(st)),
+		retainedDataDoctorCheck(st),
 		localTLSDoctorChecks(local, time.Now),
 		craftFilesDoctorCheck(st, docker.CraftMountPresent, docker.CraftSocketPath),
 		edgeUpstreamDoctorCheck(st, docker.NewClient("").Containers),

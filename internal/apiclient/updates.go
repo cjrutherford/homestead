@@ -2,6 +2,7 @@ package apiclient
 
 import (
 	"context"
+	"net/url"
 )
 
 // ServiceUpdate is one service's version move in review.
@@ -23,6 +24,35 @@ type UpdatePlan struct {
 	Affected   []string            `json:"Affected"`
 	Warnings   []string            `json:"Warnings"`
 	Provenance []ServiceProvenance `json:"Provenance"`
+	// DatabaseUpgrades are database major upgrades by dump and restore
+	// (ADR-070).
+	DatabaseUpgrades []DatabaseUpgrade `json:"DatabaseUpgrades"`
+	// DatabaseMajor is true when the plan was made with the owner's opt-in
+	// to registry database majors (S562).
+	DatabaseMajor bool `json:"DatabaseMajor"`
+	// DatabaseMajorsAvailable are registry database majors the owner may
+	// opt into.
+	DatabaseMajorsAvailable []DatabaseMajorOffer `json:"DatabaseMajorsAvailable"`
+}
+
+// DatabaseMajorOffer is a registry database major the owner may opt into.
+type DatabaseMajorOffer struct {
+	Service string `json:"Service"`
+	Current string `json:"Current"`
+	Offered string `json:"Offered"`
+}
+
+// DatabaseUpgrade is one database service moving to another major version.
+type DatabaseUpgrade struct {
+	Service     string   `json:"Service"`
+	Engine      string   `json:"Engine"`
+	FromMajor   int      `json:"FromMajor"`
+	ToMajor     int      `json:"ToMajor"`
+	DataTarget  string   `json:"DataTarget"`
+	DataDir     string   `json:"DataDir"`
+	DataBytes   int64    `json:"DataBytes"`
+	NeededBytes int64    `json:"NeededBytes"`
+	Dependents  []string `json:"Dependents"`
 }
 
 // ServiceProvenance records where one service's update discovery came
@@ -62,8 +92,18 @@ type PackageUpdate struct {
 // UpdatesList returns per-package review rows (S243): drift plans
 // against running containers with registry maxima.
 func (c *Client) UpdatesList(ctx context.Context) ([]PackageUpdate, error) {
+	return c.UpdatesListMajor(ctx, "")
+}
+
+// UpdatesListMajor is UpdatesList with the database-major opt-in for one
+// package (S562); an empty package plans every package in-major.
+func (c *Client) UpdatesListMajor(ctx context.Context, databaseMajorFor string) ([]PackageUpdate, error) {
 	var out []PackageUpdate
-	if err := c.get(ctx, "/api/v1/updates", &out); err != nil {
+	path := "/api/v1/updates"
+	if databaseMajorFor != "" {
+		path += "?database_major=" + url.QueryEscape(databaseMajorFor)
+	}
+	if err := c.get(ctx, path, &out); err != nil {
 		return nil, err
 	}
 	if out == nil {
@@ -94,6 +134,12 @@ type CraftApply struct {
 
 // ApplyUpdateCraft is ApplyUpdate with craft inputs (nil for none).
 func (c *Client) ApplyUpdateCraft(ctx context.Context, name string, backup bool, dbPassword string, targets map[string]string, craft *CraftApply) (int64, string, error) {
+	return c.ApplyUpdateMajor(ctx, name, backup, dbPassword, targets, craft, false)
+}
+
+// ApplyUpdateMajor is ApplyUpdateCraft with the database-major opt-in
+// (S562); it must match the opt-in the reviewed targets came from.
+func (c *Client) ApplyUpdateMajor(ctx context.Context, name string, backup bool, dbPassword string, targets map[string]string, craft *CraftApply, databaseMajor bool) (int64, string, error) {
 	var out struct {
 		ID     int64  `json:"id"`
 		Detail string `json:"detail"`
@@ -101,6 +147,9 @@ func (c *Client) ApplyUpdateCraft(ctx context.Context, name string, backup bool,
 	body := map[string]any{"backup": backup, "db_password": dbPassword, "targets": targets}
 	if craft != nil {
 		body["craft"] = craft
+	}
+	if databaseMajor {
+		body["database_major"] = true
 	}
 	if err := c.postJSON(ctx, "/api/v1/updates/"+name+"/apply", body, &out); err != nil {
 		return 0, "", err

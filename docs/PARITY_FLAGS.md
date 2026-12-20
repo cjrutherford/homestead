@@ -175,5 +175,6 @@ request field), `cli-only` (the owner's exceptions above).
 | `updates.go` | `--craft-artifact` | updates apply | craft.artifact | `artifact` |
 | `updates.go` | `--craft-manifest` | updates apply | craft.manifest | `manifest` |
 | `updates.go` | `--craft-signature` | updates apply | craft.signature | `signature` |
+| `updates.go` | `--database-major` | updates list, updates apply | database_major | `database_major` |
 | `updates.go` | `--db-password-file` | updates apply | database_password | `database_password` |
 | `updates.go` | `--follow` | updates apply | (none) | n/a (`output`) |

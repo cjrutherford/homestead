@@ -374,3 +374,68 @@ func TestAPIClientSignInUsesTheBridgesOwnRoutes(t *testing.T) {
 		t.Fatalf("sign-in URL = %s", got)
 	}
 }
+
+// S560: an Everything app builds its origin and sign-in return on the
+// address its browser is actually on: the public name once published (the
+// local names redirect there), else the .local name (ADR-039).
+func TestEverythingAppURLFollowsPublicAddress(t *testing.T) {
+	entries, err := catalog.Load("../../catalog")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := entries.Get("sudoku")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := AdapterFor(*m.SSO.OIDC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	route := docker.Route{Host: "homestead.lan", Aliases: []docker.Hostname{"homestead.local"}, Path: "/apps/sudoku/",
+		Target: docker.Target{Host: "sudoku", Port: 8081}, Exposure: docker.ExposureLocal, TLS: docker.TLSInternal}
+	cases := []struct {
+		name   string
+		tunnel []docker.Hostname
+		want   string
+	}{
+		{"unpublished", nil, "https://homestead.local/apps/sudoku"},
+		{"published", []docker.Hostname{"home.example.com"}, "https://home.example.com/apps/sudoku"},
+	}
+	for _, c := range cases {
+		r := route
+		r.Tunnel = c.tunnel
+		origins := Origins([]docker.Route{r})
+		app := PrimaryOrigin(origins)
+		if app != c.want {
+			t.Fatalf("%s: app url = %s, want %s", c.name, app, c.want)
+		}
+		env := a.(envOIDC).Env(Settings{Issuer: "https://auth.example/application/o/x/", ClientID: "cid", AppURL: app})
+		origin := c.want[:strings.Index(c.want, "/apps")]
+		if env["HOMESTEAD_EVERYTHING_ORIGIN"] != origin || env["HOMESTEAD_EVERYTHING_OIDC_REDIRECT_URL"] != c.want+"/_homestead/callback" {
+			t.Fatalf("%s: env = %v", c.name, env)
+		}
+		// The Authentik provider lists the URI the app actually uses.
+		found := false
+		for _, u := range a.RedirectURIs(origins) {
+			found = found || u == env["HOMESTEAD_EVERYTHING_OIDC_REDIRECT_URL"]
+		}
+		if !found {
+			t.Fatalf("%s: redirect URI %s not registered in %v", c.name, env["HOMESTEAD_EVERYTHING_OIDC_REDIRECT_URL"], a.RedirectURIs(origins))
+		}
+	}
+}
+
+func TestPrimaryOriginPrefersPublicThenLocal(t *testing.T) {
+	if got := PrimaryOrigin([]string{"https://a.lan", "https://a.local"}); got != "https://a.local" {
+		t.Fatal(got)
+	}
+	if got := PrimaryOrigin([]string{"https://a.lan"}); got != "https://a.lan" {
+		t.Fatal(got)
+	}
+	if got := PrimaryOrigin([]string{"https://a.lan", "https://a.local", "https://x.example.com"}); got != "https://x.example.com" {
+		t.Fatal(got)
+	}
+	if PrimaryOrigin(nil) != "" {
+		t.Fatal("empty")
+	}
+}

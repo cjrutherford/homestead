@@ -18,7 +18,7 @@ func runUpdates(ctx context.Context, client *apiclient.Client, args []string, st
 	}
 	switch args[0] {
 	case "list":
-		return runUpdatesList(ctx, client, stdout, stderr)
+		return runUpdatesList(ctx, client, args[1:], stdout, stderr)
 	case "apply":
 		return runUpdatesApply(ctx, client, args[1:], stdout, stderr)
 	case "platform":
@@ -37,8 +37,20 @@ func runUpdates(ctx context.Context, client *apiclient.Client, args []string, st
 	}
 }
 
-func runUpdatesList(ctx context.Context, client *apiclient.Client, stdout, stderr io.Writer) int {
-	rows, err := client.UpdatesList(ctx)
+func runUpdatesList(ctx context.Context, client *apiclient.Client, args []string, stdout, stderr io.Writer) int {
+	// --database-major <package> plans that package with the owner's opt-in
+	// to registry database majors (S562).
+	majorFor := ""
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--database-major" && i+1 < len(args) {
+			majorFor = args[i+1]
+			i++
+			continue
+		}
+		fmt.Fprintln(stderr, "usage: homesteadctl updates list [--database-major PACKAGE]")
+		return exitUsage
+	}
+	rows, err := client.UpdatesListMajor(ctx, majorFor)
 	if err != nil {
 		return fail(stderr, err)
 	}
@@ -64,6 +76,14 @@ func runUpdatesList(ctx context.Context, client *apiclient.Client, stdout, stder
 		}
 		for _, warning := range row.Plan.Warnings {
 			fmt.Fprintf(stdout, "  warning: %s\n", warning)
+		}
+		for _, up := range row.Plan.DatabaseUpgrades {
+			if up.DataDir != "" {
+				fmt.Fprintf(stdout, "  database upgrade %s: data %s (%d bytes), needs %d bytes free\n", up.Service, up.DataDir, up.DataBytes, up.NeededBytes)
+			}
+		}
+		for _, offer := range row.Plan.DatabaseMajorsAvailable {
+			fmt.Fprintf(stdout, "  database major available: %s %s -> %s (opt in: homesteadctl updates list --database-major %s, then apply --database-major)\n", offer.Service, offer.Current, offer.Offered, row.Package)
 		}
 		for _, gap := range row.Plan.Provenance {
 			if gap.Discovered || gap.Local {
@@ -93,6 +113,7 @@ func runUpdatesApply(ctx context.Context, client *apiclient.Client, args []strin
 	backup := false
 	var passwordFile string
 	follow := false
+	databaseMajor := false
 	var craftIn apiclient.CraftApply
 	craftUsed := false
 	var positional []string
@@ -122,6 +143,8 @@ func runUpdatesApply(ctx context.Context, client *apiclient.Client, args []strin
 			i++
 		case args[i] == "--follow":
 			follow = true
+		case args[i] == "--database-major":
+			databaseMajor = true
 		case strings.HasPrefix(args[i], "-"):
 			fmt.Fprintf(stderr, "unknown flag %q\n", args[i])
 			return exitUsage
@@ -130,7 +153,7 @@ func runUpdatesApply(ctx context.Context, client *apiclient.Client, args []strin
 		}
 	}
 	if len(positional) != 1 {
-		fmt.Fprintln(stderr, "usage: homesteadctl updates apply <package> [--backup] [--db-password-file FILE] [--follow] [--craft-manifest FILE --craft-signature FILE] [--craft-artifact FILE] [--craft-allow-older]")
+		fmt.Fprintln(stderr, "usage: homesteadctl updates apply <package> [--backup] [--db-password-file FILE] [--follow] [--database-major] [--craft-manifest FILE --craft-signature FILE] [--craft-artifact FILE] [--craft-allow-older]")
 		return exitUsage
 	}
 	dbPassword := ""
@@ -143,7 +166,7 @@ func runUpdatesApply(ctx context.Context, client *apiclient.Client, args []strin
 	}
 	// Plan first, show the pinned targets, and send them so a tag that
 	// moves before the apply is refused (ADR-068).
-	rows, err := client.UpdatesList(ctx)
+	rows, err := client.UpdatesListMajor(ctx, majorPackage(databaseMajor, positional[0]))
 	if err != nil {
 		return fail(stderr, err)
 	}
@@ -163,9 +186,9 @@ func runUpdatesApply(ctx context.Context, client *apiclient.Client, args []strin
 	var id int64
 	var detail string
 	if craftUsed {
-		id, detail, err = client.ApplyUpdateCraft(ctx, positional[0], backup, dbPassword, targets, &craftIn)
+		id, detail, err = client.ApplyUpdateMajor(ctx, positional[0], backup, dbPassword, targets, &craftIn, databaseMajor)
 	} else {
-		id, detail, err = client.ApplyUpdate(ctx, positional[0], backup, dbPassword, targets)
+		id, detail, err = client.ApplyUpdateMajor(ctx, positional[0], backup, dbPassword, targets, nil, databaseMajor)
 	}
 	if err != nil {
 		return fail(stderr, err)
@@ -200,4 +223,13 @@ func runUpdatesApply(ctx context.Context, client *apiclient.Client, args []strin
 	default:
 		return exitError
 	}
+}
+
+// majorPackage is the package to plan with the database-major opt-in, or
+// "" when the owner did not opt in.
+func majorPackage(optIn bool, pkg string) string {
+	if optIn {
+		return pkg
+	}
+	return ""
 }
