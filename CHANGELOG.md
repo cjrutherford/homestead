@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: an Everything app (Sudoku, Solitaire, Tasks and the rest) published by path on the public dashboard name sent people back to its `.lan` name after Authentik sign-in, so it never loaded. The app now builds its origin and sign-in return on the address you are on: the public name once published, else its `.local` name. On an existing appliance, apply each Everything app's sign-in again (`homesteadctl apps sign-in plan <app>`, then `apply`).
 - Fixed: an update could move a database (such as Authentik's Postgres) to a new major version, which the old data cannot be read by, and take the app down without rolling back. Updates now keep Postgres, MariaDB, MySQL and MongoDB services on their running major version, refuse a plan that would change it, and after an update wait until every service in the app is running and healthy and stays so for 30 seconds before calling it done; otherwise the update rolls back. Upgrading a database major version is not supported yet.
 
 ## 0.0.10

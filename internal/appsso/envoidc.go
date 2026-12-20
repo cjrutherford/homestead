@@ -160,6 +160,11 @@ func (a envOIDC) TrustEnvFor(issuer string) map[string]string {
 func (a envOIDC) Env(s Settings) map[string]string {
 	vals := map[string]string{"issuer": s.Issuer, "authentik_base": authentikBase(s.Issuer), "client_id": s.ClientID,
 		"admin_group": s.Groups.Admins, "user_group": s.Groups.Users}
+	vals["app_url"] = s.AppURL
+	vals["app_origin"] = s.AppURL
+	if u, err := url.Parse(s.AppURL); err == nil && u.Host != "" {
+		vals["app_origin"] = u.Scheme + "://" + u.Host
+	}
 	out := make(map[string]string, len(a.cfg.Set))
 	for k, t := range a.cfg.Set {
 		out[k] = catalog.RenderEnvTemplate(t, vals)

@@ -32,12 +32,10 @@ services:
   exposes: web
   containerport: 8081
   environment:
-    # The bridge knows its own base path (no prefix is stripped) and the
-    # origin its pages are served from, which it requires on every
-    # state-changing request.
+    # The bridge knows its own base path (no prefix is stripped). Its
+    # origin and sign-in return address come with sign-in (S560): public
+    # once published, else the .local name.
     HOMESTEAD_EVERYTHING_BASE_PATH: "{{route_path}}"
-    HOMESTEAD_EVERYTHING_ORIGIN: "https://{{route_host}}"
-    HOMESTEAD_EVERYTHING_OIDC_REDIRECT_URL: "{{route_url}}/_homestead/callback"
     # Until sign-in is applied the bridge starts and answers only that
     # sign-in is not set up (fail closed); it never serves data.
     HOMESTEAD_EVERYTHING_AWAIT_SIGNIN: "1"
@@ -104,6 +102,8 @@ sso:
       set:
         HOMESTEAD_EVERYTHING_OIDC_ISSUER: "{{issuer}}"
         HOMESTEAD_EVERYTHING_OIDC_CLIENT_ID: "{{client_id}}"
+        HOMESTEAD_EVERYTHING_ORIGIN: "{{app_origin}}"
+        HOMESTEAD_EVERYTHING_OIDC_REDIRECT_URL: "{{app_url}}/_homestead/callback"
 secrets:
 - name: oidc_client_secret
   # Authentik's client secret for Contacts; Homestead generates it, hands it to

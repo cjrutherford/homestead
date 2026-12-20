@@ -69,3 +69,16 @@ func TestAppURLChangesFindsStaleValue(t *testing.T) {
 		t.Fatalf("override changes = %+v", changes)
 	}
 }
+
+// S560: only the Everything manifests moved their origin to the sign-in
+// plan; every other manifest's route tokens render as before.
+func TestRouteURLRendersUnchangedForOtherManifests(t *testing.T) {
+	got := RenderRouteTokens("{{route_url}}|{{route_host}}|{{app_url}}", "nextcloud.lan", nil, "", "")
+	if got != "https://nextcloud.lan|nextcloud.lan|https://nextcloud.lan" {
+		t.Fatal(got)
+	}
+	got = RenderRouteTokens("{{route_url}}|{{app_url}}", "homestead.lan", nil, "/apps/x", "")
+	if got != "https://homestead.lan/apps/x|https://homestead.lan/apps/x" {
+		t.Fatal(got)
+	}
+}

@@ -1762,3 +1762,4 @@ Found on VM 2 in the browser run; not fixed in this pass.
 
 - S559: a real database major-upgrade path (pg_upgrade or dump/restore into the new major) for Postgres and MariaDB sidecars. Until it exists, updates hold database services at their running major and refuse manifests that change it (ADR-069).
 - S559 (low): the stability window only catches failures within 30 seconds of `up`; a service that crashes later is not rolled back.
+- S560: the Everything bridge accepts one browser origin in production, so a published app's local names (which redirect to the public name) are not accepted as second origins. Other path apps (Nextcloud, Immich and others) still keep the local base URL in compose after publishing (S407); only the Everything apps follow the public address, through the sign-in plan. An existing Everything install keeps its old compose origin until its sign-in is applied again.

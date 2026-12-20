@@ -321,7 +321,7 @@ func Definition(rt Runtime, plan Plan, m catalog.Manifest, dashboard sso.Spec, a
 	if origins := originsOf(plan.RedirectURIs); len(origins) > 0 {
 		target.Address = origins[0]
 	}
-	settings := Settings{Issuer: plan.Issuer, ClientID: plan.ClientID, Groups: groupNames(m.Name)}
+	settings := Settings{Issuer: plan.Issuer, ClientID: plan.ClientID, AppURL: plan.AppURL, Groups: groupNames(m.Name)}
 	wire := wiring(m, adapter, plan.Issuer, settings)
 	failed := func(what string, err error) error {
 		rt.audit(actor, "app.sign-in", "error", fmt.Sprintf("%s: %s failed", m.Name, what))
@@ -517,7 +517,7 @@ func Definition(rt Runtime, plan Plan, m catalog.Manifest, dashboard sso.Spec, a
 		}},
 		restorePeople(rt, m, plan, actor, failed),
 		{Name: "wire", Run: func(ctx context.Context) error {
-			if err := writeDerivedSecret(rt, m, dir, adapter, Settings{Issuer: plan.Issuer, ClientID: plan.ClientID, ClientSecret: secret, Groups: groupNames(m.Name)}, true); err != nil {
+			if err := writeDerivedSecret(rt, m, dir, adapter, Settings{Issuer: plan.Issuer, ClientID: plan.ClientID, AppURL: plan.AppURL, ClientSecret: secret, Groups: groupNames(m.Name)}, true); err != nil {
 				return failed("write the app's provider setting", err)
 			}
 			if err := rewire(ctx, true); err != nil {
@@ -526,7 +526,7 @@ func Definition(rt Runtime, plan Plan, m catalog.Manifest, dashboard sso.Spec, a
 			return nil
 		}},
 		{Name: "configure-app", Run: func(ctx context.Context) error {
-			if err := adapter.Enable(ctx, target, Settings{Issuer: plan.Issuer, ClientID: plan.ClientID, ClientSecret: secret, Groups: groupNames(m.Name)}); err != nil {
+			if err := adapter.Enable(ctx, target, Settings{Issuer: plan.Issuer, ClientID: plan.ClientID, AppURL: plan.AppURL, ClientSecret: secret, Groups: groupNames(m.Name)}); err != nil {
 				return failed("configure the app", err)
 			}
 			return nil

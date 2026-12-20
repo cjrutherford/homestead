@@ -86,6 +86,9 @@ type Settings struct {
 	Issuer       string
 	ClientID     string
 	ClientSecret string
+	// AppURL is the address the app builds its origin on, with its path
+	// (S560); see Plan.AppURL.
+	AppURL string
 	// Groups are the app's Authentik groups, for the adapter's role mapping.
 	Groups GroupNames
 }

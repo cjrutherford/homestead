@@ -69,10 +69,22 @@ func TestEverythingPackages(t *testing.T) {
 			if svc.Environment["HOMESTEAD_EVERYTHING_AWAIT_SIGNIN"] != "1" {
 				t.Fatal("the package must start in await-sign-in mode")
 			}
-			for _, key := range []string{"HOMESTEAD_EVERYTHING_BASE_PATH", "HOMESTEAD_EVERYTHING_ORIGIN", "HOMESTEAD_EVERYTHING_OIDC_REDIRECT_URL"} {
-				if !usesRouteToken(svc.Environment[key]) {
-					t.Errorf("%s = %q does not use a route token", key, svc.Environment[key])
+			if !usesRouteToken(svc.Environment["HOMESTEAD_EVERYTHING_BASE_PATH"]) {
+				t.Errorf("the base path does not use a route token")
+			}
+			// The origin and the sign-in return address follow the app's
+			// public address, so they come with the sign-in plan (S560),
+			// not from the install-time local route.
+			for _, key := range []string{"HOMESTEAD_EVERYTHING_ORIGIN", "HOMESTEAD_EVERYTHING_OIDC_REDIRECT_URL"} {
+				if _, own := svc.Environment[key]; own {
+					t.Errorf("%s must not be fixed in the compose environment", key)
 				}
+			}
+			if o := m.SSO.OIDC.Env.Set["HOMESTEAD_EVERYTHING_ORIGIN"]; o != "{{app_origin}}" {
+				t.Errorf("origin = %q", o)
+			}
+			if r := m.SSO.OIDC.Env.Set["HOMESTEAD_EVERYTHING_OIDC_REDIRECT_URL"]; r != "{{app_url}}/_homestead/callback" {
+				t.Errorf("redirect = %q", r)
 			}
 			if m.SSO.Class != SSORecommended || m.SSO.OIDC == nil || m.SSO.OIDC.Adapter != "env-oidc" {
 				t.Fatalf("sso = %+v", m.SSO)
