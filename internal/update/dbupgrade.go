@@ -172,7 +172,7 @@ func (s *upgradeState) dump(ctx context.Context) error {
 	if err := os.MkdirAll(s.stageDir, 0o700); err != nil {
 		return fmt.Errorf("update: staging directory: %w", err)
 	}
-	if err := os.Chmod(s.stageDir, 0o700); err != nil {
+	if err := os.Chmod(s.stageDir, 0o700); err != nil { // #nosec G302 -- owner-only directory; it needs the execute bit to hold the 0600 dump
 		return fmt.Errorf("update: staging directory: %w", err)
 	}
 	password, err := s.req.DatabasePassword()
@@ -433,11 +433,21 @@ func (s *upgradeState) audit(action string, ok bool, detail string) {
 	}
 }
 
+// RollbackTimeout bounds a database upgrade rollback, which runs on its
+// own context so cancelling the upgrade never cancels its recovery. It
+// covers stop, start and a full verifyHealthy wait.
+var RollbackTimeout = 15 * time.Minute
+
 // rollback undoes what the run did: stops the stack, discards the new
 // data directory, puts the old one back, restores compose.yaml, and
 // starts and verifies the old stack. The dump stays on disk and is named
 // in the error. The returned error always carries the original failure.
 func (s *upgradeState) rollback(ctx context.Context, cause error) error {
+	// Recovery must outlive the upgrade: an owner cancelling the upgrade
+	// cancels ctx, and a cancelled context would fail every rollback
+	// command and leave the app down. Bound it independently instead.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), RollbackTimeout)
+	defer cancel()
 	var notes []string
 	failed := false
 	step := func(label string, err error) {
@@ -446,11 +456,17 @@ func (s *upgradeState) rollback(ctx context.Context, cause error) error {
 			notes = append(notes, label+": "+err.Error())
 		}
 	}
+	stopFailed := false
 	if s.stopped || s.moved || s.rewrote {
 		_, err := execCompose(ctx, s.req.StackDir, s.req.Package, "stop")
 		step("stop", err)
+		stopFailed = err != nil
 	}
-	if s.moved {
+	if s.moved && stopFailed {
+		// The new database may still be running on its bind mount: never
+		// delete or swap directories under it. Leave both for the owner.
+		notes = append(notes, fmt.Sprintf("data directories left untouched because the stack did not stop: new data at %s", s.up.DataDir))
+	} else if s.moved {
 		step("discard new data directory", os.RemoveAll(s.up.DataDir))
 		step("restore old data directory", os.Rename(s.oldDir, s.up.DataDir))
 	}

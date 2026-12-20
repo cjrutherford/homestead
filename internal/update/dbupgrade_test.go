@@ -543,3 +543,55 @@ func TestPostgresDataEnv(t *testing.T) {
 		t.Fatal("web is not the database")
 	}
 }
+
+func TestDatabaseUpgradeLeavesDataWhenStopFails(t *testing.T) {
+	f := newDBFixture(t)
+	restoreFailed := false
+	f.failStdin = func(args []string) error {
+		if len(args) > 2 && strings.Contains(args[2], "psql") {
+			restoreFailed = true
+			return errors.New("restore boom")
+		}
+		return nil
+	}
+	f.failCompose = func(j string, _ int) error {
+		if restoreFailed && j == "stop" {
+			return errors.New("stop refused")
+		}
+		return nil
+	}
+	done := f.run()
+	if !strings.Contains(done.Error, "ROLLBACK INCOMPLETE") || !strings.Contains(done.Error, "data directories left untouched") {
+		t.Fatalf("error = %q", done.Error)
+	}
+	if _, err := os.Stat(f.retained()); err != nil {
+		t.Fatalf("old data directory was touched: %v", err)
+	}
+	if _, err := os.Stat(f.dataDir); err != nil {
+		t.Fatalf("new data directory was removed: %v", err)
+	}
+	if strings.Count(f.dataCalls(), "up -d") > 1 {
+		t.Fatalf("stack restarted after a failed stop: %s", f.dataCalls())
+	}
+}
+
+func TestDatabaseRollbackOutlivesCancelledUpgrade(t *testing.T) {
+	f := newDBFixture(t)
+	inner := execCompose
+	execCompose = func(ctx context.Context, dir, project string, args ...string) (string, error) {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		return inner(ctx, dir, project, args...)
+	}
+	s := &upgradeState{req: f.req, up: f.req.Upgrades[0], manifest: f.manifest, stopped: true}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := s.rollback(ctx, errors.New("cancelled by owner"))
+	if err == nil || !strings.Contains(err.Error(), "rolled back") || strings.Contains(err.Error(), "INCOMPLETE") {
+		t.Fatalf("rollback = %v", err)
+	}
+	if !strings.Contains(f.dataCalls(), "stop") || !strings.Contains(f.dataCalls(), "up -d") {
+		t.Fatalf("calls = %s", f.dataCalls())
+	}
+}
