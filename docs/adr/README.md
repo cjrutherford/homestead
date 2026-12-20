@@ -125,3 +125,4 @@ Conformance is checked automatically by `tests/test_s001_adr_framework.py`.
 | ADR-066 | Secrets Are Bound to Their Name | Accepted |
 | ADR-067 | Tamper-Evident Audit Log With a Backup Copy | Accepted |
 | ADR-068 | Catalog Images Pinned by Digest | Accepted |
+| ADR-069 | Updates Hold Database Majors and Wait for Health | Accepted |

@@ -1759,3 +1759,6 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S555: images that existing installs already run are not re-pulled by digest until their next re-render or update; nothing verifies a running container's image against the pinned digest beyond drift detection.
 
 - S558 (low): the operation label for an Everything app build still reads "Build craft app" / "Craft app built" (`dashboard/src/app/core/operation-labels.ts`); it should say "Build app" or name the app. Install wizard error text for a failed build does not show the failing step inline; the owner opens the operation.
+
+- S559: a real database major-upgrade path (pg_upgrade or dump/restore into the new major) for Postgres and MariaDB sidecars. Until it exists, updates hold database services at their running major and refuse manifests that change it (ADR-069).
+- S559 (low): the stability window only catches failures within 30 seconds of `up`; a service that crashes later is not rolled back.

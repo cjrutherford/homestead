@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: an update could move a database (such as Authentik's Postgres) to a new major version, which the old data cannot be read by, and take the app down without rolling back. Updates now keep Postgres, MariaDB, MySQL and MongoDB services on their running major version, refuse a plan that would change it, and after an update wait until every service in the app is running and healthy and stays so for 30 seconds before calling it done; otherwise the update rolls back. Upgrading a database major version is not supported yet.
+
 ## 0.0.10
 
 - Fix: the install wizard now offers Verify and build for the Everything apps (such as Sudoku and Solitaire), whose images are built on the appliance from the source shipped with Homestead. Before, it went straight to install and the install was refused because the image was not built. A failed Everything build no longer points at craft signing keys.

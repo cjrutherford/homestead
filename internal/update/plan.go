@@ -137,7 +137,12 @@ func planUpdate(manifest catalog.Manifest, running map[string]string, registry m
 			target = service.GPUImages[vendor]
 		}
 		source := SourceManifest
-		if newer := NewerTags(tagOf(target), registry[service.Name]); len(newer) > 0 {
+		isDatabase := IsDatabaseService(manifest, service)
+		tags := registry[service.Name]
+		if isDatabase {
+			tags = sameMajorTags(tagOf(current), tags)
+		}
+		if newer := NewerTags(tagOf(target), tags); len(newer) > 0 {
 			pinned, err := pinNewTag(resolver, target, newer[0])
 			if err != nil {
 				return UpdatePlan{}, &RefusedError{Reason: fmt.Sprintf("%s: %v", service.Name, err)}
@@ -147,6 +152,11 @@ func planUpdate(manifest catalog.Manifest, running map[string]string, registry m
 		}
 		if current == target {
 			continue
+		}
+		if isDatabase && databaseMajorChanges(current, target) {
+			return UpdatePlan{}, &RefusedError{Reason: fmt.Sprintf(
+				"%s: database major upgrade refused (%s -> %s); a database major upgrade needs a dump/restore or pg_upgrade path that Homestead does not do yet, and the new major cannot read the old data directory",
+				service.Name, tagOf(current), tagOf(target))}
 		}
 		plan.Services = append(plan.Services, ServiceUpdate{
 			Service: service.Name, Current: current, Target: target, Source: source,

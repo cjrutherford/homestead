@@ -2,7 +2,6 @@ package update
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -251,44 +250,6 @@ func yamlQuoteDouble(value string) string {
 	return strconv.Quote(value)
 }
 
-// psService is the compose-ps running-state subset this unit reads.
-type psService struct {
-	Service string `json:"Service"`
-	State   string `json:"State"`
-}
-
-// verifyRunning proves every moved service runs after up: compose ps
-// in JSON lines, all named services present and running. Anything
-// else — missing, exited, restarting — fails with the observed
-// states attached.
-func verifyRunning(ctx context.Context, stackDir, project string, moves []ServiceUpdate) error {
-	out, err := execCompose(ctx, stackDir, project, "ps", "--format", "json")
-	if err != nil {
-		return fmt.Errorf("update: verify: %w", err)
-	}
-	running := map[string]bool{}
-	var states []string
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		if line == "" {
-			continue
-		}
-		var service psService
-		if err := json.Unmarshal([]byte(line), &service); err != nil {
-			return fmt.Errorf("update: verify decode: %w", err)
-		}
-		states = append(states, service.Service+"="+service.State)
-		if service.State == "running" {
-			running[service.Service] = true
-		}
-	}
-	for _, move := range moves {
-		if !running[move.Service] {
-			return fmt.Errorf("update: %s not running (%s)", move.Service, strings.Join(states, ", "))
-		}
-	}
-	return nil
-}
-
 // UpdateDefinition plans safe application updates: optional backup,
 // image pull, pin rewrite, up with verification, and rollback on
 // verify failure — previous images stay local (pulls never delete),
@@ -338,7 +299,7 @@ func UpdateDefinition(req UpdateRequest) (operation.Definition, error) {
 			if _, err := execCompose(ctx, req.StackDir, req.Package, "up", "-d"); err != nil {
 				return err
 			}
-			if err := verifyRunning(ctx, req.StackDir, req.Package, req.Moves); err != nil {
+			if err := verifyHealthy(ctx, req.StackDir, req.Package, req.Moves); err != nil {
 				rollback, rollbackErr := rollbackImages(req)
 				if rollbackErr != nil {
 					return fmt.Errorf("%v (rollback rewrite failed: %w)", err, rollbackErr)
@@ -353,7 +314,7 @@ func UpdateDefinition(req UpdateRequest) (operation.Definition, error) {
 				if _, rollbackErr := execCompose(ctx, req.StackDir, req.Package, "up", "-d"); rollbackErr != nil {
 					return fmt.Errorf("%v (rollback %v: %v)", err, rollback, rollbackErr)
 				}
-				if verifyErr := verifyRunning(ctx, req.StackDir, req.Package, req.Moves); verifyErr != nil {
+				if verifyErr := verifyHealthy(ctx, req.StackDir, req.Package, req.Moves); verifyErr != nil {
 					return fmt.Errorf("%v (rolled back to %v but still failing: %v)", err, rollback, verifyErr)
 				}
 				return fmt.Errorf("%v (rolled back to previous images)", err)
