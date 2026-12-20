@@ -52,6 +52,32 @@ type DatabaseBackup struct {
 	// holding a server database password; backups resolve it from the
 	// secret store (S266). Empty means the caller supplies one.
 	PasswordSecret string
+	// MajorUpgrade says how an update that moves this database to another
+	// major version proceeds (ADR-070): dumprestore (the default for
+	// postgres, mariadb and mysql) or refuse, for databases whose data an
+	// engine dump cannot carry (Immich's vector extensions).
+	MajorUpgrade MajorUpgradeMode
+}
+
+// MajorUpgradeMode selects what an update does when the database's major
+// version changes.
+type MajorUpgradeMode string
+
+const (
+	// MajorUpgradeDumpRestore dumps, starts the new major on an empty data
+	// directory and restores the dump (the default for server engines).
+	MajorUpgradeDumpRestore MajorUpgradeMode = "dumprestore"
+	// MajorUpgradeRefuse keeps S559's refusal for this database.
+	MajorUpgradeRefuse MajorUpgradeMode = "refuse"
+)
+
+// SupportsMajorUpgrade reports whether updates may move this database to
+// another major version by dump and restore.
+func (d DatabaseBackup) SupportsMajorUpgrade() bool {
+	if !d.Kind.Server() {
+		return false
+	}
+	return d.MajorUpgrade == "" || d.MajorUpgrade == MajorUpgradeDumpRestore
 }
 
 // Validate checks the declaration against known services.
@@ -62,7 +88,13 @@ func (d DatabaseBackup) Validate(services map[string]bool) error {
 	if !d.Kind.Valid() {
 		return fmt.Errorf("catalog: database kind must be sqlite, postgres, mariadb or mysql")
 	}
+	if d.MajorUpgrade != "" && d.MajorUpgrade != MajorUpgradeDumpRestore && d.MajorUpgrade != MajorUpgradeRefuse {
+		return fmt.Errorf("catalog: database majorupgrade must be dumprestore or refuse")
+	}
 	if d.Kind == DatabaseSQLite {
+		if d.MajorUpgrade != "" {
+			return fmt.Errorf("catalog: sqlite takes no majorupgrade")
+		}
 		if d.Path == "" || d.Path[0] == '/' || d.Path == "." ||
 			strings.HasPrefix(d.Path, "../") || strings.Contains(d.Path, "/../") {
 			return fmt.Errorf("catalog: sqlite path must be relative and contained")

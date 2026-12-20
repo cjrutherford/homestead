@@ -720,6 +720,18 @@ export interface ServiceUpdate {
  * Where one service's update discovery came from: the registry asked,
  * whether it answered, and why not when it did not.
  */
+export interface DatabaseUpgrade {
+  Service: string;
+  Engine: string;
+  FromMajor: number;
+  ToMajor: number;
+  DataTarget: string;
+  DataDir: string;
+  DataBytes: number;
+  NeededBytes: number;
+  Dependents?: string[];
+}
+
 export interface ServiceProvenance {
   Service: string;
   Registry: string;
@@ -738,6 +750,8 @@ export interface UpdatePlan {
   Affected: string[];
   Warnings: string[];
   Provenance?: ServiceProvenance[];
+  /** Database major upgrades by dump and restore (ADR-070). */
+  DatabaseUpgrades?: DatabaseUpgrade[];
 }
 
 /** GET /api/v1/updates — one row of the review list. */

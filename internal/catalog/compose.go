@@ -11,6 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 	"homestead/internal/accel"
 	"homestead/internal/docker"
+	"homestead/internal/imageref"
 )
 
 // PortMapping publishes one container port on a host port. Host ports
@@ -583,6 +584,11 @@ func serviceSecretWiring(manifest Manifest, service string) (map[string]string, 
 			}
 		}
 	}
+	if value, ok := PostgresDataEnv(manifest, service); ok {
+		if _, set := env["PGDATA"]; !set {
+			env["PGDATA"] = value
+		}
+	}
 	var secrets []composeSecretRef
 	seen := map[string]bool{}
 	for _, decl := range manifest.Secrets {
@@ -660,4 +666,52 @@ func manifestService(manifest Manifest, name string) Service {
 		}
 	}
 	return Service{}
+}
+
+// postgresLegacyData is the data mount the older postgres images expect.
+const postgresLegacyData = "/var/lib/postgresql/data"
+
+// PostgresDataEnv returns the PGDATA value a postgres database service
+// needs (ADR-070). Official postgres images from 18 on default PGDATA to
+// /var/lib/postgresql/<major>/docker and refuse to start when
+// /var/lib/postgresql/data is a mount, even an empty one. A service that
+// keeps its data mount at /var/lib/postgresql/data therefore sets PGDATA
+// there explicitly once its image is 18 or newer. ok is false for every
+// other service.
+func PostgresDataEnv(manifest Manifest, service string) (string, bool) {
+	if manifest.Database == nil || manifest.Database.Kind != DatabasePostgres || manifest.Database.Service != service {
+		return "", false
+	}
+	for _, svc := range manifest.Services {
+		if svc.Name != service {
+			continue
+		}
+		if !PostgresNeedsPGDATA(svc.Image) {
+			return "", false
+		}
+		for _, data := range svc.Data {
+			if !data.Ephemeral && data.Target == postgresLegacyData {
+				return postgresLegacyData, true
+			}
+		}
+	}
+	return "", false
+}
+
+// PostgresNeedsPGDATA reports whether an image reference is a postgres
+// image of major 18 or newer (the first numeric component of its tag).
+func PostgresNeedsPGDATA(image string) bool {
+	ref, err := imageref.Parse(image)
+	if err != nil {
+		return false
+	}
+	digits := ""
+	for _, r := range ref.Tag {
+		if r < '0' || r > '9' {
+			break
+		}
+		digits += string(r)
+	}
+	major, err := strconv.Atoi(digits)
+	return err == nil && major >= 18
 }

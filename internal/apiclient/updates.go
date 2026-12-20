@@ -23,6 +23,22 @@ type UpdatePlan struct {
 	Affected   []string            `json:"Affected"`
 	Warnings   []string            `json:"Warnings"`
 	Provenance []ServiceProvenance `json:"Provenance"`
+	// DatabaseUpgrades are database major upgrades by dump and restore
+	// (ADR-070).
+	DatabaseUpgrades []DatabaseUpgrade `json:"DatabaseUpgrades"`
+}
+
+// DatabaseUpgrade is one database service moving to another major version.
+type DatabaseUpgrade struct {
+	Service     string   `json:"Service"`
+	Engine      string   `json:"Engine"`
+	FromMajor   int      `json:"FromMajor"`
+	ToMajor     int      `json:"ToMajor"`
+	DataTarget  string   `json:"DataTarget"`
+	DataDir     string   `json:"DataDir"`
+	DataBytes   int64    `json:"DataBytes"`
+	NeededBytes int64    `json:"NeededBytes"`
+	Dependents  []string `json:"Dependents"`
 }
 
 // ServiceProvenance records where one service's update discovery came

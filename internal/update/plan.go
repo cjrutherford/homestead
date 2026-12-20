@@ -38,6 +38,10 @@ type UpdatePlan struct {
 	// and whether it answered (S343). It explains a service that shows
 	// no registry update instead of letting silence read as current.
 	Provenance []ServiceProvenance
+	// DatabaseUpgrades lists the database services that move to another
+	// major version by dump and restore (ADR-070). Apply runs them as
+	// visible steps with rollback; a plan with entries forces Backup.
+	DatabaseUpgrades []DatabaseUpgrade
 }
 
 // ServiceProvenance is one service's registry story: the registry and
@@ -153,16 +157,24 @@ func planUpdate(manifest catalog.Manifest, running map[string]string, registry m
 		if current == target {
 			continue
 		}
+		upgrade := false
 		if isDatabase && databaseMajorChanges(current, target) {
-			return UpdatePlan{}, &RefusedError{Reason: fmt.Sprintf(
-				"%s: database major upgrade refused (%s -> %s); a database major upgrade needs a dump/restore or pg_upgrade path that Homestead does not do yet, and the new major cannot read the old data directory",
-				service.Name, tagOf(current), tagOf(target))}
+			entry, ok := planDatabaseUpgrade(manifest, service, current, target)
+			if !ok {
+				return UpdatePlan{}, &RefusedError{Reason: fmt.Sprintf(
+					"%s: database major upgrade refused (%s -> %s); a database major upgrade needs a dump/restore or pg_upgrade path that Homestead does not do yet, and the new major cannot read the old data directory",
+					service.Name, tagOf(current), tagOf(target))}
+			}
+			entry.Dependents = otherServices(manifest, service.Name)
+			plan.DatabaseUpgrades = append(plan.DatabaseUpgrades, entry)
+			plan.Warnings = append(plan.Warnings, entry.Warning())
+			upgrade = true
 		}
 		plan.Services = append(plan.Services, ServiceUpdate{
 			Service: service.Name, Current: current, Target: target, Source: source,
 			Digest: digestOf(target),
 		})
-		if majorBump(current, target) {
+		if !upgrade && majorBump(current, target) {
 			plan.Warnings = append(plan.Warnings,
 				fmt.Sprintf("%s jumps major versions (%s -> %s); expect migrations",
 					service.Name, tagOf(current), tagOf(target)))
@@ -172,6 +184,10 @@ func planUpdate(manifest catalog.Manifest, running map[string]string, registry m
 	if manifest.Database != nil || len(manifest.BackupPaths) > 0 {
 		plan.Backup = true
 		plan.BackupWhy = backupReason(manifest)
+	}
+	if len(plan.DatabaseUpgrades) > 0 {
+		plan.Backup = true
+		plan.BackupWhy = "database major upgrade needs a verified backup first"
 	}
 	for _, update := range plan.Services {
 		plan.Affected = append(plan.Affected, update.Service)

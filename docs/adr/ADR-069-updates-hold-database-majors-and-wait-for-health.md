@@ -5,7 +5,9 @@
 Accepted
 
 Decided by the owner on 2026-12-20, after the Shangri-La Authentik outage.
-Amends ADR-068 (update planning) and the update apply flow.
+Amends ADR-068 (update planning) and the update apply flow. The refusal of a
+database major change is amended by ADR-070, which upgrades supported
+databases by dump and restore.
 
 ## Context
 

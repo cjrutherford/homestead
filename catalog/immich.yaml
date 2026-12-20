@@ -138,6 +138,10 @@ database:
   database: immich
   username: immich
   passwordsecret: db_password
+  # ADR-070: the database image carries the vector extensions
+  # (VectorChord, pgvecto.rs) whose data a plain dump does not move between
+  # majors; Immich publishes its own upgrade steps, so updates refuse.
+  majorupgrade: refuse
 secrets:
 - name: db_password
   consumers:

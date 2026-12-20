@@ -65,6 +65,11 @@ func runUpdatesList(ctx context.Context, client *apiclient.Client, stdout, stder
 		for _, warning := range row.Plan.Warnings {
 			fmt.Fprintf(stdout, "  warning: %s\n", warning)
 		}
+		for _, up := range row.Plan.DatabaseUpgrades {
+			if up.DataDir != "" {
+				fmt.Fprintf(stdout, "  database upgrade %s: data %s (%d bytes), needs %d bytes free\n", up.Service, up.DataDir, up.DataBytes, up.NeededBytes)
+			}
+		}
 		for _, gap := range row.Plan.Provenance {
 			if gap.Discovered || gap.Local {
 				continue

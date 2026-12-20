@@ -126,3 +126,4 @@ Conformance is checked automatically by `tests/test_s001_adr_framework.py`.
 | ADR-067 | Tamper-Evident Audit Log With a Backup Copy | Accepted |
 | ADR-068 | Catalog Images Pinned by Digest | Accepted |
 | ADR-069 | Updates Hold Database Majors and Wait for Health | Accepted |
+| ADR-070 | Database Major Upgrades by Dump and Restore | Accepted |

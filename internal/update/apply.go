@@ -52,6 +52,13 @@ type UpdateRequest struct {
 	// pins on disk change and settle (a successful up, or a rollback), so
 	// the drift scan does not report Homestead's own rewrite as an edit.
 	Store *store.Store
+	// Upgrades are the database major upgrades the plan carries (ADR-070).
+	// Manifest and DatabasePassword are required with them; Audit, when
+	// set, receives one entry per finished or rolled back upgrade.
+	Upgrades         []DatabaseUpgrade
+	Manifest         *catalog.Manifest
+	DatabasePassword func() (string, error)
+	Audit            func(action string, ok bool, detail string)
 }
 
 // Validate checks update shape: named package and directory, at
@@ -72,6 +79,17 @@ func (r UpdateRequest) Validate() error {
 		}
 		if r.Moves[i].Current == r.Moves[i].Target {
 			return fmt.Errorf("update: move #%d goes nowhere", i)
+		}
+	}
+	if len(r.Upgrades) > 1 {
+		return fmt.Errorf("update: more than one database major upgrade in a plan")
+	}
+	if len(r.Upgrades) == 1 {
+		if r.Manifest == nil || r.Manifest.Database == nil || r.DatabasePassword == nil {
+			return fmt.Errorf("update: a database major upgrade needs the manifest and the database password")
+		}
+		if r.Backup == nil {
+			return fmt.Errorf("update: a database major upgrade needs a backup first")
 		}
 	}
 	return nil
@@ -262,6 +280,23 @@ func UpdateDefinition(req UpdateRequest) (operation.Definition, error) {
 		return operation.Definition{}, err
 	}
 	def := operation.Definition{Type: "app.update"}
+	var upgrade *upgradeState
+	var upgradeRun []operation.StepDef
+	if len(req.Upgrades) == 1 {
+		up := req.Upgrades[0]
+		upgrade = &upgradeState{
+			req: req, up: up, manifest: *req.Manifest,
+		}
+		now := nowFunc()
+		if up.DataDir != "" {
+			upgrade.oldDir = retainedName(up.DataDir, up.Engine, up.FromMajor, now)
+			upgrade.stageDir = filepath.Join(filepath.Dir(up.DataDir), stagingDirName,
+				fmt.Sprintf("%s-%s-%s", req.Package, up.Service, now.UTC().Format("20060102150405")))
+		}
+		var preflight []operation.StepDef
+		preflight, upgradeRun = upgradeSteps(req, upgrade)
+		def.Steps = append(def.Steps, preflight...)
+	}
 	if req.Backup != nil {
 		def.Steps = append(def.Steps, operation.StepDef{
 			Name: "backup",
@@ -281,6 +316,10 @@ func UpdateDefinition(req UpdateRequest) (operation.Definition, error) {
 				return err
 			},
 		})
+	}
+	if upgrade != nil {
+		def.Steps = append(def.Steps, upgradeRun...)
+		return def, nil
 	}
 	def.Steps = append(def.Steps, operation.StepDef{
 		Name: "rewrite",

@@ -181,6 +181,7 @@ func planPackage(catalogDir string, client *docker.Client, r *http.Request, name
 	if err != nil {
 		return catalog.Manifest{}, update.UpdatePlan{}, false, err
 	}
+	plan.ResolveDatabaseData(docker.DirFor(name))
 	return manifest, plan, len(running) > 0, nil
 }
 
@@ -474,6 +475,25 @@ func handleUpdatesApply(st *store.Store, catalogDir string, client *docker.Clien
 			Package: name, StackDir: docker.DirFor(name), Store: st,
 		}
 		req.Moves = append(req.Moves, plan.Services...)
+		if len(plan.DatabaseUpgrades) > 0 {
+			actor := operatorActor(r)
+			dbPassword := body.DBPassword
+			req.Upgrades = plan.DatabaseUpgrades
+			req.Manifest = &manifest
+			req.DatabasePassword = func() (string, error) {
+				if dbPassword != "" {
+					return dbPassword, nil
+				}
+				return databasePassword(secrets, manifest)
+			}
+			req.Audit = func(action string, ok bool, detail string) {
+				outcome := audit.OutcomeOK
+				if !ok {
+					outcome = audit.OutcomeError
+				}
+				_, _ = audit.New(st).Record(audit.Entry{Actor: actor, Action: action, Outcome: outcome, Detail: detail})
+			}
+		}
 		var backupNote string
 		if body.Backup && manifest.Stateless() {
 			// A pre-update backup of a stateless package is skipped, with a
