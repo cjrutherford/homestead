@@ -25,7 +25,7 @@ import (
 const DBFileName = "homestead.db"
 
 // CurrentVersion is the latest schema version. Each new migration bumps it.
-const CurrentVersion = 64
+const CurrentVersion = 65
 
 // DefaultPath returns the production database path. The parent directory is
 // provisioned by S012 (layout.Ensure / provision-layout.sh); Open does not
@@ -1168,6 +1168,27 @@ CREATE TABLE IF NOT EXISTS audit_copy_state (
 	last_error TEXT NOT NULL DEFAULT ''
 );`,
 		after: chainExistingAudit,
+	},
+	{
+		// S563 (ADR-070): the old data directory a database major upgrade
+		// keeps is recorded with its expiry so the daemon removes it after
+		// 14 days. removed_at is set when the directory is gone.
+		version: 65,
+		name:    "retained database data",
+		sql: `CREATE TABLE IF NOT EXISTS retained_database_data (
+	id INTEGER PRIMARY KEY,
+	package TEXT NOT NULL,
+	service TEXT NOT NULL,
+	engine TEXT NOT NULL,
+	old_major INTEGER NOT NULL,
+	new_major INTEGER NOT NULL,
+	data_dir TEXT NOT NULL,
+	path TEXT NOT NULL UNIQUE,
+	size_bytes INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL,
+	expires_at TEXT NOT NULL,
+	removed_at TEXT
+);`,
 	},
 }
 

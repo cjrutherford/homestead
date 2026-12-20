@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -401,7 +402,29 @@ func (s *upgradeState) finish() error {
 	}
 	s.audit("update.database.upgrade", true, fmt.Sprintf("%s/%s %s %d -> %d by dump and restore; old data kept at %s",
 		s.req.Package, s.up.Service, s.up.Engine, s.up.FromMajor, s.up.ToMajor, s.oldDir))
+	s.recordRetained()
 	return nil
+}
+
+// recordRetained notes the kept directory so it is removed after
+// RetainedKeep. A failure is logged and audited, never fails the upgrade:
+// the directory is then kept until the owner removes it.
+func (s *upgradeState) recordRetained() {
+	if s.req.Store == nil {
+		return
+	}
+	now := nowFunc()
+	err := RecordRetained(s.req.Store, Retained{
+		Package: s.req.Package, Service: s.up.Service, Engine: s.up.Engine,
+		OldMajor: s.up.FromMajor, NewMajor: s.up.ToMajor,
+		DataDir: s.up.DataDir, Path: s.oldDir, SizeBytes: s.up.DataBytes,
+		CreatedAt: now, ExpiresAt: now.Add(RetainedKeep),
+	})
+	if err != nil {
+		log.Printf("update: %v", err)
+		s.audit("update.database.retained.record", false, fmt.Sprintf("%s/%s: %v; %s will not be removed automatically",
+			s.req.Package, s.up.Service, err, s.oldDir))
+	}
 }
 
 func (s *upgradeState) audit(action string, ok bool, detail string) {

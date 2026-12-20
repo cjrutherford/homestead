@@ -66,7 +66,12 @@ reversibly.
   undone and where the old data is), and the dump file, which is kept on
   failure.
 - Retention. The old data directory is kept 14 days and removed automatically;
-  that removal is S563. Until then nothing deletes it.
+  S563 records each retained directory in SQLite (`retained_database_data`)
+  and a daily daemon job (`retained-data:expire`) removes it once expired,
+  only when the path is recorded, a real directory (never a symlink), named
+  like a retained directory of its own data directory and a sibling of it;
+  each removal or refusal is audited (`update.database.retained.removed` /
+  `.refused`). Doctor lists the kept directories and their removal dates.
 - Postgres 18 and newer. The official images default PGDATA to
   `/var/lib/postgresql/<major>/docker` and refuse to start, even on an empty
   directory, when `/var/lib/postgresql/data` is a mount. Verified with
