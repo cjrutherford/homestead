@@ -554,7 +554,7 @@ func (a *appSetup) begin(ctx context.Context, app string) error {
 // audits it as app.setup with the install and the approved digests.
 // a.mu is held. token is an Authentik API token for this run only.
 func (a *appSetup) launch(ctx context.Context, rec *setupRecord, token string) (int64, error) {
-	def := operation.Definition{Type: "app.setup"}
+	def := operation.Definition{Type: "app.setup", App: rec.App}
 	app := rec.App
 	for _, step := range rec.Steps {
 		if step.State == stepDone || step.State == stepSkipped {

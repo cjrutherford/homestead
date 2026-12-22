@@ -44,6 +44,7 @@ Global options: `--server URL` (the daemon address, default `http://127.0.0.1:80
 
 | Command | What it does | Dashboard page |
 |---|---|---|
+| `homesteadctl alerts` | Your alerts and recent outages; turn one app on or off; `--person` for someone else | Apps page and People, Alerts |
 | `homesteadctl monitoring` | State of every monitor; turn the automatic ones on or off | Monitoring |
 
 ## Storage, backups and updates

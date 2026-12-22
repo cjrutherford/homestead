@@ -360,7 +360,7 @@ func RestoreDefinition(st *store.Store, stack, dir, project string) (operation.D
 	if project == "" {
 		return operation.Definition{}, fmt.Errorf("catalog: restore needs a project")
 	}
-	def := operation.Definition{Type: "catalog.restore"}
+	def := operation.Definition{Type: "catalog.restore", App: stack}
 	def.Steps = append(def.Steps, operation.StepDef{
 		Name: "restore-files",
 		Run: func(ctx context.Context) error {

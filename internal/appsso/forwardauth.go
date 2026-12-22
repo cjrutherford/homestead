@@ -569,7 +569,7 @@ func forwardDefinition(rt Runtime, plan Plan, m catalog.Manifest, dashboard sso.
 		rt.audit(actor, "app.sign-in.login", "ok", m.Name+": the app's own login is off behind the gate")
 		return nil
 	}}
-	def := operation.Definition{Type: "app.sign-in"}
+	def := operation.Definition{Type: "app.sign-in", App: m.Name}
 	if !plan.Enabled {
 		// Never a window where the app trusts a header the edge no longer
 		// strips: the trust settings go first, then the gate, then

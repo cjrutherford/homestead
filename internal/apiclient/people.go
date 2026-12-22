@@ -205,16 +205,7 @@ func (c *Client) GrantPersonApp(ctx context.Context, id int64, app string, admin
 	if admin {
 		path += "/admin"
 	}
-	raw, err := json.Marshal(map[string]any{"confirm": true})
-	if err != nil {
-		return PersonResult{}, fmt.Errorf("api: encode: %w", err)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.base+path, bytes.NewReader(raw))
-	if err != nil {
-		return PersonResult{}, fmt.Errorf("api: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	err = c.roundTrip(req, http.StatusOK, &out)
+	err := c.putJSON(ctx, path, map[string]any{"confirm": true}, &out)
 	return out, err
 }
 
@@ -239,4 +230,18 @@ func withConfirm(v any) map[string]any {
 	_ = json.Unmarshal(raw, &m)
 	m["confirm"] = true
 	return m
+}
+
+// putJSON sends body with PUT and decodes the answer.
+func (c *Client) putJSON(ctx context.Context, path string, body, out any) error {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return fmt.Errorf("api: encode: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.base+path, bytes.NewReader(raw))
+	if err != nil {
+		return fmt.Errorf("api: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	return c.roundTrip(req, http.StatusOK, out)
 }

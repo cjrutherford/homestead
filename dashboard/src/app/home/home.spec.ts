@@ -92,6 +92,16 @@ describe('Home (S339)', () => {
     http.verify();
     expect(fixture.componentInstance).toBeTruthy();
   });
+
+  it('loads the alert choices only when the user opens them (S568)', async () => {
+    const fixture = open({ role: 'person', display_name: 'Sam' }, APPS);
+    const el = await settled(fixture);
+    http.verify();
+    Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Alerts')!.click();
+    fixture.detectChanges();
+    http.expectOne('/api/v1/me/alerts').flush({ monitoring: true, choices: [], recent: [] });
+    expect(el.querySelector('app-dialog')).not.toBeNull();
+  });
 });
 
 describe('the shell for a person (S339)', () => {

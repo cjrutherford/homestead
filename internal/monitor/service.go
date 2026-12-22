@@ -28,6 +28,8 @@ type Service struct {
 	Installed func() (bool, error)
 	Run       Runner
 	Now       func() time.Time
+	// Saved runs after new states are stored; alerts are raised there.
+	Saved func() error
 
 	mu sync.Mutex // one run at a time
 }
@@ -331,7 +333,13 @@ func (s *Service) save(a answer, monitors []kumaMonitor) error {
 			return fmt.Errorf("monitor: save states: %w", err)
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("monitor: save: %w", err)
+	}
+	if s.Saved != nil {
+		return s.Saved()
+	}
+	return nil
 }
 
 func (s *Service) stamp() string { return s.Now().UTC().Format(time.RFC3339) }

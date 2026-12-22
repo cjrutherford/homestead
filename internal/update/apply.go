@@ -279,7 +279,7 @@ func UpdateDefinition(req UpdateRequest) (operation.Definition, error) {
 	if err := req.Validate(); err != nil {
 		return operation.Definition{}, err
 	}
-	def := operation.Definition{Type: "app.update"}
+	def := operation.Definition{Type: "app.update", App: req.Package}
 	var upgrade *upgradeState
 	var upgradeRun []operation.StepDef
 	if len(req.Upgrades) == 1 {

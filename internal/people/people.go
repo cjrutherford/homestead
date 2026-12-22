@@ -463,7 +463,11 @@ func (s *Service) setGrant(id int64, app, role string) error {
 }
 
 func (s *Service) dropGrant(id int64, app string) error {
-	_, err := s.DB.Exec(`DELETE FROM people_grants WHERE person_id = ? AND app = ?`, id, app)
+	if _, err := s.DB.Exec(`DELETE FROM people_grants WHERE person_id = ? AND app = ?`, id, app); err != nil {
+		return err
+	}
+	// Getting the app back later must not quietly turn its alerts on again.
+	_, err := s.DB.Exec(`DELETE FROM alert_choices WHERE person_id = ? AND subject = ?`, id, app)
 	return err
 }
 
@@ -1111,6 +1115,9 @@ func (s *Service) release(ctx context.Context, api *sso.API, p Person, acct sso.
 func (s *Service) forget(id int64) error {
 	s.endSessions(id)
 	if _, err := s.DB.Exec(`DELETE FROM people_grants WHERE person_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := s.DB.Exec(`DELETE FROM alert_choices WHERE person_id = ?`, id); err != nil {
 		return err
 	}
 	_, err := s.DB.Exec(`DELETE FROM people WHERE id = ?`, id)

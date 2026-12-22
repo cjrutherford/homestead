@@ -6,6 +6,7 @@
     </div>
     <nav class="home-actions" aria-label="Account">
       <a class="button guide-link" href="/guide/">Guide</a>
+      <button type="button" class="button" (click)="alertsOpen.set(true)">Alerts</button>
       @if (isOwner()) {
         <a class="button" routerLink="/admin">Administration</a>
       }
@@ -47,4 +48,13 @@
       }
     </app-loading>
   </section>
+
+  @if (alertsOpen()) {
+    <app-dialog heading="Alerts" (dismissed)="alertsOpen.set(false)">
+      <app-alert-choices />
+      <div class="dialog-actions">
+        <button type="button" class="primary" (click)="alertsOpen.set(false)">Done</button>
+      </div>
+    </app-dialog>
+  }
 </div>

@@ -1693,6 +1693,28 @@ export interface MonitoringStatus {
   monitors: MonitorState[];
 }
 
+/** One app or monitor and whether its alerts are on. */
+export interface AlertChoice {
+  subject: string;
+  title: string;
+  on: boolean;
+}
+
+export interface AlertEvent {
+  subject: string;
+  title: string;
+  /** unreachable: the app runs, but its public address does not answer. */
+  state: 'up' | 'down' | 'unreachable';
+  at: string;
+}
+
+/** What one person can choose, and their alerts of the last week. */
+export interface AlertsView {
+  monitoring: boolean;
+  choices: AlertChoice[];
+  recent: AlertEvent[];
+}
+
 /** POST /api/v1/monitoring/plan — what turning the monitors on or off changes. */
 export interface MonitoringPlan {
   enabled: boolean;
@@ -1742,6 +1764,10 @@ export interface LoginSession {
   token: string;
   csrf_token?: string;
   expires_at: string;
+}
+
+function alertsPath(person: number): string {
+  return person === 0 ? '/api/v1/me/alerts' : `/api/v1/people/${person}/alerts`;
 }
 
 /**
@@ -2497,6 +2523,16 @@ export class ApiService {
   /** Approves a reviewed monitoring plan by its digest; 409 when it changed. */
   monitoringApply(enabled: boolean, digest: string): Observable<MonitoringStatus> {
     return this.http.post<MonitoringStatus>('/api/v1/monitoring/apply', { enabled, digest });
+  }
+
+  /** Alert choices and recent alerts; person 0 is the signed-in user (S568). */
+  alerts(person: number): Observable<AlertsView> {
+    return this.http.get<AlertsView>(alertsPath(person));
+  }
+
+  /** Turns one app's alerts on or off; the last change wins. */
+  setAlert(person: number, subject: string, on: boolean): Observable<AlertsView> {
+    return this.http.put<AlertsView>(alertsPath(person), { subject, on });
   }
 
   operation(id: number): Observable<OperationState> {

@@ -25,7 +25,7 @@ import (
 const DBFileName = "homestead.db"
 
 // CurrentVersion is the latest schema version. Each new migration bumps it.
-const CurrentVersion = 66
+const CurrentVersion = 67
 
 // DefaultPath returns the production database path. The parent directory is
 // provisioned by S012 (layout.Ensure / provision-layout.sh); Open does not
@@ -1215,6 +1215,36 @@ CREATE TABLE IF NOT EXISTS monitor_states (
 	status TEXT NOT NULL,
 	message TEXT NOT NULL DEFAULT '',
 	since TEXT NOT NULL
+);`,
+	},
+	{
+		// S568: alerts (ADR-071 sections 2 and 4). operations.app is the
+		// package an operation changes, or * for all of them. alert_states is
+		// what was last told about each subject; alert_choices is one person's
+		// switch for one subject, with person 0 for the owner.
+		version: 67,
+		name:    "alerts",
+		sql: `ALTER TABLE operations ADD COLUMN app TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS operations_app ON operations (app) WHERE app != '';
+CREATE TABLE IF NOT EXISTS alert_states (
+	subject TEXT PRIMARY KEY,
+	title TEXT NOT NULL,
+	told TEXT NOT NULL,
+	seen TEXT NOT NULL DEFAULT '',
+	seen_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS alert_events (
+	id INTEGER PRIMARY KEY,
+	subject TEXT NOT NULL,
+	title TEXT NOT NULL,
+	state TEXT NOT NULL,
+	at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS alert_choices (
+	person_id INTEGER NOT NULL,
+	subject TEXT NOT NULL,
+	enabled INTEGER NOT NULL,
+	PRIMARY KEY (person_id, subject)
 );`,
 	},
 }

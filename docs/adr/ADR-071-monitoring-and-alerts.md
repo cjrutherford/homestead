@@ -63,11 +63,12 @@ says so, so a Kuma update never silences alerts.
   owner's changes to interval, retries and pause are kept.
 - Per app: one HTTP monitor on the edge upstream, and one on the public
   address if it is published. Plus the dashboard and Authentik.
-- An app is down after three failed checks a minute apart.
+- An app is down after three failed checks a minute apart, and an alert is
+  raised when two runs of the daemon in a row see the new state (S568).
 - Installing, publishing, unpublishing and removing apps updates the set on
   the next run.
 - While a Homestead operation changes an app, its alerts are held. They are
-  sent if the app is still down when the operation ends.
+  sent if the app is still down two minutes after the operation ends.
 
 ### 3. Containers and server health
 
@@ -89,7 +90,9 @@ Docker socket, which would be close to root on the host.
   them on or off for a person within the same limit. The last change wins.
 - Access is checked again at the moment of sending, so losing an app or being
   disabled ends its alerts.
-- An alert to a person has the app's title, down or back up, and the time. It
+- An alert to a person has the app's title, the time, and one of: down, not
+  reachable from outside the home (the app runs, its public address does not
+  answer), or back up. It
   never has the target address, the error text or a container name.
 
 ### 5. Delivery

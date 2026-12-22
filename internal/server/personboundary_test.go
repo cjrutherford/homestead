@@ -3,8 +3,10 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"homestead/internal/alerts"
 	"homestead/internal/auth"
 )
 
@@ -26,7 +28,7 @@ func TestPersonSessionReachesOnlyItsAllowlist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	allowed := map[string]bool{"GET /api/v1/me": true, "GET /api/v1/me/apps": true, "GET /guide/": true, "DELETE /api/v1/sessions": true}
+	allowed := map[string]bool{"GET /api/v1/me": true, "GET /api/v1/me/apps": true, "GET /api/v1/me/alerts": true, "PUT /api/v1/me/alerts": true, "GET /guide/": true, "DELETE /api/v1/sessions": true}
 	hdr := func(r *http.Request) {
 		r.Header.Set("Authorization", "Bearer "+sess.Token)
 	}
@@ -93,5 +95,66 @@ func TestPersonSessionIsNeverTheOwner(t *testing.T) {
 	_ = a.st.DB().QueryRow(`SELECT identity_id FROM sessions WHERE person_id = 7`).Scan(&identity)
 	if identity != nil {
 		t.Fatalf("person session has identity %d", *identity)
+	}
+}
+
+// S568: a person sees and changes only their own alerts, and only for apps
+// they can open. The owner works within the same limit.
+func TestAlertChoicesPerPerson(t *testing.T) {
+	a := newEnforcedApp(t)
+	owner := bearer(a.setupToken(t))
+	a.addPerson(t, 7, "active")
+	for _, q := range []string{
+		`INSERT INTO people_grants (person_id, app, role) VALUES (7, 'immich', 'user')`,
+		`INSERT INTO monitoring (id, enabled) VALUES (1, 1)`,
+		`INSERT INTO alert_states (subject, title, told) VALUES ('immich', 'Immich', 'up'), ('memos', 'Memos', 'up')`,
+		`INSERT INTO alert_events (subject, title, state, at) VALUES ('immich', 'Immich', 'down', '2999-01-01T00:00:00Z'), ('memos', 'Memos', 'down', '2999-01-01T00:00:00Z')`,
+	} {
+		if _, err := a.st.DB().Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sess, err := a.app.Auth.MintPersonSession(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asPerson := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+sess.Token) }
+	view := func(rec *httptest.ResponseRecorder) alerts.View {
+		t.Helper()
+		var v alerts.View
+		if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil || rec.Code != 200 {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+		return v
+	}
+	v := view(a.do("GET", "/api/v1/me/alerts", "", asPerson))
+	if !v.Monitoring || len(v.Choices) != 1 || v.Choices[0].Subject != "immich" || v.Choices[0].On || len(v.Recent) != 0 {
+		t.Fatalf("person's first view: %+v", v)
+	}
+	v = view(a.do("PUT", "/api/v1/me/alerts", `{"subject":"immich","on":true}`, asPerson))
+	if !v.Choices[0].On || len(v.Recent) != 1 || v.Recent[0].Subject != "immich" {
+		t.Fatalf("after turning on: %+v", v)
+	}
+	for body, want := range map[string]int{
+		`{"subject":"memos","on":true}`: 422, `{"subject":"nothing","on":true}`: 404, `{"subject":"immich"}`: 400,
+	} {
+		if rec := a.do("PUT", "/api/v1/me/alerts", body, asPerson); rec.Code != want {
+			t.Errorf("%s = %d, want %d", body, rec.Code, want)
+		}
+	}
+	// The owner turns it off for them; the person's view follows.
+	if v = view(a.do("PUT", "/api/v1/people/7/alerts", `{"subject":"immich","on":false}`, owner)); v.Choices[0].On {
+		t.Fatalf("owner's change: %+v", v)
+	}
+	if v = view(a.do("GET", "/api/v1/me/alerts", "", asPerson)); v.Choices[0].On {
+		t.Fatalf("person after the owner's change: %+v", v)
+	}
+	if v = view(a.do("GET", "/api/v1/me/alerts", "", owner)); len(v.Choices) != 2 || !v.Choices[0].On || len(v.Recent) != 2 {
+		t.Fatalf("the owner starts with everything on: %+v", v)
+	}
+	for _, id := range []string{"0", "99", "x"} {
+		if rec := a.do("GET", "/api/v1/people/"+id+"/alerts", "", owner); rec.Code != 404 {
+			t.Errorf("person %s = %d, want 404", id, rec.Code)
+		}
 	}
 }

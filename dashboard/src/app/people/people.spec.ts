@@ -56,6 +56,16 @@ describe('People', () => {
     expect(text()).toContain('Sharing for gone in tasks is not removed yet.');
   });
 
+  it('opens one person\'s alerts, and not for a missing account (S568)', () => {
+    start();
+    const buttons = Array.from(el().querySelectorAll('button')).filter((b) => b.textContent?.trim() === 'Alerts');
+    expect(buttons.map((b) => b.disabled)).toEqual([false, false, true]);
+    buttons[0].click();
+    fixture.detectChanges();
+    http.expectOne('/api/v1/people/4/alerts').flush({ monitoring: true, choices: [], recent: [] });
+    expect(text()).toContain('Alerts for Sam Lee');
+  });
+
   it('adopts an unmanaged account after one click, with confirm', () => {
     start();
     button('Adopt')!.click();

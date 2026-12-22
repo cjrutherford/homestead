@@ -1,0 +1,36 @@
+@if (problem(); as p) {
+  @if (view()) {
+    <app-state-message kind="error" [headline]="p" />
+  } @else {
+    <app-state-message kind="error" [headline]="p" actionLabel="Try again" (action)="load()" />
+  }
+}
+<app-loading [loading]="!view() && !problem()" shape="list">
+  @if (view(); as v) {
+    @if (!v.monitoring) {
+      <p>Homestead is not checking the apps yet, so there are no alerts. The owner turns this on under Administration, Monitoring.</p>
+    }
+    @if (v.choices.length) {
+      <fieldset class="field">
+        <legend>{{ name() ? 'Alert ' + name() + ' when these stop working' : 'Alert me when these stop working' }}</legend>
+        @for (choice of v.choices; track choice.subject) {
+          <label>
+            <input #box type="checkbox" [checked]="choice.on" [disabled]="busy()" (change)="set(choice, box)" />
+            {{ choice.title }}
+          </label>
+        }
+      </fieldset>
+      <p class="hint">Changes are saved at once. There is also an alert when the app works again.</p>
+    } @else if (v.monitoring) {
+      <p>{{ name() ? name() + ' cannot open any app that is checked.' : 'None of your apps are checked yet.' }}</p>
+    }
+    @if (v.recent.length) {
+      <h3>Last 7 days</h3>
+      <ul class="alert-list">
+        @for (e of v.recent; track $index) {
+          <li>{{ e.title }} {{ words(e) }}, {{ e.at | date: 'medium' }}</li>
+        }
+      </ul>
+    }
+  }
+</app-loading>

@@ -154,6 +154,9 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 	srv.MountAppReach(st, names, local, c.CatalogDir)
 	monitoring := NewMonitoring(st, c.CatalogDir)
 	srv.MountMonitoring(st, monitoring)
+	alerting := srv.NewAlerts(st)
+	monitoring.Saved = alerting.Run
+	srv.MountAlerts(st, alerting)
 	srv.MountDoctor(
 		func() []doctor.Check { return []doctor.Check{driftDoctorCheck(st, time.Now)()} },
 		certDoctorChecks(st, issuing, time.Now),

@@ -23,6 +23,7 @@ request field), `cli-only` (the owner's exceptions above).
 | `admin.go` | `--print-token` | login | (none) | n/a (`cli-only`) |
 | `admin.go` | `--token` | any | Authorization header | n/a (`session`) |
 | `admin.go` | `--username` | setup, login | username | `username` |
+| `alerts.go` | `--person` | alerts | path id | `person` |
 | `apppublic.go` | `--digest` | apps public apply | digest | n/a (`plan-digest`) |
 | `apppublic.go` | `--follow` | apps public apply | (none) | n/a (`output`) |
 | `apppublic.go` | `--hostname` | apps public plan/apply | hostname | `hostname` |
