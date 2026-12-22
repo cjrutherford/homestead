@@ -56,7 +56,7 @@ func applyEnv(t *testing.T) (*platformEnv, *routeSystemd, string) {
 
 func TestPlatformApplyRouteAndClear(t *testing.T) {
 	e, sd, bin := applyEnv(t)
-	body := e.release("0.1.0", 2)
+	body := e.release("99.0.0", 2)
 	apply := func() (int, string) {
 		raw, _ := json.Marshal(platformApplyBody{Component: "homestead-server", Artifact: body.Artifact,
 			Checksums: body.Checksums, Signature: body.Signature})
@@ -94,7 +94,7 @@ func TestPlatformApplyRouteAndClear(t *testing.T) {
 		t.Fatalf("concurrent apply = %d", code)
 	}
 	view := e.planView()
-	if view.Pending == nil || view.Pending.ToVersion != "0.1.0" {
+	if view.Pending == nil || view.Pending.ToVersion != "99.0.0" {
 		t.Fatalf("pending = %+v", view.Pending)
 	}
 	// Doctor: fresh marker is fine; an old one warns.
