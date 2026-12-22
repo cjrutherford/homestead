@@ -10,10 +10,10 @@ def read(path):
 
 
 class S449SingleOriginRedirectTest(unittest.TestCase):
-    def test_only_the_four_single_origin_apps_are_marked(self):
+    def test_only_the_single_origin_apps_are_marked(self):
         marked = sorted(p.stem for p in (ROOT / "catalog").glob("*.yaml")
                         if "\nsingle_origin_sign_in: true" in "\n" + p.read_text(encoding="utf-8"))
-        assert marked == ["actual-budget", "calibre-web-automated", "gitea", "mealie"]
+        assert marked == ["actual-budget", "bookstack", "calibre-web-automated", "gitea", "mealie"]
 
     def test_adr_amends_047_and_is_indexed(self):
         assert "## Amended by ADR-060" in read("docs/adr/ADR-047-published-apps-sign-in-at-authentiks-public-address.md")
