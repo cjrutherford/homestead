@@ -8,7 +8,7 @@ they get alerts for. The owner can set this for each person too.
 
 ## Changes
 - `internal/alerts` runs after each saved monitoring run. A new state counts
-  when two runs in a row see it. States: down, unreachable (the app runs but
+  when two runs in a row see it; a pause between them starts over. States: down, unreachable (the app runs but
   its public address does not answer) and up. Events are kept for 30 days;
   the last 7 days are shown.
 - Operations now record the app they change (`operations.app`, migration 67).

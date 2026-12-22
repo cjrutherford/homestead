@@ -123,6 +123,26 @@ func TestABlinkIsNotAnAlert(t *testing.T) {
 	f.want("a later blink starts over")
 }
 
+func TestAPauseStartsTheCountOver(t *testing.T) {
+	f := newFixture(t)
+	for _, between := range []string{"paused", "maintenance", "checking"} {
+		f.set("app:immich", "up")
+		f.want("up before " + between)
+		f.set("app:immich", "down")
+		f.want("down once before " + between)
+		f.set("app:immich", between)
+		f.want(between)
+		f.set("app:immich", "down")
+		f.want("down once after " + between)
+	}
+	f.want("down twice in a row", "immich=down")
+	f.set("app:immich", "paused")
+	f.want("paused")
+	f.set("app:immich", "up")
+	f.want("up once")
+	f.want("still told after the pause", "immich=up")
+}
+
 func TestAlertsWaitForAnOperation(t *testing.T) {
 	f := newFixture(t)
 	f.set("app:immich", "up", "app:memos", "up")

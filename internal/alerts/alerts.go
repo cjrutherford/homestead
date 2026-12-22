@@ -201,8 +201,9 @@ func (s *Service) Run() error {
 		st.title = r.title
 		cond := r.condition()
 		switch {
-		case cond == "":
-		case cond == st.told:
+		case cond == "", cond == st.told:
+			// Paused, in maintenance or checking also ends the row: what was seen
+			// before it does not confirm what is seen after it.
 			st.seen, st.seenAt = "", ""
 		case cond != st.seen:
 			st.seen, st.seenAt = cond, stamp
