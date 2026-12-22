@@ -112,7 +112,12 @@ addresses.
   Messages are encrypted for the browser, so its push service sees only when
   one is sent, not its text (S569).
 - **Email.** The owner enters one SMTP server. The password is sealed and TLS
-  is required. People without an address cannot turn it on.
+  is required. People without an address cannot turn it on. Homestead signs in
+  before it saves the server, and asks for the password again when the server
+  or the account changes, so a stored password never goes to another host. A
+  person's alerts go to the address the owner keeps for them, read when the
+  message is sent; the owner enters their own. The mail provider can read the
+  text, which is why it holds only titles, states and times (S571).
 - **ntfy.** A catalog package with sign-in required and one read-only topic
   per person. It is local until the owner publishes it through the normal
   previewed plan. Instant delivery on iPhones relays a message ID, not the

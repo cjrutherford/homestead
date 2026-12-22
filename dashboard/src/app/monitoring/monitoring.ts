@@ -7,6 +7,7 @@ import { StateMessage } from '../state/state-message';
 import { Loading } from '../ui/loading';
 import { SessionService } from '../auth/session.service';
 import { ApprovedPlan, approvedPlan, Permit } from '../ui/permit';
+import { MailServerForm } from './mail-server';
 
 const STATUS_WORDS: Record<MonitorState['status'], string> = {
   up: 'Up',
@@ -25,7 +26,7 @@ const ACTION_WORDS: Record<MonitorAction['op'], string> = { add: 'Add', update: 
  * the owner approves.
  */
 @Component({
-  imports: [Loading, StateMessage, RouterLink, Permit, WhenPipe],
+  imports: [Loading, StateMessage, RouterLink, Permit, WhenPipe, MailServerForm],
   selector: 'app-monitoring',
   templateUrl: './monitoring.html',
 })

@@ -30,9 +30,10 @@ type AlertsView struct {
 	Devices    []AlertDevice `json:"devices"`
 }
 
-// AlertDevice is one browser that gets the alerts (S569).
+// AlertDevice is one browser or email address that gets the alerts (S569, S571).
 type AlertDevice struct {
 	ID        int64      `json:"id"`
+	Kind      string     `json:"kind"`
 	Name      string     `json:"name"`
 	CreatedAt time.Time  `json:"created_at"`
 	FailedAt  *time.Time `json:"failed_at"`
@@ -69,7 +70,7 @@ func (c *Client) SetAlert(ctx context.Context, person int64, subject string, on 
 	return out, nil
 }
 
-// RemoveAlertDevice stops alerts to one of your browsers.
+// RemoveAlertDevice stops alerts to one of your browsers, or by email.
 func (c *Client) RemoveAlertDevice(ctx context.Context, id int64) (AlertsView, error) {
 	var out AlertsView
 	if err := c.sendJSON(ctx, http.MethodDelete, fmt.Sprintf("/api/v1/me/alerts/devices/%d", id), struct{}{}, &out); err != nil {
@@ -78,7 +79,7 @@ func (c *Client) RemoveAlertDevice(ctx context.Context, id int64) (AlertsView, e
 	return out, nil
 }
 
-// TestAlerts sends a test message to each of your browsers.
+// TestAlerts sends a test message to each of your browsers and by email.
 func (c *Client) TestAlerts(ctx context.Context) ([]AlertTest, error) {
 	var out struct {
 		Results []AlertTest `json:"results"`

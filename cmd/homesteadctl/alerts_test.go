@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,6 +21,10 @@ func TestAlerts(t *testing.T) {
 			_, _ = w.Write([]byte(`{"results":[{"name":"Phone","error":""},{"name":"Laptop","error":"the push service answered 500"}]}`))
 			return
 		}
+		if r.URL.Path == "/api/v1/me/alerts/email" {
+			raw, _ := io.ReadAll(r.Body)
+			sent = append(sent, "email "+string(raw))
+		}
 		if r.Method == http.MethodDelete {
 			sent = append(sent, "DELETE "+r.URL.Path)
 		}
@@ -31,7 +36,7 @@ func TestAlerts(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"monitoring":` + map[bool]string{true: "true", false: "false"}[r.URL.Path == "/api/v1/me/alerts"] + `,
 			"choices":[{"subject":"immich","title":"Immich","on":true},{"subject":"memos","title":"Memos","on":false}],
-			"devices":[{"id":3,"name":"Phone","created_at":"2026-12-22T12:00:00Z","failed_at":"2026-12-22T14:00:00Z"}],
+			"devices":[{"id":5,"kind":"email","name":"Email to sam@home.example","created_at":"2026-12-22T12:00:00Z"},{"id":3,"kind":"push","name":"Phone","created_at":"2026-12-22T12:00:00Z","failed_at":"2026-12-22T14:00:00Z"}],
 			"recent":[{"subject":"immich","title":"Immich","state":"unreachable","at":"2026-12-22T12:00:00Z"}]}`))
 	}))
 	t.Cleanup(ts.Close)
@@ -47,6 +52,9 @@ func TestAlerts(t *testing.T) {
 		{"alerts list", "browser 3  Phone  not delivered since 2026-12-22T14:00:00Z", exitOK},
 		{"alerts test", "Phone: sent\nLaptop: the push service answered 500", exitError},
 		{"alerts remove 3", "browser 3", exitOK},
+		{"alerts email", "email 5  Email to sam@home.example", exitOK},
+		{"alerts email me@home.example", "email 5", exitOK},
+		{"alerts email me@home.example --person sam", "usage:", exitUsage},
 		{"alerts remove phone", "usage:", exitUsage},
 		{"alerts test --person sam", "usage:", exitUsage},
 		{"alerts --person ghost", "no person", exitError},
@@ -59,7 +67,7 @@ func TestAlerts(t *testing.T) {
 			t.Errorf("%s = %d, want %q\n%s%s", c.args, code, c.want, stdout, stderr)
 		}
 	}
-	if got := strings.Join(sent, "\n"); got != `/api/v1/me/alerts {"on":false,"subject":"memos"}`+"\n"+`/api/v1/people/4/alerts {"on":true,"subject":"immich"}`+"\nDELETE /api/v1/me/alerts/devices/3" {
+	if got := strings.Join(sent, "\n"); got != `/api/v1/me/alerts {"on":false,"subject":"memos"}`+"\n"+`/api/v1/people/4/alerts {"on":true,"subject":"immich"}`+"\nDELETE /api/v1/me/alerts/devices/3"+"\nemail {\"address\":\"\"}\nemail {\"address\":\"me@home.example\"}" {
 		t.Errorf("sent:\n%s", got)
 	}
 }

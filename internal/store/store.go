@@ -25,7 +25,7 @@ import (
 const DBFileName = "homestead.db"
 
 // CurrentVersion is the latest schema version. Each new migration bumps it.
-const CurrentVersion = 68
+const CurrentVersion = 69
 
 // DefaultPath returns the production database path. The parent directory is
 // provisioned by S012 (layout.Ensure / provision-layout.sh); Open does not
@@ -1269,6 +1269,23 @@ CREATE TABLE IF NOT EXISTS alert_outbox (
 	created_at TEXT NOT NULL,
 	next_at TEXT NOT NULL,
 	tries INTEGER NOT NULL DEFAULT 0
+);`,
+	},
+	{
+		// S571: email (ADR-071 section 5). An alert_devices row is now a
+		// browser or an email address; address is only the owner's, a
+		// person's is read from people. The password is a sealed secret.
+		version: 69,
+		name:    "alert email",
+		sql: `ALTER TABLE alert_devices ADD COLUMN kind TEXT NOT NULL DEFAULT 'push';
+ALTER TABLE alert_devices ADD COLUMN address TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS mail_server (
+	id INTEGER PRIMARY KEY CHECK (id = 1),
+	host TEXT NOT NULL,
+	port INTEGER NOT NULL,
+	security TEXT NOT NULL,
+	username TEXT NOT NULL,
+	sender TEXT NOT NULL
 );`,
 	},
 }

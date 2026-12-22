@@ -64,6 +64,7 @@ const GROUND: [string, string][] = [
   ['app-operation-progress', 'progress is itself a plate (feedback.css)'],
   ['app-platform-updates', 'a sub-page with its own masthead and fields (checked below)'],
   ['app-craft-images', 'a sub-page with its own masthead and fields (checked below)'],
+  ['app-mail-server', 'one section with its own field (checked below)'],
   ['app-state-message:not([kind="empty"])', 'page-level errors and notices are messages, not sections'],
   ['p', 'one line of page prose under the masthead'],
   ['ng-template', 'a template renders inside a field where it is used'],
@@ -162,6 +163,12 @@ describe('lamplight on every page (S311)', () => {
       });
     });
   }
+
+  it('monitoring/mail-server.html is one field', () => {
+    const body = parse(source('monitoring/mail-server.html'));
+    expect(flat(body)).toEqual([]);
+    expect(looseHeadings(body)).toEqual([]);
+  });
 
   for (const file of SUBPAGES) {
     it(`${file} follows the same rules`, () => {

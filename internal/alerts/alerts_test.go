@@ -16,6 +16,7 @@ type fixture struct {
 	now    time.Time
 	busy   map[string]bool
 	grants map[int64]map[string]bool
+	emails map[int64]string
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -25,9 +26,12 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	f := &fixture{t: t, now: time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC), busy: map[string]bool{}, grants: map[int64]map[string]bool{}}
+	f := &fixture{t: t, now: time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC), busy: map[string]bool{}, grants: map[int64]map[string]bool{}, emails: map[int64]string{}}
+	secrets := memSecrets{}
 	clock := func() time.Time { return f.now }
-	f.Service = &Service{Store: st, Now: clock, Push: &Push{Secrets: memSecrets{}, Now: clock},
+	f.Service = &Service{Store: st, Now: clock, Push: &Push{Secrets: secrets, Now: clock},
+		Mail:     &Mail{Store: st, Secrets: secrets, Now: clock},
+		Address:  func(p int64) (string, error) { return f.emails[p], nil },
 		Grants:   func(p int64) (map[string]bool, error) { return f.grants[p], nil },
 		Changing: func(s string) (bool, error) { return f.busy[s], nil }}
 	return f

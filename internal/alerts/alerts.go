@@ -52,6 +52,10 @@ type Service struct {
 	Changing func(subject string) (bool, error)
 	// Push sends to browsers.
 	Push *Push
+	// Mail sends email.
+	Mail *Mail
+	// Address is the email address the owner keeps for a person.
+	Address func(person int64) (string, error)
 	// Audit records one delivery; the detail has no text and no address.
 	Audit func(person int64, ok bool, detail string)
 	Now   func() time.Time
@@ -79,10 +83,13 @@ type View struct {
 	Monitoring bool     `json:"monitoring"`
 	Choices    []Choice `json:"choices"`
 	Recent     []Event  `json:"recent"`
-	// Devices are the browsers that get this person's alerts.
+	// Devices are the browsers and the email address that get this
+	// person's alerts.
 	Devices []Device `json:"devices"`
 	// PushKey is what a browser needs to turn alerts on.
 	PushKey string `json:"push_key"`
+	// Email is whether email can be turned on.
+	Email EmailWay `json:"email"`
 }
 
 type reading struct{ title, app, public string }
@@ -341,6 +348,9 @@ func (s *Service) View(person int64) (View, error) {
 	}
 	rows.Close() // the store has one connection
 	if v.Devices, err = s.Devices(person); err != nil {
+		return v, err
+	}
+	if v.Email, err = s.emailWay(person); err != nil {
 		return v, err
 	}
 	v.PushKey, err = s.Push.PublicKey()

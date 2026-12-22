@@ -416,6 +416,12 @@ func (s *Service) AppGrants(id int64) (active bool, grants []Grant, err error) {
 	return p.State == StateActive, p.Grants, nil
 }
 
+// Email is the address the owner keeps for a person; it may be empty.
+func (s *Service) Email(id int64) (string, error) {
+	p, err := s.person(id)
+	return p.Email, err
+}
+
 func (s *Service) grants(id int64) ([]Grant, error) {
 	rows, err := s.DB.Query(`SELECT app, role FROM people_grants WHERE person_id = ? ORDER BY app`, id)
 	if err != nil {

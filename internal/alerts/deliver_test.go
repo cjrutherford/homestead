@@ -32,6 +32,7 @@ func (m memSecrets) Get(name string) (string, error) {
 }
 
 func (m memSecrets) SetSystem(name, value string) error { m[name] = value; return nil }
+func (m memSecrets) Delete(name string) error           { delete(m, name); return nil }
 
 func decode(t *testing.T, s string) []byte {
 	t.Helper()

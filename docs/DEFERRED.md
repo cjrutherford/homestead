@@ -1786,3 +1786,8 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S570: the 10 GiB limit for disk space is fixed. A small assigned disk can stay
   under it all the time; pausing the monitor in Uptime Kuma also silences the
   other disks.
+- S571: the mail server serves alerts only. Authentik could use it for password
+  recovery links, which the owner now passes on by hand.
+- S571: only sign-in with a username and password (AUTH PLAIN) works. Mail
+  services that require OAuth need an app password.
+- S571: the owner cannot turn email on for a person; they do that themselves.

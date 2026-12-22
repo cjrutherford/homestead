@@ -49,6 +49,7 @@ describe('Monitoring', () => {
   function load(status: MonitoringStatus): void {
     fixture.detectChanges();
     http.expectOne('/api/v1/monitoring').flush(status);
+    fixture.detectChanges();    http.expectOne('/api/v1/mail').flush({ configured: false, host: '', port: 0, security: '', username: '', from: '' });
     fixture.detectChanges();
   }
 

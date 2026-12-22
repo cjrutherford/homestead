@@ -52,10 +52,11 @@ var (
 
 var b64 = base64.RawURLEncoding
 
-// Secrets is the part of the secret store the signing key needs.
+// Secrets is the part of the secret store delivery needs.
 type Secrets interface {
 	Get(name string) (string, error)
 	SetSystem(name, value string) error
+	Delete(name string) error
 }
 
 // Push signs, encrypts and posts browser push messages.

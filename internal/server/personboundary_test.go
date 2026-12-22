@@ -31,7 +31,7 @@ func TestPersonSessionReachesOnlyItsAllowlist(t *testing.T) {
 		t.Fatal(err)
 	}
 	allowed := map[string]bool{"GET /api/v1/me": true, "GET /api/v1/me/apps": true, "GET /api/v1/me/alerts": true, "PUT /api/v1/me/alerts": true,
-		"POST /api/v1/me/alerts/devices": true, "DELETE /api/v1/me/alerts/devices/{id}": true, "POST /api/v1/me/alerts/test": true,
+		"POST /api/v1/me/alerts/devices": true, "DELETE /api/v1/me/alerts/devices/{id}": true, "POST /api/v1/me/alerts/test": true, "POST /api/v1/me/alerts/email": true,
 		"GET /guide/": true, "DELETE /api/v1/sessions": true}
 	hdr := func(r *http.Request) {
 		r.Header.Set("Authorization", "Bearer "+sess.Token)
@@ -197,5 +197,40 @@ func TestAlertDevicesPerPerson(t *testing.T) {
 	}
 	if rec := a.do("DELETE", path, "", asPerson); rec.Code != 200 {
 		t.Errorf("remove = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// S571: only the owner sees or changes the mail server, and a person cannot
+// turn email on before there is one.
+func TestMailServerIsTheOwners(t *testing.T) {
+	a := newEnforcedApp(t)
+	owner := bearer(a.setupToken(t))
+	a.addPerson(t, 7, "active")
+	sess, err := a.app.Auth.MintPersonSession(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asPerson := bearer(sess.Token)
+	for _, method := range []string{"GET", "PUT", "DELETE"} {
+		if rec := a.do(method, "/api/v1/mail", "{}", asPerson); rec.Code != 403 {
+			t.Errorf("%s by a person = %d", method, rec.Code)
+		}
+	}
+	if rec := a.do("GET", "/api/v1/mail", "", owner); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"configured":false`) {
+		t.Errorf("get = %d %s", rec.Code, rec.Body)
+	}
+	if rec := a.do("POST", "/api/v1/me/alerts/email", `{}`, asPerson); rec.Code != 422 || !strings.Contains(rec.Body.String(), "not set up") {
+		t.Errorf("email without a server = %d %s", rec.Code, rec.Body)
+	}
+	// Nothing listens there, so nothing is saved, and the password is not repeated.
+	body := `{"host":"127.0.0.1","port":1,"security":"tls","username":"u","from":"a@home.example","password":"hunter2hunter2"}`
+	if rec := a.do("PUT", "/api/v1/mail", body, owner); rec.Code != 422 || strings.Contains(rec.Body.String(), "hunter2") {
+		t.Errorf("put = %d %s", rec.Code, rec.Body)
+	}
+	if rec := a.do("PUT", "/api/v1/mail", strings.Replace(body, `"tls"`, `"none"`, 1), owner); rec.Code != 422 {
+		t.Errorf("without encryption = %d", rec.Code)
+	}
+	if rec := a.do("DELETE", "/api/v1/mail", "", owner); rec.Code != 200 {
+		t.Errorf("delete = %d %s", rec.Code, rec.Body)
 	}
 }

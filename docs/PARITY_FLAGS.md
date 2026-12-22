@@ -107,6 +107,13 @@ request field), `cli-only` (the owner's exceptions above).
 | `exposure.go` | `--actor` | exposure | actor | n/a (`actor`) |
 | `exposure.go` | `--follow` | exposure approve | (none) | n/a (`output`) |
 | `exposure.go` | `--network` | exposure | network | `networksRaw` |
+| `mail.go` | `--from` | mail set | from | `from` |
+| `mail.go` | `--host` | mail set | host | `host` |
+| `mail.go` | `--password-file` | mail set | password | `password` |
+| `mail.go` | `--password-stdin` | mail set | password | `password` |
+| `mail.go` | `--port` | mail set | port | `port` |
+| `mail.go` | `--security` | mail set | security | `security` |
+| `mail.go` | `--username` | mail set | username | `username` |
 | `monitoring.go` | `--digest` | monitoring apply | digest | n/a (`plan-digest`) |
 | `monitoring.go` | `--off` | monitoring | enabled | `enabled` |
 | `monitoring.go` | `--on` | monitoring | enabled | `enabled` |

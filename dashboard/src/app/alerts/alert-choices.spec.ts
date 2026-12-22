@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BrowserPush, browserName } from './browser-push';
 import { AlertChoices } from './alert-choices';
+import { SessionService } from '../auth/session.service';
 
 const VIEW = {
   monitoring: true,
@@ -13,6 +14,7 @@ const VIEW = {
   recent: [{ subject: 'immich', title: 'Immich', state: 'unreachable', at: '2026-12-22T10:00:00Z' }],
   devices: [] as object[],
   push_key: 'BAAB',
+  email: { ready: false, address: '' },
 };
 
 describe('AlertChoices (S568)', () => {
@@ -24,7 +26,7 @@ describe('AlertChoices (S568)', () => {
   const boxes = () => Array.from(el().querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
 
   const button = (name: string) => Array.from(el().querySelectorAll('button')).find((b) => b.textContent?.trim() === name);
-  const PHONE = { id: 3, name: 'Chrome on Android', mark: 'abc', created_at: '2026-12-22T09:00:00Z', failed_at: null };
+  const PHONE = { id: 3, kind: 'push', name: 'Chrome on Android', mark: 'abc', created_at: '2026-12-22T09:00:00Z', failed_at: null };
   let push: { block: () => string | null; mark: () => Promise<string | null>; subscribe: (key: string) => Promise<object | null>; unsubscribe: () => Promise<void> };
   let ended = 0;
 
@@ -89,7 +91,7 @@ describe('AlertChoices (S568)', () => {
   });
 
   it('says when monitoring is off', async () => {
-    await open('/api/v1/me/alerts', { monitoring: false, choices: [], recent: [], devices: [], push_key: 'BA' });
+    await open('/api/v1/me/alerts', { monitoring: false, choices: [], recent: [], devices: [], push_key: 'BA', email: { ready: false, address: '' } });
     expect(text()).toContain('Homestead is not checking the apps yet');
     expect(boxes()).toEqual([]);
   });
@@ -125,6 +127,39 @@ describe('AlertChoices (S568)', () => {
     await tick();
     expect(ended).toBe(1);
     expect(text()).toContain('This browser does not get your alerts yet.');
+  });
+
+  const EMAIL = { id: 5, kind: 'email', name: 'Email to me@home.example', mark: '', created_at: '2026-12-22T09:00:00Z', failed_at: null };
+
+  it('lets the owner turn on email with an address, and off again (S571)', async () => {
+    await open('/api/v1/me/alerts', { ...VIEW, email: { ready: true, address: '' } });
+    el().querySelector<HTMLInputElement>('#alert-email')!.value = 'me@home.example';
+    el().querySelector('form')!.dispatchEvent(new Event('submit'));
+    const add = http.expectOne('/api/v1/me/alerts/email');
+    expect(add.request.body).toEqual({ address: 'me@home.example' });
+    add.flush({ ...VIEW, email: { ready: true, address: '' }, devices: [EMAIL] });
+    await tick();
+    expect(text()).toContain('Alerts by email are on');
+    expect(text()).toContain('Email to me@home.example, added');
+    expect(el().querySelector('#alert-email')).toBeNull();
+    button('Remove')!.click();
+    http.expectOne('/api/v1/me/alerts/devices/5').flush({ ...VIEW, email: { ready: true, address: '' } });
+    await tick();
+    expect(text()).toContain('Alerts by email are off.');
+    expect(ended).toBe(0);
+  });
+
+  it('sends a person\'s email to the address of their account (S571)', async () => {
+    const sessions = { isPerson: () => true };
+    TestBed.overrideProvider(SessionService, { useValue: sessions });
+    await open('/api/v1/me/alerts', { ...VIEW, email: { ready: true, address: 'sam@home.example' } });
+    expect(el().querySelector('#alert-email')).toBeNull();
+    button('Turn on alerts by email to sam@home.example')!.click();
+    const add = http.expectOne('/api/v1/me/alerts/email');
+    expect(add.request.body).toEqual({ address: '' });
+    add.flush('email is not set up; the owner adds a mail server first', { status: 422, statusText: 'Unprocessable' });
+    await tick();
+    expect(text()).toContain('could not be turned on. Reason: email is not set up');
   });
 
   it('says so when the user does not allow messages, or the browser cannot', async () => {

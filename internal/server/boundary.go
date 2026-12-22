@@ -303,6 +303,10 @@ var routeClasses = map[string]RouteClass{
 	"POST /api/v1/me/alerts/devices":        ClassSession,
 	"DELETE /api/v1/me/alerts/devices/{id}": ClassSession,
 	"POST /api/v1/me/alerts/test":           ClassSession,
+	"POST /api/v1/me/alerts/email":          ClassSession,
+	"GET /api/v1/mail":                      ClassSession,
+	"PUT /api/v1/mail":                      ClassSession,
+	"DELETE /api/v1/mail":                   ClassSession,
 	"GET /api/v1/people/{id}/alerts":        ClassSession,
 	"PUT /api/v1/people/{id}/alerts":        ClassSession,
 	// People (S317, ADR-043).
@@ -439,6 +443,7 @@ var personRoutes = map[string]bool{
 	"POST /api/v1/me/alerts/devices":        true,
 	"DELETE /api/v1/me/alerts/devices/{id}": true,
 	"POST /api/v1/me/alerts/test":           true,
+	"POST /api/v1/me/alerts/email":          true,
 	"GET /guide/":                           true,
 	"DELETE /api/v1/sessions":               true,
 }

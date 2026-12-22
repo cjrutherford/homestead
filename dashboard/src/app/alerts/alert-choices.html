@@ -34,6 +34,23 @@
         <p>This browser does not get your alerts yet.</p>
         <button type="button" [disabled]="busy()" (click)="turnOn(v.push_key)">Turn on alerts in this browser</button>
       }
+      @if (!byEmail()) {
+        @if (!v.email.ready) {
+          <p>Email is not set up. The owner adds a mail server under Administration, Monitoring.</p>
+        } @else if (owner()) {
+          <form (submit)="$event.preventDefault(); turnOnEmail(address.value)">
+            <div class="field">
+              <label for="alert-email">Your email address</label>
+              <input id="alert-email" #address name="address" type="email" required autocomplete="email" [disabled]="busy()" />
+            </div>
+            <button type="submit" [disabled]="busy()">Turn on alerts by email</button>
+          </form>
+        } @else if (v.email.address) {
+          <button type="button" [disabled]="busy()" (click)="turnOnEmail('')">Turn on alerts by email to {{ v.email.address }}</button>
+        } @else {
+          <p>Your account has no email address. Ask the owner to add one to get alerts by email.</p>
+        }
+      }
       @if (v.devices.length) {
         <ul class="alert-list">
           @for (d of v.devices; track d.id) {
@@ -54,7 +71,7 @@
     } @else if (v.devices.length) {
       <p>Alerts go to: {{ names(v.devices) }}.</p>
     } @else {
-      <p>{{ name() }} gets no messages yet. They turn alerts on in their own browser, with the Alerts button on the apps page.</p>
+      <p>{{ name() }} gets no messages yet. They turn alerts on, in a browser or by email, with the Alerts button on the apps page.</p>
     }
     @if (v.recent.length) {
       <h3>Last 7 days</h3>

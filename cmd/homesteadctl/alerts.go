@@ -5,12 +5,13 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 	"time"
 
 	"homestead/internal/apiclient"
 )
 
-const alertsUsage = "usage: homesteadctl alerts [list] [--person WHO] | alerts <on|off> NAME [--person WHO] | alerts test | alerts remove BROWSER-ID"
+const alertsUsage = "usage: homesteadctl alerts [list] [--person WHO] | alerts <on|off> NAME [--person WHO] | alerts email [ADDRESS] | alerts test | alerts remove ID"
 
 var alertWords = map[string]string{
 	"up":          "is back up",
@@ -35,11 +36,12 @@ func runAlerts(ctx context.Context, client *apiclient.Client, args []string, std
 	list := len(words) == 0 || (len(words) == 1 && words[0] == "list")
 	set := len(words) == 2 && (words[0] == "on" || words[0] == "off")
 	test := len(words) == 1 && words[0] == "test" && who == ""
+	email := len(words) > 0 && len(words) <= 2 && words[0] == "email" && who == ""
 	var remove int64
 	if len(words) == 2 && words[0] == "remove" && who == "" {
 		remove, _ = strconv.ParseInt(words[1], 10, 64)
 	}
-	if !list && !set && !test && remove <= 0 {
+	if !list && !set && !test && !email && remove <= 0 {
 		fmt.Fprintln(stderr, alertsUsage)
 		return exitUsage
 	}
@@ -59,6 +61,8 @@ func runAlerts(ctx context.Context, client *apiclient.Client, args []string, std
 	switch {
 	case set:
 		view, err = client.SetAlert(ctx, person, words[1], words[0] == "on")
+	case email:
+		view, err = client.AddAlertEmail(ctx, strings.Join(words[1:], ""))
 	case remove > 0:
 		view, err = client.RemoveAlertDevice(ctx, remove)
 	default:
@@ -81,14 +85,18 @@ func runAlerts(ctx context.Context, client *apiclient.Client, args []string, std
 		fmt.Fprintf(stdout, "%s %s %s\n", e.At.UTC().Format(time.RFC3339), e.Title, alertWords[e.State])
 	}
 	if len(view.Devices) == 0 {
-		fmt.Fprintln(stdout, "no browser gets these alerts; turn them on under Alerts on the apps page")
+		fmt.Fprintln(stdout, "nothing gets these alerts; turn them on in a browser under Alerts on the apps page, or with: homesteadctl alerts email")
 	}
 	for _, d := range view.Devices {
 		note := ""
 		if d.FailedAt != nil {
 			note = "  not delivered since " + d.FailedAt.UTC().Format(time.RFC3339)
 		}
-		fmt.Fprintf(stdout, "browser %d  %s%s\n", d.ID, d.Name, note)
+		kind := "browser"
+		if d.Kind == "email" {
+			kind = "email"
+		}
+		fmt.Fprintf(stdout, "%s %d  %s%s\n", kind, d.ID, d.Name, note)
 	}
 	return exitOK
 }

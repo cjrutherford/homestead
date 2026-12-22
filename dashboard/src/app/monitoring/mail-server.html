@@ -1,0 +1,56 @@
+<section class="field-panel" aria-labelledby="mail-server">
+  <h2 id="mail-server">Mail server</h2>
+  <p>
+    Homestead sends alerts by email through an account on your mail server. You and the people you
+    added can then turn on email under Alerts on the apps page.
+  </p>
+  @if (error(); as e) {
+    <app-state-message kind="error" [headline]="e" />
+  }
+  @if (notice(); as n) {
+    <app-state-message kind="status" [headline]="n" />
+  }
+  @if (server(); as s) {
+    <form (submit)="$event.preventDefault(); save(host.value, port.value, security.value, username.value, from.value, password)">
+      <div class="field">
+        <label for="mail-host">Server name</label>
+        <input id="mail-host" name="host" #host required autocomplete="off" placeholder="mail.example.com" [value]="s.host" [disabled]="busy()" />
+      </div>
+      <div class="field">
+        <label for="mail-security">Encryption</label>
+        <select id="mail-security" name="security" #security [disabled]="busy()" (change)="port.value = security.value === 'tls' ? '465' : '587'">
+          <option value="tls" [selected]="s.security !== 'starttls'">TLS from the start (usually port 465)</option>
+          <option value="starttls" [selected]="s.security === 'starttls'">STARTTLS (usually port 587)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="mail-port">Port</label>
+        <input id="mail-port" name="port" #port type="number" min="1" max="65535" required [value]="s.port || 465" [disabled]="busy()" />
+      </div>
+      <div class="field">
+        <label for="mail-username">Username</label>
+        <input id="mail-username" name="username" #username required autocomplete="off" [value]="s.username" [disabled]="busy()" />
+      </div>
+      <div class="field">
+        <label for="mail-password">Password</label>
+        <input id="mail-password" name="password" #password type="password" autocomplete="off" [required]="!s.configured" [disabled]="busy()" aria-describedby="mail-password-hint" />
+        <p class="hint" id="mail-password-hint">
+          {{ s.configured ? 'Leave empty to keep the saved password. A new server, port or username needs it again.' : 'Homestead stores it encrypted and never shows it again.' }}
+        </p>
+      </div>
+      <div class="field">
+        <label for="mail-from">Send from this address</label>
+        <input id="mail-from" name="from" #from type="email" required autocomplete="off" placeholder="alerts@example.com" [value]="s.from" [disabled]="busy()" />
+      </div>
+      <button type="submit" class="primary" [disabled]="busy()">{{ busy() ? 'Checking…' : 'Check and save' }}</button>
+      @if (s.configured && !removing()) {
+        <button type="button" class="quiet" [disabled]="busy()" (click)="removing.set(true)">Remove</button>
+      }
+    </form>
+    @if (removing()) {
+      <p>Remove the mail server? Email alerts stop for everyone, and each person has to turn them on again later.</p>
+      <button type="button" [disabled]="busy()" (click)="remove()">Remove the mail server</button>
+      <button type="button" class="quiet" [disabled]="busy()" (click)="removing.set(false)">Cancel</button>
+    }
+  }
+</section>

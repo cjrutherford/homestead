@@ -25,6 +25,7 @@ import (
 //	PUT /api/v1/me/alerts           {"subject","on"} -> alerts.View
 //	GET /api/v1/people/{id}/alerts  -> alerts.View for that person
 //	PUT /api/v1/people/{id}/alerts  {"subject","on"} -> alerts.View
+//	GET, PUT, DELETE /api/v1/mail   the owner's mail server (S571)
 
 // alertSettle is how long after an operation its app's alerts stay held:
 // Uptime Kuma checks once a minute, and Homestead reads it once a minute.
@@ -38,6 +39,13 @@ func (s *Server) NewAlerts(st *store.Store, secrets *secret.Store) *alerts.Servi
 		Store: st,
 		Now:   time.Now,
 		Push:  &alerts.Push{Secrets: secrets, Now: time.Now},
+		Mail:  &alerts.Mail{Store: st, Secrets: secrets, Now: time.Now},
+		Address: func(person int64) (string, error) {
+			if s.people == nil {
+				return "", people.ErrNotFound
+			}
+			return s.people.Email(person)
+		},
 		Audit: func(person int64, ok bool, detail string) {
 			outcome := audit.OutcomeOK
 			if !ok {
@@ -95,7 +103,10 @@ func (s *Server) MountAlerts(st *store.Store, svc *alerts.Service) {
 		case errors.Is(err, alerts.ErrNoSubject), errors.Is(err, alerts.ErrNoDevice):
 			http.Error(w, err.Error(), http.StatusNotFound)
 		case errors.Is(err, alerts.ErrNoAccess), errors.Is(err, alerts.ErrNoWay), errors.Is(err, alerts.ErrPushAddress),
-			errors.Is(err, alerts.ErrPushKeys), errors.Is(err, alerts.ErrDeviceName), errors.Is(err, alerts.ErrDeviceMany):
+			errors.Is(err, alerts.ErrPushKeys), errors.Is(err, alerts.ErrDeviceName), errors.Is(err, alerts.ErrDeviceMany),
+			errors.Is(err, alerts.ErrNoMail), errors.Is(err, alerts.ErrNoAddress), errors.Is(err, alerts.ErrOwnAddress),
+			errors.Is(err, alerts.ErrMailAddress), errors.Is(err, alerts.ErrMailHost), errors.Is(err, alerts.ErrMailPort),
+			errors.Is(err, alerts.ErrMailSecurity), errors.Is(err, alerts.ErrMailUser), errors.Is(err, alerts.ErrMailPassword):
 			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		default:
 			s.log.Warn("alerts failed", "error", err)
@@ -181,7 +192,7 @@ func (s *Server) MountAlerts(st *store.Store, svc *alerts.Service) {
 			write(w, person)
 		}
 	}
-	s.mux.HandleFunc("POST /api/v1/me/alerts/devices", mine("alerts.push.on", func(r *http.Request, person int64, w http.ResponseWriter) (string, bool, error) {
+	s.mux.HandleFunc("POST /api/v1/me/alerts/devices", mine("alerts.way.on", func(r *http.Request, person int64, w http.ResponseWriter) (string, bool, error) {
 		var req struct {
 			Name string `json:"name"`
 			alerts.Subscription
@@ -191,13 +202,23 @@ func (s *Server) MountAlerts(st *store.Store, svc *alerts.Service) {
 		}
 		return "browser push for " + alertPerson(person), true, svc.AddDevice(person, req.Name, req.Subscription)
 	}))
-	s.mux.HandleFunc("DELETE /api/v1/me/alerts/devices/{id}", mine("alerts.push.off", func(r *http.Request, person int64, _ http.ResponseWriter) (string, bool, error) {
+	s.mux.HandleFunc("DELETE /api/v1/me/alerts/devices/{id}", mine("alerts.way.off", func(r *http.Request, person int64, _ http.ResponseWriter) (string, bool, error) {
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		if err != nil {
 			return "", true, alerts.ErrNoDevice
 		}
-		return "browser push for " + alertPerson(person), true, svc.RemoveDevice(person, id)
+		return fmt.Sprintf("browser or email %d for %s", id, alertPerson(person)), true, svc.RemoveDevice(person, id)
 	}))
+	s.mux.HandleFunc("POST /api/v1/me/alerts/email", mine("alerts.way.on", func(r *http.Request, person int64, w http.ResponseWriter) (string, bool, error) {
+		var req struct {
+			Address string `json:"address"`
+		}
+		if !decodeResolverRequest(w, r, &req) {
+			return "", false, nil
+		}
+		return "email for " + alertPerson(person), true, svc.AddEmail(person, req.Address)
+	}))
+	s.mountMail(svc.Mail, log, refuse)
 	s.mux.HandleFunc("POST /api/v1/me/alerts/test", func(w http.ResponseWriter, r *http.Request) {
 		person, err := self(r)
 		if err != nil {
@@ -210,6 +231,53 @@ func (s *Server) MountAlerts(st *store.Store, svc *alerts.Service) {
 			return
 		}
 		writeJSON(w, map[string]any{"results": results})
+	})
+}
+
+// mountMail registers the owner's mail server. The password goes in and never
+// comes out again.
+func (s *Server) mountMail(m *alerts.Mail, log *audit.Service, refuse func(http.ResponseWriter, error)) {
+	type mailView struct {
+		Configured bool `json:"configured"`
+		alerts.MailServer
+	}
+	write := func(w http.ResponseWriter) {
+		server, ok, err := m.Server()
+		if err != nil {
+			refuse(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, mailView{ok, server})
+	}
+	done := func(w http.ResponseWriter, r *http.Request, action string, err error) {
+		var failed *alerts.MailError
+		if errors.As(err, &failed) {
+			http.Error(w, failed.Detail(), http.StatusUnprocessableEntity)
+			return
+		}
+		if err == nil {
+			_, err = log.Record(audit.Entry{Actor: operatorActor(r), Action: action, Outcome: audit.OutcomeOK})
+		}
+		if err != nil {
+			refuse(w, err)
+			return
+		}
+		write(w)
+	}
+	s.mux.HandleFunc("GET /api/v1/mail", func(w http.ResponseWriter, _ *http.Request) { write(w) })
+	s.mux.HandleFunc("PUT /api/v1/mail", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			alerts.MailServer
+			Password string `json:"password"`
+		}
+		if !decodeResolverRequest(w, r, &req) {
+			return
+		}
+		done(w, r, "mail.set", m.Set(r.Context(), req.MailServer, req.Password))
+	})
+	s.mux.HandleFunc("DELETE /api/v1/mail", func(w http.ResponseWriter, r *http.Request) {
+		done(w, r, "mail.remove", m.Remove())
 	})
 }
 
@@ -228,8 +296,8 @@ func alertActor(r *http.Request) string {
 	return operatorActor(r)
 }
 
-// alertDeliveryDoctorCheck warns while a browser has not taken messages for
-// an hour or more (ADR-071 section 5).
+// alertDeliveryDoctorCheck warns while a browser or a mail server has not
+// taken messages for an hour or more (ADR-071 section 5).
 func alertDeliveryDoctorCheck(st *store.Store, svc *alerts.Service) func() []doctor.Check {
 	return func() []doctor.Check {
 		failing, err := svc.Failing()
@@ -245,6 +313,6 @@ func alertDeliveryDoctorCheck(st *store.Store, svc *alerts.Service) func() []doc
 			who = append(who, name)
 		}
 		return []doctor.Check{{Name: "alert-delivery", Status: doctor.StatusWarn,
-			Detail: "Alerts could not be delivered for an hour to a browser of: " + strings.Join(who, ", ") + ". They can remove that browser under Alerts on the apps page and turn alerts on again."}}
+			Detail: "Alerts did not arrive for an hour for: " + strings.Join(who, ", ") + ". Alerts on the apps page shows which browser or email address failed, and can send a test. For email, also check the mail server on the Monitoring page."}}
 	}
 }

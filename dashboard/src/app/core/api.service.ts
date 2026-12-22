@@ -1713,14 +1713,27 @@ export interface AlertsView {
   monitoring: boolean;
   choices: AlertChoice[];
   recent: AlertEvent[];
-  /** The browsers that get this person's alerts. */
+  /** The browsers and the email address that get this person's alerts. */
   devices: AlertDevice[];
   /** What a browser needs to turn alerts on. */
   push_key: string;
+  /** Whether email can be turned on, and the person's own address (S571). */
+  email: { ready: boolean; address: string };
+}
+
+/** GET /api/v1/mail — the mail server that sends alerts, never its password. */
+export interface MailServer {
+  configured: boolean;
+  host: string;
+  port: number;
+  security: 'tls' | 'starttls' | '';
+  username: string;
+  from: string;
 }
 
 export interface AlertDevice {
   id: number;
+  kind: 'push' | 'email';
   name: string;
   /** SHA-256 of the push address, so a browser can find itself in the list. */
   mark: string;
@@ -2560,7 +2573,25 @@ export class ApiService {
     return this.http.delete<AlertsView>(`/api/v1/me/alerts/devices/${id}`);
   }
 
-  /** Sends a test to each of your browsers; error is empty when it was taken. */
+  /** Turns email on; only the owner gives an address. */
+  addAlertEmail(address: string): Observable<AlertsView> {
+    return this.http.post<AlertsView>('/api/v1/me/alerts/email', { address });
+  }
+
+  mailServer(): Observable<MailServer> {
+    return this.http.get<MailServer>('/api/v1/mail');
+  }
+
+  /** Saved only if the server accepts the account; an empty password keeps the stored one. */
+  setMailServer(server: Omit<MailServer, 'configured'>, password: string): Observable<MailServer> {
+    return this.http.put<MailServer>('/api/v1/mail', { ...server, password });
+  }
+
+  removeMailServer(): Observable<MailServer> {
+    return this.http.delete<MailServer>('/api/v1/mail');
+  }
+
+  /** Sends a test to each of your browsers and by email; error is empty when it was taken. */
   testAlerts(): Observable<{ results: { name: string; error: string }[] }> {
     return this.http.post<{ results: { name: string; error: string }[] }>('/api/v1/me/alerts/test', {});
   }

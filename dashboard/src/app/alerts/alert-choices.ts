@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AlertChoice, AlertDevice, AlertEvent, AlertsView, ApiService } from '../core/api.service';
+import { SessionService } from '../auth/session.service';
 import { BrowserPush, PushBlock } from './browser-push';
 import { StateMessage } from '../state/state-message';
 import { Loading } from '../ui/loading';
@@ -26,7 +27,7 @@ const BLOCKS: Record<Exclude<PushBlock, null>, string> = {
  * Alert choices (S568, ADR-071 section 4): one switch per app, for the
  * signed-in user or, on the People page, for one person. Each switch saves
  * at once. The server lists only what that person may open. The signed-in
- * user also turns alerts on for this browser here (S569).
+ * user also turns alerts on for this browser (S569) or by email (S571) here.
  */
 @Component({
   selector: 'app-alert-choices',
@@ -36,6 +37,7 @@ const BLOCKS: Record<Exclude<PushBlock, null>, string> = {
 export class AlertChoices implements OnInit {
   private readonly api = inject(ApiService);
   private readonly push = inject(BrowserPush);
+  private readonly sessions = inject(SessionService);
 
   /** The person whose choices these are; 0 is the signed-in user. */
   readonly person = input(0);
@@ -48,6 +50,9 @@ export class AlertChoices implements OnInit {
   /** This browser's entry in the list, once known. */
   private readonly mark = signal<string | null>(null);
   protected readonly here = computed(() => this.view()?.devices.find((d) => d.mark === this.mark()) ?? null);
+  /** The owner has no address on file, so only they enter one. */
+  protected readonly owner = computed(() => !this.sessions.isPerson());
+  protected readonly byEmail = computed(() => this.view()?.devices.some((d) => d.kind === 'email') ?? false);
   protected readonly notice = signal<string | null>(null);
   private readonly block = signal(this.push.block());
   protected readonly blocked = computed(() => {
@@ -118,12 +123,26 @@ export class AlertChoices implements OnInit {
     }
   }
 
+  /** Turns email on; a person's address comes from their account. */
+  protected async turnOnEmail(address: string): Promise<void> {
+    this.start();
+    try {
+      this.view.set(await firstValueFrom(this.api.addAlertEmail(address)));
+      this.notice.set('Alerts by email are on. Send a test to check.');
+    } catch (err) {
+      const why = err instanceof HttpErrorResponse && err.status < 500 && typeof err.error === 'string' ? ` Reason: ${err.error.trim()}.` : '';
+      this.problem.set(`Alerts by email could not be turned on.${why}`);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   protected async remove(device: AlertDevice): Promise<void> {
     this.start();
     try {
       const self = device.id === this.here()?.id;
       this.view.set(await firstValueFrom(this.api.removeAlertDevice(device.id)));
-      this.notice.set(`Alerts are off in ${device.name}.`);
+      this.notice.set(device.kind === 'email' ? 'Alerts by email are off.' : `Alerts are off in ${device.name}.`);
       if (self) {
         await this.push.unsubscribe();
         this.mark.set(null);
@@ -143,7 +162,7 @@ export class AlertChoices implements OnInit {
       if (failed.length) {
         this.problem.set(failed.map((r) => `${r.name}: ${r.error}.`).join(' '));
       } else {
-        this.notice.set('The test was sent. It should show in a few seconds.');
+        this.notice.set(this.byEmail() ? 'The test was sent. An email can take a minute, and may be in the spam folder.' : 'The test was sent. It should show in a few seconds.');
       }
       this.load(true);
     } catch {

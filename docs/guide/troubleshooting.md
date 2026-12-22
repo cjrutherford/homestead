@@ -26,6 +26,8 @@ Doctor groups every check by area (System, Storage, Network, Certificates, Tunne
 | Monitoring says Uptime Kuma asks for its own login | Homestead can manage the monitors only while Homestead sign-in protects Uptime Kuma | Open Uptime Kuma's card, plan its sign-in and approve it. |
 | Monitoring says changes wait for a Homestead update | Uptime Kuma runs a version Homestead has not been checked with | Nothing is lost: existing monitors keep working. New apps get theirs after a Homestead update. |
 | An alert says disk space, a backup, certificate renewal, an app container or the system check needs attention | Homestead measured a problem on the server | Open **Monitoring** to read what is wrong, then **Doctor** for the fix. |
+| Homestead does not save the mail server | It signs in first, and that failed; the reason is on the page | Check the name, port and account. The server must offer TLS with a certificate that is valid for its name. |
+| Alert emails do not arrive | The mail server accepted them and a filter took them, or it refuses the address | Send a test under **Alerts** on the apps page. If it says sent, look in the spam folder; if not, it says why. |
 | A container you removed still shows, or a new one is missing on Monitoring | The list follows once a minute, and a new container gets a monitor after ten minutes | Wait, then refresh the page. |
 | A drift notice on an app | Someone edited its Compose files by hand | Open **Drift** and accept or restore. |
 
