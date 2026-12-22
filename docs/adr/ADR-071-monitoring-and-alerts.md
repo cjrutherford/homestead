@@ -57,7 +57,8 @@ says so, so a Kuma update never silences alerts.
 
 - Every monitor Homestead makes has the tag `homestead` with a stable key, for
   example `app:immich`, `public:immich` or `container:n8n`. Monitors without
-  the tag are never changed or deleted.
+  the tag are never changed or deleted. The tag also holds the monitor's own
+  ID, so a clone the owner makes stays the owner's (S567).
 - On a managed monitor Homestead keeps the name, type, target and group. The
   owner's changes to interval, retries and pause are kept.
 - Per app: one HTTP monitor on the edge upstream, and one on the public

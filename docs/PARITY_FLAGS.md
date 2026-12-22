@@ -106,6 +106,9 @@ request field), `cli-only` (the owner's exceptions above).
 | `exposure.go` | `--actor` | exposure | actor | n/a (`actor`) |
 | `exposure.go` | `--follow` | exposure approve | (none) | n/a (`output`) |
 | `exposure.go` | `--network` | exposure | network | `networksRaw` |
+| `monitoring.go` | `--digest` | monitoring apply | digest | n/a (`plan-digest`) |
+| `monitoring.go` | `--off` | monitoring | enabled | `enabled` |
+| `monitoring.go` | `--on` | monitoring | enabled | `enabled` |
 | `myapps.go` | `--json` | myapps | (none) | n/a (`output`) |
 | `names.go` | `--digest` | names apply | digest | n/a (`plan-digest`) |
 | `names.go` | `--off` | names | enabled | `enabled` |

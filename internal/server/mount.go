@@ -17,6 +17,7 @@ import (
 	"homestead/internal/doctor"
 	"homestead/internal/firewall"
 	"homestead/internal/mdns"
+	"homestead/internal/monitor"
 	"homestead/internal/operation"
 	"homestead/internal/people"
 	"homestead/internal/scheduler"
@@ -63,6 +64,9 @@ type AppServices struct {
 	// start so a route's new `.local` name is served after an upgrade
 	// rather than at the next renewal pass (S295).
 	LocalTLS *cert.LocalTLS
+	// Monitoring keeps the monitors in Uptime Kuma; the daemon runs its
+	// loop (S567).
+	Monitoring *monitor.Service
 }
 
 // MountApp registers every production TCP route on srv.
@@ -148,6 +152,8 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 	srv.MountAppSetup(st, c.CatalogDir, local)
 	srv.MountAppMove(st, secrets, c.CatalogDir)
 	srv.MountAppReach(st, names, local, c.CatalogDir)
+	monitoring := NewMonitoring(st, c.CatalogDir)
+	srv.MountMonitoring(st, monitoring)
 	srv.MountDoctor(
 		func() []doctor.Check { return []doctor.Check{driftDoctorCheck(st, time.Now)()} },
 		certDoctorChecks(st, issuing, time.Now),
@@ -165,6 +171,7 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 		dashboardSocketDoctorCheck(st, docker.DashboardMountPresent, docker.DashboardSocketPath),
 		mdnsDoctorCheck(mdns.CurrentState),
 		resolverDoctorCheck(names),
+		monitoringDoctorCheck(monitoring),
 		signInDoctorChecks(ssoManager),
 		appAccessDoctorChecks(st, c.CatalogDir),
 		srv.appSetup.doctorChecks,
@@ -183,5 +190,5 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 	if c.Guide != nil {
 		srv.MountGuide(c.Guide)
 	}
-	return &AppServices{Claim: claimSvc, Auth: authSvc, Scheduler: sched, DashboardAddress: dashAddr, Names: names, LocalTLS: local}, nil
+	return &AppServices{Claim: claimSvc, Auth: authSvc, Scheduler: sched, DashboardAddress: dashAddr, Names: names, LocalTLS: local, Monitoring: monitoring}, nil
 }

@@ -1772,3 +1772,10 @@ Found on VM 2 in the browser run; not fixed in this pass.
   Calibre-Web Automated still refuse every version but their own, even when
   nothing would change, so applying sign-in again after an update can fail.
   Uptime Kuma's no longer does.
+- S567: the edge reaches Immich and Authentik as `server`, and both containers
+  answer to that name on `homestead-edge`. It works only because their ports
+  differ. Two apps with the same service name and port would get each other's
+  requests. The edge should dial container names, as the monitors do.
+- S567: the dashboard's monitor checks the edge, not the daemon. While the
+  daemon is down nothing checks Homestead itself; that needs something outside
+  the appliance.

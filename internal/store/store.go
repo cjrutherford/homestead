@@ -25,7 +25,7 @@ import (
 const DBFileName = "homestead.db"
 
 // CurrentVersion is the latest schema version. Each new migration bumps it.
-const CurrentVersion = 65
+const CurrentVersion = 66
 
 // DefaultPath returns the production database path. The parent directory is
 // provisioned by S012 (layout.Ensure / provision-layout.sh); Open does not
@@ -1188,6 +1188,33 @@ CREATE TABLE IF NOT EXISTS audit_copy_state (
 	created_at TEXT NOT NULL,
 	expires_at TEXT NOT NULL,
 	removed_at TEXT
+);`,
+	},
+	{
+		// S567 (ADR-071): whether Homestead keeps monitors in Uptime Kuma,
+		// how the last run went, and every monitor's last state. pending is
+		// a JSON list of changes that wait for a verified Kuma version.
+		version: 66,
+		name:    "monitoring",
+		sql: `CREATE TABLE IF NOT EXISTS monitoring (
+	id INTEGER PRIMARY KEY CHECK (id = 1),
+	enabled INTEGER NOT NULL DEFAULT 0,
+	actor TEXT NOT NULL DEFAULT '',
+	updated_at TEXT NOT NULL DEFAULT '',
+	synced_at TEXT NOT NULL DEFAULT '',
+	kuma_version TEXT NOT NULL DEFAULT '',
+	verified INTEGER NOT NULL DEFAULT 1,
+	pending TEXT NOT NULL DEFAULT '[]',
+	error TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS monitor_states (
+	ref TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	type TEXT NOT NULL,
+	managed INTEGER NOT NULL,
+	status TEXT NOT NULL,
+	message TEXT NOT NULL DEFAULT '',
+	since TEXT NOT NULL
 );`,
 	},
 }

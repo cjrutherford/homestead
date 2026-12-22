@@ -23,6 +23,8 @@ Doctor groups every check by area (System, Storage, Network, Certificates, Tunne
 | Public dashboard: Authentik refuses the redirect | Sign-in was not re-planned after the tunnel | Re-run the Sign-in plan and approve it. |
 | An app keeps jumping to a public name that no longer works | The browser cached a permanent redirect (308) from before S503 | Clear the site's cached data once, or use a private window; redirects are temporary now. |
 | An app asks for setup you did not expect | Its post-install setup stopped | Open the app's card, read why, then resume or skip. |
+| Monitoring says Uptime Kuma asks for its own login | Homestead can manage the monitors only while Homestead sign-in protects Uptime Kuma | Open Uptime Kuma's card, plan its sign-in and approve it. |
+| Monitoring says changes wait for a Homestead update | Uptime Kuma runs a version Homestead has not been checked with | Nothing is lost: existing monitors keep working. New apps get theirs after a Homestead update. |
 | A drift notice on an app | Someone edited its Compose files by hand | Open **Drift** and accept or restore. |
 
 ## Known limits

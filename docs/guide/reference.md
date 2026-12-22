@@ -40,6 +40,12 @@ Global options: `--server URL` (the daemon address, default `http://127.0.0.1:80
 | `homesteadctl edge` | Deploy the edge, read and set routes | Edge |
 | `homesteadctl tls` | Certificates, issuance, the local CA and the root | Certificates, Trust |
 
+## Monitoring
+
+| Command | What it does | Dashboard page |
+|---|---|---|
+| `homesteadctl monitoring` | State of every monitor; turn the automatic ones on or off | Monitoring |
+
 ## Storage, backups and updates
 
 | Command | What it does | Dashboard page |

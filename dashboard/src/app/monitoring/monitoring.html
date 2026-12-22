@@ -1,0 +1,139 @@
+<section aria-label="Monitoring">
+  <header class="masthead">
+    <h1>Monitoring</h1>
+    <p class="masthead-fact">Which of your apps answer, checked by Uptime Kuma.</p>
+  </header>
+
+  @if (error()) {
+    <app-state-message kind="error" [headline]="error()" />
+  }
+
+  <app-loading [loading]="!status() && !error()" shape="list">
+    @if (status(); as state) {
+      <section class="field-panel" aria-labelledby="monitoring-switch">
+        <h2 id="monitoring-switch">Automatic monitors</h2>
+        <p>
+          Status:
+          @if (state.enabled) {
+            <span class="badge badge-ok">on</span>
+            @if (state.synced_at) {
+              last checked {{ state.synced_at | when }}, Uptime Kuma {{ state.kuma_version }}
+            }
+          } @else {
+            <span class="badge">off</span>
+          }
+        </p>
+        <p>
+          Homestead adds a monitor for each app with a web address, for its public address and for
+          the dashboard. They follow when you install, publish or remove an app. An app counts as
+          down after three failed checks, a minute apart.
+        </p>
+        <p class="hint">
+          You can change how often a monitor checks, or pause it, in Uptime Kuma. Homestead keeps
+          your settings and never changes monitors you made yourself.
+        </p>
+        @if (state.error) {
+          <app-state-message kind="warning" [headline]="state.error" />
+        }
+        @if (state.pending.length > 0) {
+          <app-state-message
+            kind="warning"
+            [headline]="'Uptime Kuma ' + state.kuma_version + ' has not been checked with Homestead.'"
+            [detail]="state.pending.length + ' monitor change(s) wait for a Homestead update. Existing monitors keep working.'"
+          />
+        }
+
+        @if (plan(); as review) {
+          <app-permit
+            [heading]="review.enabled ? 'Turn on automatic monitors' : 'Turn off automatic monitors'"
+            [digest]="review.digest"
+            [refusal]="refused()"
+            label="Monitoring plan"
+          >
+            <h4>Will change</h4>
+            <ul>
+              @for (change of review.changes; track $index) {
+                <li>{{ change }}</li>
+              }
+            </ul>
+            @if (review.actions.length > 0) {
+              <div class="table-scroll">
+                <table aria-label="Monitor changes">
+                  <thead>
+                    <tr><th scope="col">Monitor</th><th scope="col">Change</th><th scope="col">Checks</th></tr>
+                  </thead>
+                  <tbody>
+                    @for (action of review.actions; track action.key) {
+                      <tr>
+                        <th scope="row">{{ action.name }}</th>
+                        <td>{{ actionWord(action) }}</td>
+                        <td class="mono">{{ target(review, action.key) || '—' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else if (review.blockers.length === 0) {
+              <p>No monitor changes in Uptime Kuma.</p>
+            }
+            @for (warning of review.warnings; track $index) {
+              <app-state-message kind="warning" [headline]="warning" />
+            }
+            @for (blocker of review.blockers; track $index) {
+              <app-state-message kind="error" [headline]="blocker" />
+            }
+            <div class="risky-actions">
+              <button type="button" class="primary" (click)="approve()" [disabled]="busy() || review.blockers.length > 0">
+                {{ review.enabled ? 'Approve and turn on' : 'Approve and turn off' }}
+              </button>
+              <button type="button" class="quiet" (click)="discardPlan()" [disabled]="busy()">Cancel</button>
+            </div>
+          </app-permit>
+        } @else {
+          @if (approved(); as done) {
+            <app-permit [heading]="done.heading" [digest]="done.digest" [approval]="done.approval">
+              <p>{{ done.summary }}</p>
+            </app-permit>
+          }
+          @if (state.installed || state.enabled) {
+            <button type="button" [disabled]="busy()" (click)="review(!state.enabled)">
+              {{ state.enabled ? 'Review turning them off' : 'Review turning them on' }}
+            </button>
+          } @else {
+            <app-state-message kind="empty" headline="Uptime Kuma is not installed." detail="Homestead uses it to check your apps." />
+            <p><a routerLink="/admin/catalog/uptime-kuma">Install Uptime Kuma</a></p>
+          }
+        }
+      </section>
+
+      @if (state.monitors.length > 0) {
+        <section class="field-panel" aria-labelledby="monitoring-states">
+          <h2 id="monitoring-states">Monitors</h2>
+          <div class="table-scroll">
+            <table aria-label="Monitors">
+              <thead>
+                <tr><th scope="col">Monitor</th><th scope="col">State</th><th scope="col">Since</th><th scope="col">Kept by</th></tr>
+              </thead>
+              <tbody>
+                @for (m of state.monitors; track m.ref) {
+                  <tr>
+                    <th scope="row">{{ m.name }}</th>
+                    <td>
+                      <span class="badge" [class.badge-ok]="m.status === 'up'" [class.badge-warn]="m.status === 'checking'" [class.badge-fail]="m.status === 'down'">{{ statusWord(m) }}</span>
+                      @if (m.status === 'down' && m.message) {
+                        <span class="hint">{{ m.message }}</span>
+                      }
+                    </td>
+                    <td>{{ m.since | when }}</td>
+                    <td>{{ m.managed ? 'Homestead' : 'You' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <button type="button" class="quiet" (click)="refresh()" [disabled]="busy()">Refresh</button>
+        </section>
+      }
+    }
+  </app-loading>
+</section>

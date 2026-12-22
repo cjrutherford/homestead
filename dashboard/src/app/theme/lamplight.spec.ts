@@ -33,6 +33,7 @@ const PAGES: Record<string, string> = {
   drift: 'drift/drift.html',
   exposure: 'exposure/exposure.html',
   tunnel: 'tunnel/tunnel.html',
+  monitoring: 'monitoring/monitoring.html',
   names: 'names/names.html',
   backups: 'backups/backups.html',
   storage: 'storage/storage.html',

@@ -216,7 +216,7 @@ describe('App logged in', () => {
       ['Storage and backups', ['Storage', 'Backups']],
       [
         'System',
-        ['Configuration', 'Doctor', 'Drift', 'Secrets', 'People', 'Sign-in', 'Operations', 'Audit', 'Account', 'Advanced'],
+        ['Configuration', 'Doctor', 'Monitoring', 'Drift', 'Secrets', 'People', 'Sign-in', 'Operations', 'Audit', 'Account', 'Advanced'],
       ],
     ]);
   });

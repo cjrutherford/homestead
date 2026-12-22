@@ -1662,6 +1662,48 @@ export interface ResolverPlan {
   digest: string;
 }
 
+/** One Uptime Kuma monitor's last known state (S567). */
+export interface MonitorState {
+  /** The managed key (`app:immich`), or `kuma:<id>` for one the owner made. */
+  ref: string;
+  name: string;
+  type: string;
+  managed: boolean;
+  status: 'up' | 'down' | 'checking' | 'paused' | 'maintenance' | 'unknown';
+  message: string;
+  since: string;
+}
+
+/** One change to a monitor Homestead keeps. */
+export interface MonitorAction {
+  op: 'add' | 'update' | 'remove';
+  key: string;
+  name: string;
+}
+
+/** GET /api/v1/monitoring — the switch, the last run and every monitor. */
+export interface MonitoringStatus {
+  enabled: boolean;
+  installed: boolean;
+  kuma_version: string;
+  verified: boolean;
+  pending: MonitorAction[];
+  synced_at: string | null;
+  error?: string;
+  monitors: MonitorState[];
+}
+
+/** POST /api/v1/monitoring/plan — what turning the monitors on or off changes. */
+export interface MonitoringPlan {
+  enabled: boolean;
+  changes: string[];
+  actions: MonitorAction[];
+  monitors: { key: string; name: string; type: string; url?: string }[];
+  warnings: string[];
+  blockers: string[];
+  digest: string;
+}
+
 /** GET /api/v1/wizards/:id — saved wizard progress. */
 export interface WizardState {
   wizard: string;
@@ -2440,6 +2482,21 @@ export class ApiService {
   /** Approves a reviewed resolver plan by its digest; 409 when it changed. */
   resolverApply(enabled: boolean, digest: string): Observable<NamesStatus> {
     return this.http.post<NamesStatus>('/api/v1/names/resolver/apply', { enabled, digest });
+  }
+
+  /** Every monitor's state and the automatic monitors' switch (S567). */
+  monitoring(): Observable<MonitoringStatus> {
+    return this.http.get<MonitoringStatus>('/api/v1/monitoring');
+  }
+
+  /** Previews turning the automatic monitors on or off; changes nothing. */
+  monitoringPlan(enabled: boolean): Observable<MonitoringPlan> {
+    return this.http.post<MonitoringPlan>('/api/v1/monitoring/plan', { enabled });
+  }
+
+  /** Approves a reviewed monitoring plan by its digest; 409 when it changed. */
+  monitoringApply(enabled: boolean, digest: string): Observable<MonitoringStatus> {
+    return this.http.post<MonitoringStatus>('/api/v1/monitoring/apply', { enabled, digest });
   }
 
   operation(id: number): Observable<OperationState> {
