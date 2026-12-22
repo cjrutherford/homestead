@@ -106,7 +106,9 @@ addresses.
   hands Homestead an address to post to, so only the known push services are
   accepted. It needs an address the browser trusts: the public name, or the
   local name on a device that trusts Homestead's certificate. iPhones need the
-  page on the Home Screen.
+  page on the Home Screen. A browser that ended its subscription is removed.
+  Messages are encrypted for the browser, so its push service sees only when
+  one is sent, not its text (S569).
 - **Email.** The owner enters one SMTP server. The password is sealed and TLS
   is required. People without an address cannot turn it on.
 - **ntfy.** A catalog package with sign-in required and one read-only topic

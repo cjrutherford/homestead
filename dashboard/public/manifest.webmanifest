@@ -1,0 +1,11 @@
+{
+  "name": "Homestead",
+  "short_name": "Homestead",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "icons": [
+    { "src": "/icons/homestead-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/homestead-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

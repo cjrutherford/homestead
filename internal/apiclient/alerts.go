@@ -2,6 +2,8 @@ package apiclient
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"time"
 )
 
@@ -25,6 +27,21 @@ type AlertsView struct {
 	Monitoring bool          `json:"monitoring"`
 	Choices    []AlertChoice `json:"choices"`
 	Recent     []AlertEvent  `json:"recent"`
+	Devices    []AlertDevice `json:"devices"`
+}
+
+// AlertDevice is one browser that gets the alerts (S569).
+type AlertDevice struct {
+	ID        int64      `json:"id"`
+	Name      string     `json:"name"`
+	CreatedAt time.Time  `json:"created_at"`
+	FailedAt  *time.Time `json:"failed_at"`
+}
+
+// AlertTest is what happened to a test message on one device.
+type AlertTest struct {
+	Name  string `json:"name"`
+	Error string `json:"error"`
 }
 
 func alertsPath(person int64) string {
@@ -50,4 +67,24 @@ func (c *Client) SetAlert(ctx context.Context, person int64, subject string, on 
 		return AlertsView{}, err
 	}
 	return out, nil
+}
+
+// RemoveAlertDevice stops alerts to one of your browsers.
+func (c *Client) RemoveAlertDevice(ctx context.Context, id int64) (AlertsView, error) {
+	var out AlertsView
+	if err := c.sendJSON(ctx, http.MethodDelete, fmt.Sprintf("/api/v1/me/alerts/devices/%d", id), struct{}{}, &out); err != nil {
+		return AlertsView{}, err
+	}
+	return out, nil
+}
+
+// TestAlerts sends a test message to each of your browsers.
+func (c *Client) TestAlerts(ctx context.Context) ([]AlertTest, error) {
+	var out struct {
+		Results []AlertTest `json:"results"`
+	}
+	if err := c.postJSON(ctx, "/api/v1/me/alerts/test", struct{}{}, &out); err != nil {
+		return nil, err
+	}
+	return out.Results, nil
 }

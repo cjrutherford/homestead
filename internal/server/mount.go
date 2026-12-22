@@ -1,6 +1,7 @@
 package server
 
 import (
+	"homestead/internal/alerts"
 	"homestead/internal/cert"
 	"net/http"
 	"os"
@@ -67,6 +68,8 @@ type AppServices struct {
 	// Monitoring keeps the monitors in Uptime Kuma; the daemon runs its
 	// loop (S567).
 	Monitoring *monitor.Service
+	// Alerts sends waiting alert messages from its own loop (S569).
+	Alerts *alerts.Service
 }
 
 // MountApp registers every production TCP route on srv.
@@ -154,7 +157,7 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 	srv.MountAppReach(st, names, local, c.CatalogDir)
 	monitoring := NewMonitoring(st, c.CatalogDir)
 	srv.MountMonitoring(st, monitoring)
-	alerting := srv.NewAlerts(st)
+	alerting := srv.NewAlerts(st, secrets)
 	monitoring.Saved = alerting.Run
 	srv.MountAlerts(st, alerting)
 	srv.MountDoctor(
@@ -175,6 +178,7 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 		mdnsDoctorCheck(mdns.CurrentState),
 		resolverDoctorCheck(names),
 		monitoringDoctorCheck(monitoring),
+		alertDeliveryDoctorCheck(st, alerting),
 		signInDoctorChecks(ssoManager),
 		appAccessDoctorChecks(st, c.CatalogDir),
 		srv.appSetup.doctorChecks,
@@ -193,5 +197,5 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 	if c.Guide != nil {
 		srv.MountGuide(c.Guide)
 	}
-	return &AppServices{Claim: claimSvc, Auth: authSvc, Scheduler: sched, DashboardAddress: dashAddr, Names: names, LocalTLS: local, Monitoring: monitoring}, nil
+	return &AppServices{Claim: claimSvc, Auth: authSvc, Scheduler: sched, DashboardAddress: dashAddr, Names: names, LocalTLS: local, Monitoring: monitoring, Alerts: alerting}, nil
 }

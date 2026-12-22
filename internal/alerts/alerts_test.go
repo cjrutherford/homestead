@@ -25,7 +25,8 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Cleanup(func() { st.Close() })
 	f := &fixture{t: t, now: time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC), busy: map[string]bool{}, grants: map[int64]map[string]bool{}}
-	f.Service = &Service{Store: st, Now: func() time.Time { return f.now },
+	clock := func() time.Time { return f.now }
+	f.Service = &Service{Store: st, Now: clock, Push: &Push{Secrets: memSecrets{}, Now: clock},
 		Grants:   func(p int64) (map[string]bool, error) { return f.grants[p], nil },
 		Changing: func(s string) (bool, error) { return f.busy[s], nil }}
 	return f

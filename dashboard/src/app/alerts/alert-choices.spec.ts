@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { BrowserPush, browserName } from './browser-push';
 import { AlertChoices } from './alert-choices';
 
 const VIEW = {
@@ -10,6 +11,8 @@ const VIEW = {
     { subject: 'memos', title: 'Memos', on: true },
   ],
   recent: [{ subject: 'immich', title: 'Immich', state: 'unreachable', at: '2026-12-22T10:00:00Z' }],
+  devices: [] as object[],
+  push_key: 'BAAB',
 };
 
 describe('AlertChoices (S568)', () => {
@@ -20,9 +23,25 @@ describe('AlertChoices (S568)', () => {
   const text = () => (el().textContent ?? '').replace(/\s+/g, ' ');
   const boxes = () => Array.from(el().querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
 
+  const button = (name: string) => Array.from(el().querySelectorAll('button')).find((b) => b.textContent?.trim() === name);
+  const PHONE = { id: 3, name: 'Chrome on Android', mark: 'abc', created_at: '2026-12-22T09:00:00Z', failed_at: null };
+  let push: { block: () => string | null; mark: () => Promise<string | null>; subscribe: (key: string) => Promise<object | null>; unsubscribe: () => Promise<void> };
+  let ended = 0;
+
+  beforeEach(() => {
+    ended = 0;
+    push = { block: () => null, mark: async () => null, subscribe: async () => null, unsubscribe: async () => void ended++ };
+  });
+
+  /** Lets pending promises finish, then draws. */
+  async function tick() {
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+  }
+
   /** Opens the choices; the skeleton shows for a short time first. */
   async function open(url: string, view: object, inputs: Record<string, unknown> = {}) {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: BrowserPush, useValue: push }] });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(AlertChoices);
     for (const [name, value] of Object.entries(inputs)) {
@@ -70,8 +89,68 @@ describe('AlertChoices (S568)', () => {
   });
 
   it('says when monitoring is off', async () => {
-    await open('/api/v1/me/alerts', { monitoring: false, choices: [], recent: [] });
+    await open('/api/v1/me/alerts', { monitoring: false, choices: [], recent: [], devices: [], push_key: 'BA' });
     expect(text()).toContain('Homestead is not checking the apps yet');
     expect(boxes()).toEqual([]);
+  });
+
+  it('turns alerts on in this browser, tests them and turns them off (S569)', async () => {
+    let on = false;
+    push.mark = async () => (on ? 'abc' : null);
+    push.subscribe = async (key) => {
+      expect(key).toBe('BAAB');
+      on = true;
+      return { name: 'Chrome on Android', endpoint: 'https://fcm.googleapis.com/x', p256dh: 'k', auth: 'a' };
+    };
+    await open('/api/v1/me/alerts', VIEW);
+    expect(text()).toContain('This browser does not get your alerts yet.');
+    button('Turn on alerts in this browser')!.click();
+    await tick();
+    const add = http.expectOne('/api/v1/me/alerts/devices');
+    expect(add.request.body).toEqual({ name: 'Chrome on Android', endpoint: 'https://fcm.googleapis.com/x', p256dh: 'k', auth: 'a' });
+    add.flush({ ...VIEW, devices: [PHONE] });
+    await tick();
+    expect(text()).toContain('This browser gets your alerts');
+    expect(text()).toContain('Chrome on Android (this browser)');
+
+    button('Send a test')!.click();
+    http.expectOne('/api/v1/me/alerts/test').flush({ results: [{ name: 'Chrome on Android', error: 'the push service answered 500' }] });
+    await tick();
+    http.expectOne('/api/v1/me/alerts').flush({ ...VIEW, devices: [PHONE] });
+    fixture.detectChanges();
+    expect(text()).toContain('Chrome on Android: the push service answered 500.');
+
+    button('Remove')!.click();
+    http.expectOne('/api/v1/me/alerts/devices/3').flush(VIEW);
+    await tick();
+    expect(ended).toBe(1);
+    expect(text()).toContain('This browser does not get your alerts yet.');
+  });
+
+  it('says so when the user does not allow messages, or the browser cannot', async () => {
+    await open('/api/v1/me/alerts', VIEW);
+    button('Turn on alerts in this browser')!.click();
+    await tick();
+    expect(text()).toContain('it did not allow messages');
+    TestBed.resetTestingModule();
+    push.block = () => 'home-screen';
+    await open('/api/v1/me/alerts', { ...VIEW, devices: [{ ...PHONE, failed_at: '2026-12-22T11:00:00Z' }] });
+    expect(text()).toContain('add this page to the Home Screen');
+    expect(button('Turn on alerts in this browser')).toBeUndefined();
+    expect(text()).toContain('Alerts did not arrive since');
+  });
+
+  it('tells the owner where a person\'s alerts go, without controls', async () => {
+    await open('/api/v1/people/4/alerts', { ...VIEW, devices: [PHONE] }, { person: 4, name: 'Sam Lee' });
+    expect(text()).toContain('Alerts go to: Chrome on Android.');
+    expect(button('Send a test')).toBeUndefined();
+    expect(button('Remove')).toBeUndefined();
+  });
+
+  it('names browsers', () => {
+    expect(browserName('Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36')).toBe('Chrome on Android');
+    expect(browserName('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Version/26.0 Mobile Safari/604.1')).toBe('Safari on iPhone');
+    expect(browserName('Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0')).toBe('Firefox on Linux');
+    expect(browserName('odd')).toBe('Browser');
   });
 });

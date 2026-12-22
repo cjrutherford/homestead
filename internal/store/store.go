@@ -25,7 +25,7 @@ import (
 const DBFileName = "homestead.db"
 
 // CurrentVersion is the latest schema version. Each new migration bumps it.
-const CurrentVersion = 67
+const CurrentVersion = 68
 
 // DefaultPath returns the production database path. The parent directory is
 // provisioned by S012 (layout.Ensure / provision-layout.sh); Open does not
@@ -1245,6 +1245,30 @@ CREATE TABLE IF NOT EXISTS alert_choices (
 	subject TEXT NOT NULL,
 	enabled INTEGER NOT NULL,
 	PRIMARY KEY (person_id, subject)
+);`,
+	},
+	{
+		// S569: delivery (ADR-071 section 5). alert_devices are the browsers
+		// that get push messages; alert_outbox is what is not delivered yet.
+		version: 68,
+		name:    "alert delivery",
+		sql: `CREATE TABLE IF NOT EXISTS alert_devices (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	person_id INTEGER NOT NULL,
+	name TEXT NOT NULL,
+	endpoint TEXT NOT NULL UNIQUE,
+	p256dh TEXT NOT NULL,
+	auth TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	failed_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS alert_outbox (
+	id INTEGER PRIMARY KEY,
+	device_id INTEGER NOT NULL,
+	events TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	next_at TEXT NOT NULL,
+	tries INTEGER NOT NULL DEFAULT 0
 );`,
 	},
 }

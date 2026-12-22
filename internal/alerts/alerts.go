@@ -5,6 +5,7 @@ package alerts
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -45,13 +46,17 @@ type Service struct {
 	// Changing reports whether Homestead is changing the subject, which
 	// holds its alerts.
 	Changing func(subject string) (bool, error)
-	Now      func() time.Time
+	// Push sends to browsers.
+	Push *Push
+	// Audit records one delivery; the detail has no text and no address.
+	Audit func(person int64, ok bool, detail string)
+	Now   func() time.Time
 }
 
 // Event is one alert. It never has an address, an error text or a container
 // name, so it can be shown to anyone who may open the app.
 type Event struct {
-	Subject string    `json:"subject"`
+	Subject string    `json:"subject,omitempty"`
 	Title   string    `json:"title"`
 	State   string    `json:"state"`
 	At      time.Time `json:"at"`
@@ -70,6 +75,10 @@ type View struct {
 	Monitoring bool     `json:"monitoring"`
 	Choices    []Choice `json:"choices"`
 	Recent     []Event  `json:"recent"`
+	// Devices are the browsers that get this person's alerts.
+	Devices []Device `json:"devices"`
+	// PushKey is what a browser needs to turn alerts on.
+	PushKey string `json:"push_key"`
 }
 
 type reading struct{ title, app, public string }
@@ -211,8 +220,21 @@ func (s *Service) save(before, next map[string]state, events []Event) error {
 		}
 	}
 	sort.Slice(events, func(i, j int) bool { return events[i].Title < events[j].Title })
+	ids := []int64{}
 	for _, e := range events {
-		run(`INSERT INTO alert_events (subject, title, state, at) VALUES (?, ?, ?, ?)`, e.Subject, e.Title, e.State, e.At.Format(time.RFC3339))
+		if err == nil {
+			var id int64
+			err = tx.QueryRow(`INSERT INTO alert_events (subject, title, state, at) VALUES (?, ?, ?, ?) RETURNING id`,
+				e.Subject, e.Title, e.State, e.At.Format(time.RFC3339)).Scan(&id)
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) > 0 {
+		// One message per device for the whole run. Who may get which alert
+		// is decided when it is sent.
+		list, _ := json.Marshal(ids) // integers always encode
+		stamp := s.stamp(s.Now())
+		run(`INSERT INTO alert_outbox (device_id, events, created_at, next_at) SELECT id, ?, ?, ? FROM alert_devices`, string(list), stamp, stamp)
 	}
 	run(`DELETE FROM alert_events WHERE at < ?`, s.Now().Add(-keepEvents).UTC().Format(time.RFC3339))
 	if err != nil {
@@ -262,7 +284,7 @@ func (s *Service) choices(person int64) (map[string]Choice, error) {
 
 // View returns the person's choices and recent alerts.
 func (s *Service) View(person int64) (View, error) {
-	v := View{Choices: []Choice{}, Recent: []Event{}}
+	v := View{Choices: []Choice{}, Recent: []Event{}, Devices: []Device{}}
 	choices, err := s.choices(person)
 	if err != nil {
 		return v, err
@@ -299,7 +321,15 @@ func (s *Service) View(person int64) (View, error) {
 		e.At, _ = time.Parse(time.RFC3339, at)
 		v.Recent = append(v.Recent, e)
 	}
-	return v, rows.Err()
+	if err := rows.Err(); err != nil {
+		return v, err
+	}
+	rows.Close() // the store has one connection
+	if v.Devices, err = s.Devices(person); err != nil {
+		return v, err
+	}
+	v.PushKey, err = s.Push.PublicKey()
+	return v, err
 }
 
 // Set turns one subject's alerts on or off for a person. The person and the

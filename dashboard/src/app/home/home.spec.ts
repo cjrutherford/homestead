@@ -99,7 +99,7 @@ describe('Home (S339)', () => {
     http.verify();
     Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Alerts')!.click();
     fixture.detectChanges();
-    http.expectOne('/api/v1/me/alerts').flush({ monitoring: true, choices: [], recent: [] });
+    http.expectOne('/api/v1/me/alerts').flush({ monitoring: true, choices: [], recent: [], devices: [], push_key: 'BA' });
     expect(el.querySelector('app-dialog')).not.toBeNull();
   });
 });

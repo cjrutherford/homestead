@@ -295,13 +295,16 @@ var routeClasses = map[string]RouteClass{
 	"GET /api/v1/dashboard/address":                      ClassSession,
 	"PUT /api/v1/dashboard/address":                      ClassSession,
 	// The apps list (S337, ADR-050 §4); S338 adds the person allowlist.
-	"GET /api/v1/me":                 ClassSession,
-	"GET /api/v1/me/apps":            ClassSession,
-	"GET /api/v1/people/{id}/apps":   ClassSession,
-	"GET /api/v1/me/alerts":          ClassSession,
-	"PUT /api/v1/me/alerts":          ClassSession,
-	"GET /api/v1/people/{id}/alerts": ClassSession,
-	"PUT /api/v1/people/{id}/alerts": ClassSession,
+	"GET /api/v1/me":                        ClassSession,
+	"GET /api/v1/me/apps":                   ClassSession,
+	"GET /api/v1/people/{id}/apps":          ClassSession,
+	"GET /api/v1/me/alerts":                 ClassSession,
+	"PUT /api/v1/me/alerts":                 ClassSession,
+	"POST /api/v1/me/alerts/devices":        ClassSession,
+	"DELETE /api/v1/me/alerts/devices/{id}": ClassSession,
+	"POST /api/v1/me/alerts/test":           ClassSession,
+	"GET /api/v1/people/{id}/alerts":        ClassSession,
+	"PUT /api/v1/people/{id}/alerts":        ClassSession,
 	// People (S317, ADR-043).
 	"GET /api/v1/people":                         ClassSession,
 	"POST /api/v1/people":                        ClassSession,
@@ -424,17 +427,20 @@ const (
 )
 
 // personRoutes is the whole of what a person session may reach (ADR-050
-// §2): who am I, the apps list, their own alerts (ADR-071), and sign-out. The static dashboard is
-// public and needs no session. Every other route, including every
+// §2): who am I, the apps list, their own alerts (ADR-071), and sign-out.
+// The static dashboard is public and needs no session. Every other route, including every
 // step-up route, answers 403 owner-only. A new route is owner-only until
 // it is added here on purpose; a test enumerates every route.
 var personRoutes = map[string]bool{
-	"GET /api/v1/me":          true,
-	"GET /api/v1/me/apps":     true,
-	"GET /api/v1/me/alerts":   true,
-	"PUT /api/v1/me/alerts":   true,
-	"GET /guide/":             true,
-	"DELETE /api/v1/sessions": true,
+	"GET /api/v1/me":                        true,
+	"GET /api/v1/me/apps":                   true,
+	"GET /api/v1/me/alerts":                 true,
+	"PUT /api/v1/me/alerts":                 true,
+	"POST /api/v1/me/alerts/devices":        true,
+	"DELETE /api/v1/me/alerts/devices/{id}": true,
+	"POST /api/v1/me/alerts/test":           true,
+	"GET /guide/":                           true,
+	"DELETE /api/v1/sessions":               true,
 }
 
 // Classify returns the class declared for a registered pattern.

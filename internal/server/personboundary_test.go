@@ -2,8 +2,10 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"homestead/internal/alerts"
@@ -28,7 +30,9 @@ func TestPersonSessionReachesOnlyItsAllowlist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	allowed := map[string]bool{"GET /api/v1/me": true, "GET /api/v1/me/apps": true, "GET /api/v1/me/alerts": true, "PUT /api/v1/me/alerts": true, "GET /guide/": true, "DELETE /api/v1/sessions": true}
+	allowed := map[string]bool{"GET /api/v1/me": true, "GET /api/v1/me/apps": true, "GET /api/v1/me/alerts": true, "PUT /api/v1/me/alerts": true,
+		"POST /api/v1/me/alerts/devices": true, "DELETE /api/v1/me/alerts/devices/{id}": true, "POST /api/v1/me/alerts/test": true,
+		"GET /guide/": true, "DELETE /api/v1/sessions": true}
 	hdr := func(r *http.Request) {
 		r.Header.Set("Authorization", "Bearer "+sess.Token)
 	}
@@ -156,5 +160,42 @@ func TestAlertChoicesPerPerson(t *testing.T) {
 		if rec := a.do("GET", "/api/v1/people/"+id+"/alerts", "", owner); rec.Code != 404 {
 			t.Errorf("person %s = %d, want 404", id, rec.Code)
 		}
+	}
+}
+
+// S569: a person turns alerts on in their own browser, and only the known
+// push services are accepted.
+func TestAlertDevicesPerPerson(t *testing.T) {
+	a := newEnforcedApp(t)
+	owner := bearer(a.setupToken(t))
+	a.addPerson(t, 7, "active")
+	sess, err := a.app.Auth.MintPersonSession(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asPerson := bearer(sess.Token)
+	body := func(host string) string {
+		return `{"name":"Phone","endpoint":"https://` + host + `/x","p256dh":"BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4","auth":"BTBZMqHH6r4Tts7J_aSIgg"}`
+	}
+	if rec := a.do("POST", "/api/v1/me/alerts/test", "", asPerson); rec.Code != 422 {
+		t.Errorf("test with no browser = %d", rec.Code)
+	}
+	if rec := a.do("POST", "/api/v1/me/alerts/devices", body("192.168.1.1"), asPerson); rec.Code != 422 {
+		t.Errorf("an address in the home = %d", rec.Code)
+	}
+	rec := a.do("POST", "/api/v1/me/alerts/devices", body("fcm.googleapis.com"), asPerson)
+	var v alerts.View
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil || rec.Code != 200 || len(v.Devices) != 1 || v.PushKey == "" {
+		t.Fatalf("add = %d %s", rec.Code, rec.Body)
+	}
+	if strings.Contains(rec.Body.String(), "googleapis") {
+		t.Error("the push address left the server")
+	}
+	path := fmt.Sprintf("/api/v1/me/alerts/devices/%d", v.Devices[0].ID)
+	if rec := a.do("DELETE", path, "", owner); rec.Code != 404 {
+		t.Errorf("the owner's own list has no such browser: %d", rec.Code)
+	}
+	if rec := a.do("DELETE", path, "", asPerson); rec.Code != 200 {
+		t.Errorf("remove = %d %s", rec.Code, rec.Body)
 	}
 }

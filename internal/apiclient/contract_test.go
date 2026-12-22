@@ -265,6 +265,8 @@ func contractCalls() []contractCall {
 		{name: "MonitoringPlan", call: func(ctx context.Context, c *Client) error { return ok(c.MonitoringPlan(ctx, true)) }},
 		{name: "Alerts/mine", call: func(ctx context.Context, c *Client) error { return ok(c.Alerts(ctx, 0)) }},
 		{name: "Alerts/person", call: func(ctx context.Context, c *Client) error { return ok(c.Alerts(ctx, 1)) }},
+		{name: "TestAlerts", call: func(ctx context.Context, c *Client) error { return ok(c.TestAlerts(ctx)) }},
+		{name: "RemoveAlertDevice", call: func(ctx context.Context, c *Client) error { return ok(c.RemoveAlertDevice(ctx, 1)) }},
 		{name: "SetAlert/mine", call: func(ctx context.Context, c *Client) error { return ok(c.SetAlert(ctx, 0, "immich", true)) }},
 		{name: "SetAlert/person", call: func(ctx context.Context, c *Client) error { return ok(c.SetAlert(ctx, 1, "immich", true)) }},
 		{name: "MonitoringApply", call: func(ctx context.Context, c *Client) error { return ok(c.MonitoringApply(ctx, true, "digest")) }},

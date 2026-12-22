@@ -1117,8 +1117,14 @@ func (s *Service) forget(id int64) error {
 	if _, err := s.DB.Exec(`DELETE FROM people_grants WHERE person_id = ?`, id); err != nil {
 		return err
 	}
-	if _, err := s.DB.Exec(`DELETE FROM alert_choices WHERE person_id = ?`, id); err != nil {
-		return err
+	for _, q := range []string{
+		`DELETE FROM alert_choices WHERE person_id = ?`,
+		`DELETE FROM alert_outbox WHERE device_id IN (SELECT id FROM alert_devices WHERE person_id = ?)`,
+		`DELETE FROM alert_devices WHERE person_id = ?`,
+	} {
+		if _, err := s.DB.Exec(q, id); err != nil {
+			return err
+		}
 	}
 	_, err := s.DB.Exec(`DELETE FROM people WHERE id = ?`, id)
 	return err

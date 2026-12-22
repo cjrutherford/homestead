@@ -234,11 +234,15 @@ func withConfirm(v any) map[string]any {
 
 // putJSON sends body with PUT and decodes the answer.
 func (c *Client) putJSON(ctx context.Context, path string, body, out any) error {
+	return c.sendJSON(ctx, http.MethodPut, path, body, out)
+}
+
+func (c *Client) sendJSON(ctx context.Context, method, path string, body, out any) error {
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return fmt.Errorf("api: encode: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.base+path, bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(raw))
 	if err != nil {
 		return fmt.Errorf("api: %w", err)
 	}

@@ -24,6 +24,38 @@
     } @else if (v.monitoring) {
       <p>{{ name() ? name() + ' cannot open any app that is checked.' : 'None of your apps are checked yet.' }}</p>
     }
+    @if (person() === 0) {
+      <h3>Where to send them</h3>
+      @if (here()) {
+        <p>This browser gets your alerts, also while Homestead is closed.</p>
+      } @else if (blocked(); as why) {
+        <p>{{ why }}</p>
+      } @else {
+        <p>This browser does not get your alerts yet.</p>
+        <button type="button" [disabled]="busy()" (click)="turnOn(v.push_key)">Turn on alerts in this browser</button>
+      }
+      @if (v.devices.length) {
+        <ul class="alert-list">
+          @for (d of v.devices; track d.id) {
+            <li>
+              {{ d.name }}{{ d.id === here()?.id ? ' (this browser)' : '' }}, added {{ d.created_at | date: 'mediumDate' }}.
+              @if (d.failed_at) {
+                <strong>Alerts did not arrive since {{ d.failed_at | date: 'medium' }}.</strong>
+              }
+              <button type="button" class="quiet" [disabled]="busy()" [attr.aria-label]="'Remove ' + d.name" (click)="remove(d)">Remove</button>
+            </li>
+          }
+        </ul>
+        <button type="button" [disabled]="busy()" (click)="test()">Send a test</button>
+      }
+      @if (notice(); as n) {
+        <p role="status">{{ n }}</p>
+      }
+    } @else if (v.devices.length) {
+      <p>Alerts go to: {{ names(v.devices) }}.</p>
+    } @else {
+      <p>{{ name() }} gets no messages yet. They turn alerts on in their own browser, with the Alerts button on the apps page.</p>
+    }
     @if (v.recent.length) {
       <h3>Last 7 days</h3>
       <ul class="alert-list">

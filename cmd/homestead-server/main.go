@@ -161,6 +161,9 @@ func run(listen, configPath, dataDir, socketPath, craftSocket, dashboardSocket, 
 	go svcs.Monitoring.Loop(ctx, func(err error) {
 		fmt.Fprintln(os.Stderr, "homestead-server: monitoring:", err)
 	})
+	go svcs.Alerts.Loop(ctx, func(err error) {
+		fmt.Fprintln(os.Stderr, "homestead-server: alerts:", err)
+	})
 	unixErr := make(chan error, 1)
 	go func() {
 		unixErr <- srv.RunUnix(ctx, socketPath)

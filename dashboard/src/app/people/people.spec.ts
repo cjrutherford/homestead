@@ -62,7 +62,7 @@ describe('People', () => {
     expect(buttons.map((b) => b.disabled)).toEqual([false, false, true]);
     buttons[0].click();
     fixture.detectChanges();
-    http.expectOne('/api/v1/people/4/alerts').flush({ monitoring: true, choices: [], recent: [] });
+    http.expectOne('/api/v1/people/4/alerts').flush({ monitoring: true, choices: [], recent: [], devices: [], push_key: 'BA' });
     expect(text()).toContain('Alerts for Sam Lee');
   });
 

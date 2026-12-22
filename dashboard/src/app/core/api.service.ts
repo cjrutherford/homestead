@@ -1713,6 +1713,28 @@ export interface AlertsView {
   monitoring: boolean;
   choices: AlertChoice[];
   recent: AlertEvent[];
+  /** The browsers that get this person's alerts. */
+  devices: AlertDevice[];
+  /** What a browser needs to turn alerts on. */
+  push_key: string;
+}
+
+export interface AlertDevice {
+  id: number;
+  name: string;
+  /** SHA-256 of the push address, so a browser can find itself in the list. */
+  mark: string;
+  created_at: string;
+  /** Set once messages could not be delivered for an hour. */
+  failed_at: string | null;
+}
+
+/** What a browser hands over so that it can get messages. */
+export interface PushRegistration {
+  name: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
 }
 
 /** POST /api/v1/monitoring/plan — what turning the monitors on or off changes. */
@@ -2528,6 +2550,19 @@ export class ApiService {
   /** Alert choices and recent alerts; person 0 is the signed-in user (S568). */
   alerts(person: number): Observable<AlertsView> {
     return this.http.get<AlertsView>(alertsPath(person));
+  }
+
+  addAlertDevice(device: PushRegistration): Observable<AlertsView> {
+    return this.http.post<AlertsView>('/api/v1/me/alerts/devices', device);
+  }
+
+  removeAlertDevice(id: number): Observable<AlertsView> {
+    return this.http.delete<AlertsView>(`/api/v1/me/alerts/devices/${id}`);
+  }
+
+  /** Sends a test to each of your browsers; error is empty when it was taken. */
+  testAlerts(): Observable<{ results: { name: string; error: string }[] }> {
+    return this.http.post<{ results: { name: string; error: string }[] }>('/api/v1/me/alerts/test', {});
   }
 
   /** Turns one app's alerts on or off; the last change wins. */

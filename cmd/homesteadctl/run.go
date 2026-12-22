@@ -169,7 +169,7 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  tunnel <status|plan|setup|teardown>  tunnel remote access, planned and approved (S246, S294)")
 	fmt.Fprintln(w, "  names [status] | names resolver <plan|apply> --on|--off [--digest D]  app .local/.lan names and the optional .lan resolver (S295)")
 	fmt.Fprintln(w, "  monitoring [status] | monitoring <plan|apply> --on|--off [--digest D]  automatic monitors in Uptime Kuma (S567)")
-	fmt.Fprintln(w, "  alerts [list] [--person WHO] | alerts <on|off> NAME [--person WHO]  which alerts you or a person get (S568)")
+	fmt.Fprintln(w, "  alerts [list] [--person WHO] | alerts <on|off> NAME [--person WHO] | alerts test | alerts remove BROWSER-ID  which alerts you or a person get, and in which browsers (S568, S569)")
 	fmt.Fprintln(w, "  drift <review|accept|restore> <package> [--follow]  managed-state drift choices (S244)")
 	fmt.Fprintln(w, "  drift schedule [--interval 6h] [--enabled true|false]  periodic scan cadence and last result (S261)")
 	fmt.Fprintln(w, "  data <status|plan|approve|remove-volumes>  app data placement, migration off Docker volumes, and old-volume removal (S277)")

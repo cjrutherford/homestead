@@ -5,14 +5,17 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"homestead/internal/alerts"
 	"homestead/internal/audit"
 	"homestead/internal/auth"
+	"homestead/internal/doctor"
 	"homestead/internal/monitor"
 	"homestead/internal/operation"
 	"homestead/internal/people"
+	"homestead/internal/secret"
 	"homestead/internal/store"
 )
 
@@ -28,11 +31,20 @@ import (
 const alertSettle = 2 * monitor.Interval
 
 // NewAlerts builds the alert service over the operations and the people.
-func (s *Server) NewAlerts(st *store.Store) *alerts.Service {
+func (s *Server) NewAlerts(st *store.Store, secrets *secret.Store) *alerts.Service {
+	log := audit.New(st)
 	ops := operation.New(st)
 	return &alerts.Service{
 		Store: st,
 		Now:   time.Now,
+		Push:  &alerts.Push{Secrets: secrets, Now: time.Now},
+		Audit: func(person int64, ok bool, detail string) {
+			outcome := audit.OutcomeOK
+			if !ok {
+				outcome = audit.OutcomeError
+			}
+			_, _ = log.Record(audit.Entry{Actor: "system", Action: "alerts.send", Outcome: outcome, Detail: alertPerson(person) + ": " + detail})
+		},
 		Grants: func(person int64) (map[string]bool, error) {
 			if s.people == nil {
 				return nil, people.ErrNotFound
@@ -80,9 +92,10 @@ func (s *Server) MountAlerts(st *store.Store, svc *alerts.Service) {
 		switch {
 		case errors.Is(err, people.ErrNotFound):
 			http.Error(w, "no such person", http.StatusNotFound)
-		case errors.Is(err, alerts.ErrNoSubject):
+		case errors.Is(err, alerts.ErrNoSubject), errors.Is(err, alerts.ErrNoDevice):
 			http.Error(w, err.Error(), http.StatusNotFound)
-		case errors.Is(err, alerts.ErrNoAccess):
+		case errors.Is(err, alerts.ErrNoAccess), errors.Is(err, alerts.ErrNoWay), errors.Is(err, alerts.ErrPushAddress),
+			errors.Is(err, alerts.ErrPushKeys), errors.Is(err, alerts.ErrDeviceName), errors.Is(err, alerts.ErrDeviceMany):
 			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		default:
 			s.log.Warn("alerts failed", "error", err)
@@ -129,21 +142,12 @@ func (s *Server) MountAlerts(st *store.Store, svc *alerts.Service) {
 				refuse(w, err)
 				return
 			}
-			whose := "the owner"
-			if person != alerts.Owner {
-				whose = fmt.Sprintf("person %d", person)
-			}
 			word := "off"
 			if *req.On {
 				word = "on"
 			}
-			// A person's session has no owner username; the audit names the ID.
-			actor := operatorActor(r)
-			if op, ok := operatorFromContext(r.Context()); ok && op.Session.Role == auth.RolePerson {
-				actor = fmt.Sprintf("person %d", op.Session.PersonID)
-			}
-			if _, err := log.Record(audit.Entry{Actor: actor, Action: "alerts.set", Outcome: audit.OutcomeOK,
-				Detail: fmt.Sprintf("%s %s for %s", req.Subject, word, whose)}); err != nil {
+			if _, err := log.Record(audit.Entry{Actor: alertActor(r), Action: "alerts.set", Outcome: audit.OutcomeOK,
+				Detail: fmt.Sprintf("%s %s for %s", req.Subject, word, alertPerson(person))}); err != nil {
 				refuse(w, err)
 				return
 			}
@@ -154,4 +158,93 @@ func (s *Server) MountAlerts(st *store.Store, svc *alerts.Service) {
 	s.mux.HandleFunc("PUT /api/v1/me/alerts", put(self))
 	s.mux.HandleFunc("GET /api/v1/people/{id}/alerts", get(other))
 	s.mux.HandleFunc("PUT /api/v1/people/{id}/alerts", put(other))
+
+	// mine runs a change to the signed-in user's own devices and audits it.
+	mine := func(action string, change func(r *http.Request, person int64, w http.ResponseWriter) (string, bool, error)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			person, err := self(r)
+			if err != nil {
+				refuse(w, err)
+				return
+			}
+			detail, ok, err := change(r, person, w)
+			if !ok {
+				return // answered already
+			}
+			if err == nil {
+				_, err = log.Record(audit.Entry{Actor: alertActor(r), Action: action, Outcome: audit.OutcomeOK, Detail: detail})
+			}
+			if err != nil {
+				refuse(w, err)
+				return
+			}
+			write(w, person)
+		}
+	}
+	s.mux.HandleFunc("POST /api/v1/me/alerts/devices", mine("alerts.push.on", func(r *http.Request, person int64, w http.ResponseWriter) (string, bool, error) {
+		var req struct {
+			Name string `json:"name"`
+			alerts.Subscription
+		}
+		if !decodeResolverRequest(w, r, &req) {
+			return "", false, nil
+		}
+		return "browser push for " + alertPerson(person), true, svc.AddDevice(person, req.Name, req.Subscription)
+	}))
+	s.mux.HandleFunc("DELETE /api/v1/me/alerts/devices/{id}", mine("alerts.push.off", func(r *http.Request, person int64, _ http.ResponseWriter) (string, bool, error) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			return "", true, alerts.ErrNoDevice
+		}
+		return "browser push for " + alertPerson(person), true, svc.RemoveDevice(person, id)
+	}))
+	s.mux.HandleFunc("POST /api/v1/me/alerts/test", func(w http.ResponseWriter, r *http.Request) {
+		person, err := self(r)
+		if err != nil {
+			refuse(w, err)
+			return
+		}
+		results, err := svc.Test(r.Context(), person)
+		if err != nil {
+			refuse(w, err)
+			return
+		}
+		writeJSON(w, map[string]any{"results": results})
+	})
+}
+
+func alertPerson(person int64) string {
+	if person == alerts.Owner {
+		return "the owner"
+	}
+	return fmt.Sprintf("person %d", person)
+}
+
+// alertActor names the audit actor. A person's session has no username.
+func alertActor(r *http.Request) string {
+	if op, ok := operatorFromContext(r.Context()); ok && op.Session.Role == auth.RolePerson {
+		return alertPerson(op.Session.PersonID)
+	}
+	return operatorActor(r)
+}
+
+// alertDeliveryDoctorCheck warns while a browser has not taken messages for
+// an hour or more (ADR-071 section 5).
+func alertDeliveryDoctorCheck(st *store.Store, svc *alerts.Service) func() []doctor.Check {
+	return func() []doctor.Check {
+		failing, err := svc.Failing()
+		if err != nil || len(failing) == 0 {
+			return nil
+		}
+		var who []string
+		for _, id := range failing {
+			name := alertPerson(id)
+			if id != alerts.Owner {
+				_ = st.DB().QueryRow(`SELECT display_name FROM people WHERE id = ?`, id).Scan(&name)
+			}
+			who = append(who, name)
+		}
+		return []doctor.Check{{Name: "alert-delivery", Status: doctor.StatusWarn,
+			Detail: "Alerts could not be delivered for an hour to a browser of: " + strings.Join(who, ", ") + ". They can remove that browser under Alerts on the apps page and turn alerts on again."}}
+	}
 }
