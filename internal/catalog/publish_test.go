@@ -16,7 +16,7 @@ var adr061Facts = func() map[string][2]string {
 		"immich": {PublishHost, ReasonOwnNameADR044}, "gitea": {PublishHost, ReasonSingleOrigin},
 		"actual-budget": {PublishHost, ReasonSingleOrigin}, "mealie": {PublishHost, ReasonSingleOrigin},
 		"calibre-web-automated": {PublishHost, ReasonSingleOrigin}, "vaultwarden": {PublishHost, ReasonOwnerChoice},
-		"memos": {PublishHost, ReasonNoSubpath}, "bookstack": {PublishHost, ReasonNoSubpath},
+		"memos": {PublishHost, ReasonNoSubpath}, "bookstack": {PublishHost, ReasonSingleOrigin},
 		"vikunja": {PublishHost, ReasonNoSubpath}, "uptime-kuma": {PublishNever, ""},
 		// Subpath candidates: host until their own slice verifies them.
 		"navidrome": {PublishPath, ""}, "audiobookshelf": {PublishHost, ReasonNoSubpath},
