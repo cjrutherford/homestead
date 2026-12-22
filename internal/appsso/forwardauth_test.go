@@ -32,7 +32,7 @@ func TestForwardPlanOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Adapter != ForwardAdapter || p.Gate == nil || p.Gate.Canonical != "navidrome.lan" || p.Provider != "Homestead: Navidrome" {
+	if p.Adapter != ForwardAdapter || p.Gate == nil || p.Gate.Canonical != "navidrome.local" || p.Provider != "Homestead: Navidrome" {
 		t.Fatalf("plan: %+v", p)
 	}
 	if len(p.Gate.Bypass) != 3 || p.Gate.Bypass[0].Path != `^/rest/.*` || p.Gate.Bypass[0].Reason == "" {
@@ -83,9 +83,10 @@ func TestForwardPlanPublishedUsesPublicNameAndStatesLANConsequence(t *testing.T)
 	if p.Gate.AuthentikHost != "https://home.example.com/apps/auth/" || !strings.Contains(strings.Join(p.Warnings, "\n"), "must resolve and answer from this network") {
 		t.Fatalf("host/warnings: %s / %v", p.Gate.AuthentikHost, p.Warnings)
 	}
-	// Unpublished with a public Authentik still uses it, and the LAN name is canonical.
+	// Unpublished with a public Authentik still uses it, and the .local name is
+	// canonical (S565): .lan resolves only where the router forwards it.
 	in.Routes = AppRoutes(m, []docker.Route{route("navidrome.lan", "navidrome")})
-	if p, err := BuildPlan(in, true); err != nil || p.Gate.Canonical != "navidrome.lan" {
+	if p, err := BuildPlan(in, true); err != nil || p.Gate.Canonical != "navidrome.local" || strings.Join(p.Gate.Redirects, ",") != "navidrome.lan" {
 		t.Fatalf("%v %+v", err, p.Gate)
 	}
 }
@@ -239,7 +240,7 @@ func TestForwardApplyOrderOnAndOff(t *testing.T) {
 		}
 	}
 	exec(plan)
-	if got := strings.Join(events, " "); !strings.HasPrefix(got, "authentik-on:https://navidrome.lan:") || !strings.Contains(got, "gate-on:navidrome.lan up") {
+	if got := strings.Join(events, " "); !strings.HasPrefix(got, "authentik-on:https://navidrome.local:") || !strings.Contains(got, "gate-on:navidrome.local up") {
 		t.Fatalf("on order (Authentik, gate, then the app's trust settings): %s", got)
 	}
 	if i, j := strings.Index(strings.Join(events, " "), "gate-on"), strings.Index(strings.Join(events, " "), " up"); i > j {
@@ -258,7 +259,7 @@ func TestForwardApplyOrderOnAndOff(t *testing.T) {
 		t.Fatalf("a gate adds no extra hosts or CA mount:\n%s", override)
 	}
 	rec, ok, _ := Records{DB: st.DB()}.Get("navidrome")
-	if !ok || rec.Adapter != ForwardAdapter || rec.PluginVersion != plan.Gate.Revision || rec.RedirectURIs[0] != "https://navidrome.lan" {
+	if !ok || rec.Adapter != ForwardAdapter || rec.PluginVersion != plan.Gate.Revision || rec.RedirectURIs[0] != "https://navidrome.local" {
 		t.Fatalf("record: %+v", rec)
 	}
 	// Again changes nothing.
@@ -365,7 +366,7 @@ func TestKumaForwardPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := p.Gate
-	if g == nil || g.Canonical != "uptime-kuma.lan" || len(g.CopyHeaders) != 0 || len(g.Env) != 0 || len(p.AppSettings) != 0 || len(g.ExistingUsers) != 0 {
+	if g == nil || g.Canonical != "uptime-kuma.local" || len(g.CopyHeaders) != 0 || len(g.Env) != 0 || len(p.AppSettings) != 0 || len(g.ExistingUsers) != 0 {
 		t.Fatalf("gate: %+v settings %v", g, p.AppSettings)
 	}
 	if len(g.Bypass) != 7 || g.Bypass[0].Path != `^/api/push/.*` {
@@ -494,5 +495,25 @@ func TestForwardPlanRequiresHostBlock(t *testing.T) {
 	in.Manifest.SSO.ForwardAuth.RequiresHostBlock = false
 	if _, err := BuildPlan(in, true); err != nil {
 		t.Fatalf("an app that does not require it is never refused: %v", err)
+	}
+}
+
+// A gate applied before S565 answers on .lan; planning again offers the
+// move to .local instead of saying nothing changes.
+func TestGateMovesFromLanToLocal(t *testing.T) {
+	in := faInputs(t)
+	in.Routes = AppRoutes(in.Manifest, []docker.Route{route("navidrome.lan", "navidrome")})
+	p, err := BuildPlan(in, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Applied = &Record{Adapter: ForwardAdapter, Issuer: p.Issuer, RedirectURIs: []string{"https://navidrome.lan"}, PluginVersion: "gate:old", Access: p.Access}
+	p, err = BuildPlan(in, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(p.Changes, "\n")
+	if strings.Contains(got, "Nothing changes") || !strings.Contains(got, "https://navidrome.local") || p.SignInURL != "https://navidrome.local/" {
+		t.Fatalf("changes: %s (%s)", got, p.SignInURL)
 	}
 }

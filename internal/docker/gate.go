@@ -308,7 +308,7 @@ func renderGatedSites(r Route, tlsLine, proxy, tunnelBody string) string {
 // HealGates keeps every gate valid when a route's names change under it:
 // unpublishing removes the public name a gate answers on. A gate whose
 // canonical name is gone moves to the route's public name if it has one,
-// else its host. The gate stays on (fail closed); its Authentik provider
+// else its .local name or host (DisplayHost). The gate stays on (fail closed); its Authentik provider
 // is out of date until sign-in is planned again, which the app's status
 // shows (S418).
 func HealGates(routes []Route) {
@@ -324,7 +324,7 @@ func HealGates(routes []Route) {
 			continue
 		}
 		g := *r.Gate
-		g.Canonical = r.Host
+		g.Canonical = r.DisplayHost()
 		if len(r.Tunnel) > 0 {
 			g.Canonical = r.Tunnel[0]
 		}

@@ -52,6 +52,26 @@ func TestServesHashedAssets(t *testing.T) {
 	}
 }
 
+// The service worker and manifest keep their names between builds, so a cached
+// copy would keep an old alert handler alive.
+func TestAlertFilesAreRevalidated(t *testing.T) {
+	files := testFiles()
+	files["alerts-sw.js"] = &fstest.MapFile{Data: []byte("self")}
+	files["manifest.webmanifest"] = &fstest.MapFile{Data: []byte("{}")}
+	h := New(files)
+	for path, kind := range map[string]string{
+		"/alerts-sw.js":         "text/javascript",
+		"/manifest.webmanifest": "application/manifest+json",
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-cache" ||
+			!strings.HasPrefix(rec.Header().Get("Content-Type"), kind) {
+			t.Fatalf("%s = %d %v", path, rec.Code, rec.Header())
+		}
+	}
+}
+
 func TestClientRoutesFallBackToIndex(t *testing.T) {
 	h := New(testFiles())
 	for _, target := range []string{"/status", "/api/v1/config", "/favicon.ico"} {

@@ -138,6 +138,12 @@ proxies the Authentik path app, so it should share that network).
   unpublishing, re-plans it (same rule as the issuer move, ADR-047/048 §6).
   Owner decision 2026-10-31: accepted. The canonical name is the public name if
   published, otherwise `<app>.lan`; every other name redirects (308) to it.
+  _Amended by S565 (2026-12-22, follows the owner's local-first decision of
+  2026-11-29, ADR-039): an app on its own name that is not published answers on
+  `<app>.local`, and `<app>.lan` redirects to it, because `.lan` resolves only
+  where the router forwards it. A gate applied earlier keeps `.lan` until its
+  sign-in is planned and applied again. Path-served gates keep the dashboard's
+  host as before (docs/DEFERRED.md)._
   _Amended by S503: redirects are 307 (temporary) so unpublishing takes effect in browsers._
   **Spike:** whether one provider can carry several hosts is no longer needed
   to ship; it is recorded only if it turns out to be free.

@@ -62,7 +62,7 @@ class TestKumaForwardAuth(unittest.TestCase):
         self.assertTrue(self.fa["requireshostblock"])
 
     def test_version_pinned(self):
-        self.assertEqual(self.m["version"], "2.5.7")
+        self.assertEqual(self.m["version"], "2.5.13")
 
 
 if __name__ == "__main__":

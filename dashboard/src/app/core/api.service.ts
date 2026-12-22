@@ -1662,6 +1662,125 @@ export interface ResolverPlan {
   digest: string;
 }
 
+/** One Uptime Kuma monitor's last known state (S567). */
+export interface MonitorState {
+  /** The managed key (`app:immich`), or `kuma:<id>` for one the owner made. */
+  ref: string;
+  name: string;
+  type: string;
+  managed: boolean;
+  status: 'up' | 'down' | 'checking' | 'paused' | 'maintenance' | 'unknown';
+  message: string;
+  since: string;
+}
+
+/** One change to a monitor Homestead keeps. */
+export interface MonitorAction {
+  op: 'add' | 'update' | 'remove';
+  key: string;
+  name: string;
+}
+
+/** GET /api/v1/monitoring — the switch, the last run and every monitor. */
+export interface MonitoringStatus {
+  enabled: boolean;
+  installed: boolean;
+  kuma_version: string;
+  verified: boolean;
+  pending: MonitorAction[];
+  synced_at: string | null;
+  error?: string;
+  monitors: MonitorState[];
+}
+
+/** One app or monitor and whether its alerts are on. */
+export interface AlertChoice {
+  subject: string;
+  title: string;
+  on: boolean;
+}
+
+export interface AlertEvent {
+  subject: string;
+  title: string;
+  /** unreachable: the app runs, but its public address does not answer. */
+  state: 'up' | 'down' | 'unreachable' | 'attention' | 'fine';
+  at: string;
+}
+
+/** What one person can choose, and their alerts of the last week. */
+export interface AlertsView {
+  monitoring: boolean;
+  choices: AlertChoice[];
+  recent: AlertEvent[];
+  /** The browsers, email address and ntfy account that get this person's alerts. */
+  devices: AlertDevice[];
+  /** What a browser needs to turn alerts on. */
+  push_key: string;
+  /** Whether email can be turned on, and the person's own address (S571). */
+  email: { ready: boolean; address: string };
+  /** Whether the ntfy app can be used, and where it is (S572). */
+  ntfy: NtfyStatus;
+}
+
+/** GET /api/v1/ntfy — where phones reach ntfy, and the iPhone signal. */
+export interface NtfyStatus {
+  ready: boolean;
+  address: string;
+  /** False while phones reach it only at home. */
+  public: boolean;
+  /** The owner lets Homestead wake iPhones through ntfy.sh. */
+  iphone: boolean;
+}
+
+/** What to enter in the ntfy app; the server gives it once. */
+export interface NtfyLogin {
+  server: string;
+  username: string;
+  password: string;
+  topic: string;
+}
+
+/** GET /api/v1/mail — the mail server that sends alerts, never its password. */
+export interface MailServer {
+  configured: boolean;
+  host: string;
+  port: number;
+  security: 'tls' | 'starttls' | '';
+  username: string;
+  from: string;
+}
+
+export interface AlertDevice {
+  id: number;
+  kind: 'push' | 'email' | 'ntfy';
+  name: string;
+  /** SHA-256 of the push address, so a browser can find itself in the list. */
+  mark: string;
+  created_at: string;
+  /** Set once messages could not be delivered for an hour. */
+  failed_at: string | null;
+}
+
+/** What a browser hands over so that it can get messages. */
+export interface PushRegistration {
+  name: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+/** POST /api/v1/monitoring/plan — what turning the monitors on or off changes. */
+export interface MonitoringPlan {
+  enabled: boolean;
+  changes: string[];
+  actions: MonitorAction[];
+  monitors: { key: string; name: string; type: string; url?: string }[];
+  warnings: string[];
+  blockers: string[];
+  digest: string;
+}
+
 /** GET /api/v1/wizards/:id — saved wizard progress. */
 export interface WizardState {
   wizard: string;
@@ -1700,6 +1819,10 @@ export interface LoginSession {
   token: string;
   csrf_token?: string;
   expires_at: string;
+}
+
+function alertsPath(person: number): string {
+  return person === 0 ? '/api/v1/me/alerts' : `/api/v1/people/${person}/alerts`;
 }
 
 /**
@@ -2440,6 +2563,75 @@ export class ApiService {
   /** Approves a reviewed resolver plan by its digest; 409 when it changed. */
   resolverApply(enabled: boolean, digest: string): Observable<NamesStatus> {
     return this.http.post<NamesStatus>('/api/v1/names/resolver/apply', { enabled, digest });
+  }
+
+  /** Every monitor's state and the automatic monitors' switch (S567). */
+  monitoring(): Observable<MonitoringStatus> {
+    return this.http.get<MonitoringStatus>('/api/v1/monitoring');
+  }
+
+  /** Previews turning the automatic monitors on or off; changes nothing. */
+  monitoringPlan(enabled: boolean): Observable<MonitoringPlan> {
+    return this.http.post<MonitoringPlan>('/api/v1/monitoring/plan', { enabled });
+  }
+
+  /** Approves a reviewed monitoring plan by its digest; 409 when it changed. */
+  monitoringApply(enabled: boolean, digest: string): Observable<MonitoringStatus> {
+    return this.http.post<MonitoringStatus>('/api/v1/monitoring/apply', { enabled, digest });
+  }
+
+  /** Alert choices and recent alerts; person 0 is the signed-in user (S568). */
+  alerts(person: number): Observable<AlertsView> {
+    return this.http.get<AlertsView>(alertsPath(person));
+  }
+
+  addAlertDevice(device: PushRegistration): Observable<AlertsView> {
+    return this.http.post<AlertsView>('/api/v1/me/alerts/devices', device);
+  }
+
+  removeAlertDevice(id: number): Observable<AlertsView> {
+    return this.http.delete<AlertsView>(`/api/v1/me/alerts/devices/${id}`);
+  }
+
+  /** Turns email on; only the owner gives an address. */
+  addAlertEmail(address: string): Observable<AlertsView> {
+    return this.http.post<AlertsView>('/api/v1/me/alerts/email', { address });
+  }
+
+  /** Turns ntfy on; again makes a new password for the same topic. */
+  addAlertNtfy(): Observable<{ login: NtfyLogin; alerts: AlertsView }> {
+    return this.http.post<{ login: NtfyLogin; alerts: AlertsView }>('/api/v1/me/alerts/ntfy', {});
+  }
+
+  ntfy(): Observable<NtfyStatus> {
+    return this.http.get<NtfyStatus>('/api/v1/ntfy');
+  }
+
+  setNtfyIphone(iphone: boolean): Observable<NtfyStatus> {
+    return this.http.put<NtfyStatus>('/api/v1/ntfy', { iphone });
+  }
+
+  mailServer(): Observable<MailServer> {
+    return this.http.get<MailServer>('/api/v1/mail');
+  }
+
+  /** Saved only if the server accepts the account; an empty password keeps the stored one. */
+  setMailServer(server: Omit<MailServer, 'configured'>, password: string): Observable<MailServer> {
+    return this.http.put<MailServer>('/api/v1/mail', { ...server, password });
+  }
+
+  removeMailServer(): Observable<MailServer> {
+    return this.http.delete<MailServer>('/api/v1/mail');
+  }
+
+  /** Sends a test to each of your browsers, by email and through ntfy; error is empty when it was taken. */
+  testAlerts(): Observable<{ results: { name: string; error: string }[] }> {
+    return this.http.post<{ results: { name: string; error: string }[] }>('/api/v1/me/alerts/test', {});
+  }
+
+  /** Turns one app's alerts on or off; the last change wins. */
+  setAlert(person: number, subject: string, on: boolean): Observable<AlertsView> {
+    return this.http.put<AlertsView>(alertsPath(person), { subject, on });
   }
 
   operation(id: number): Observable<OperationState> {

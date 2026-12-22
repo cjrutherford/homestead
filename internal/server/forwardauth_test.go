@@ -53,7 +53,7 @@ func TestNavidromeSignInRoutesPlanTheGate(t *testing.T) {
 		t.Fatalf("plan: %d %s", rec.Code, rec.Body)
 	}
 	plan := decodeAs[appsso.Plan](t, rec.Body.Bytes())
-	if plan.Gate == nil || plan.Gate.Canonical != "navidrome.lan" || plan.Gate.Env["ND_EXTAUTH_TRUSTEDSOURCES"] != "172.30.0.5/32" ||
+	if plan.Gate == nil || plan.Gate.Canonical != "navidrome.local" || plan.Gate.Env["ND_EXTAUTH_TRUSTEDSOURCES"] != "172.30.0.5/32" ||
 		strings.Join(plan.Gate.ExistingUsers, ",") != "admin,kid" || plan.Digest == "" {
 		t.Fatalf("plan: %+v", plan.Gate)
 	}
@@ -88,8 +88,8 @@ func TestPreserveGatesAndHeal(t *testing.T) {
 	other := docker.Route{Host: "x.lan", Target: docker.Target{Host: "x", Port: 80}, Exposure: docker.ExposureLocal, TLS: docker.TLSInternal,
 		Gate: &docker.Gate{Canonical: "x.lan"}}
 	out := preserveGates(a.st, []docker.Route{posted, other})
-	if out[0].Gate == nil || out[0].Gate.Canonical != "navidrome.lan" {
-		// The tunnel name is not on the posted route, so the gate heals to its host.
+	if out[0].Gate == nil || out[0].Gate.Canonical != "navidrome.local" {
+		// The tunnel name is not on the posted route, so the gate heals to its .local name.
 		t.Fatalf("gate: %+v", out[0].Gate)
 	}
 	if out[1].Gate != nil {

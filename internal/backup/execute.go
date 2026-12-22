@@ -30,7 +30,7 @@ func RestoreDefinition(plan RestorePlan, identities ...age.Identity) (operation.
 			return operation.Definition{}, fmt.Errorf("backup: restore entry #%d needs backup path and target", i)
 		}
 	}
-	def := operation.Definition{Type: "backup.restore"}
+	def := operation.Definition{Type: "backup.restore", App: plan.Package}
 	for i := range plan.Entries {
 		entry := plan.Entries[i]
 		def.Steps = append(def.Steps, operation.StepDef{

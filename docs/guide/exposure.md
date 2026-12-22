@@ -48,7 +48,7 @@ These apps cannot run at a path, so a published one gets its own name such as `a
 |---|---|
 | Immich | Needs its own origin. |
 | Gitea, Actual Budget, Mealie, Calibre-Web Automated | Single-origin sign-in: they cannot sign in from a second address, so the local name redirects to the public one. |
-| BookStack, Memos, Vikunja, Audiobookshelf, FreshRSS | Cannot be served under a path. |
+| BookStack, Memos, ntfy, Vikunja, Audiobookshelf, FreshRSS | Cannot be served under a path. |
 | Vaultwarden | Your choice of design: a password manager should not share the dashboard's origin. |
 
 Uptime Kuma is never published.

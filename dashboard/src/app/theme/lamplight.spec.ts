@@ -33,6 +33,7 @@ const PAGES: Record<string, string> = {
   drift: 'drift/drift.html',
   exposure: 'exposure/exposure.html',
   tunnel: 'tunnel/tunnel.html',
+  monitoring: 'monitoring/monitoring.html',
   names: 'names/names.html',
   backups: 'backups/backups.html',
   storage: 'storage/storage.html',
@@ -63,6 +64,8 @@ const GROUND: [string, string][] = [
   ['app-operation-progress', 'progress is itself a plate (feedback.css)'],
   ['app-platform-updates', 'a sub-page with its own masthead and fields (checked below)'],
   ['app-craft-images', 'a sub-page with its own masthead and fields (checked below)'],
+  ['app-mail-server', 'one section with its own field (checked below)'],
+  ['app-ntfy-settings', 'one section with its own field (checked below)'],
   ['app-state-message:not([kind="empty"])', 'page-level errors and notices are messages, not sections'],
   ['p', 'one line of page prose under the masthead'],
   ['ng-template', 'a template renders inside a field where it is used'],
@@ -159,6 +162,14 @@ describe('lamplight on every page (S311)', () => {
         const loose = empties.filter((el) => !el.closest('.field-panel, .gate, app-permit'));
         expect(loose.map(describeEl), `${file}: empty states on the ground`).toEqual([]);
       });
+    });
+  }
+
+  for (const file of ['monitoring/mail-server.html', 'monitoring/ntfy-settings.html']) {
+    it(`${file} is one field`, () => {
+      const body = parse(source(file));
+      expect(flat(body)).toEqual([]);
+      expect(looseHeadings(body)).toEqual([]);
     });
   }
 

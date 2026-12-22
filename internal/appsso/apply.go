@@ -416,7 +416,7 @@ func Definition(rt Runtime, plan Plan, m catalog.Manifest, dashboard sso.Spec, a
 		}
 		return nil
 	}}
-	def := operation.Definition{Type: "app.sign-in"}
+	def := operation.Definition{Type: "app.sign-in", App: m.Name}
 	if !plan.Enabled {
 		def.Steps = []operation.StepDef{
 			reach,

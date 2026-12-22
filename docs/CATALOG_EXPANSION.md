@@ -320,9 +320,7 @@ Conditional, not counted in the twenty:
   does not own yet. Revisit after the Nextcloud app-management decision.
 - `immich-kiosk` — small and useful, but a companion to an existing app
   rather than a new suite category.
-- `ntfy` — a good notification hub for backups and monitoring, but no
-  current Homestead notification pipeline consumes it. Infrastructure
-  slice first.
+- `ntfy` — added in S572 for Homestead's alerts (ADR-071).
 
 ### 6.4 Not planned, with reasons
 

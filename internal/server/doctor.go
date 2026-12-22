@@ -16,10 +16,7 @@ import (
 // budget. Doctor only reads: it never acts.
 func (s *Server) MountDoctor(extra ...func() []doctor.Check) {
 	s.mux.HandleFunc("GET /api/v1/doctor", func(w http.ResponseWriter, r *http.Request) {
-		report := doctor.Run()
-		for _, source := range extra {
-			report.Add(source()...)
-		}
+		report := doctorReport(extra)
 		if r.URL.Query().Get("live") == "1" && s.doctorProbes != nil {
 			report.Add(doctor.RunLive(r.Context(), s.doctorBudget, s.doctorProbes())...)
 			report.Live = true
@@ -28,6 +25,15 @@ func (s *Server) MountDoctor(extra ...func() []doctor.Check) {
 		w.Header().Set("Cache-Control", "no-store")
 		writeJSON(w, report)
 	})
+}
+
+// doctorReport is Doctor without the live probes.
+func doctorReport(extra []func() []doctor.Check) doctor.Report {
+	report := doctor.Run()
+	for _, source := range extra {
+		report.Add(source()...)
+	}
+	return report
 }
 
 // MountDoctorLive registers the live probes ?live=1 runs, built per

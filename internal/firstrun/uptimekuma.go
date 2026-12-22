@@ -30,7 +30,7 @@ var restartContainer = func(ctx context.Context, container string) error {
 // its bcrypt hash travels, on stdin. Kuma's own login stays on until sign-in
 // with Authentik is applied; an existing account is left alone.
 //
-// VERIFIED AGAINST Uptime Kuma 2.5.7 (see the manifest's script): an empty
+// VERIFIED AGAINST Uptime Kuma 2.5.13 (see the manifest's script): an empty
 // user table is what shows the setup screen.
 func uptimeKumaFirstRun(ctx context.Context, m catalog.Manifest, secrets Secrets) (Result, error) {
 	f := m.FirstRun

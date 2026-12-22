@@ -21,6 +21,53 @@ func New(s *store.Store) *Store {
 
 // Create records a pending operation of the given type and payload.
 func (s *Store) Create(opType, payload string) (Operation, error) {
+	return s.create(opType, "", payload)
+}
+
+// allApps marks an operation that can interrupt every app.
+const allApps = "*"
+
+// affectsAll are the operations that restart the edge, the tunnel, Docker or
+// Homestead's own services, so every app can stop answering for a moment.
+var affectsAll = map[string]bool{
+	"caddy.deploy": true, "caddy.reconcile": true, "dashboard.address": true,
+	"docker.install": true, "docker.networks.ensure": true, "exposure.apply": true,
+	"platform.update": true,
+	"tunnel.adopt":    true, "tunnel.setup": true, "tunnel.teardown": true,
+}
+
+// Changing reports whether an operation is changing the app now, or ended
+// less than settle ago: its checks need that long to see it running again.
+func (s *Store) Changing(app string, settle time.Duration, now time.Time) (bool, error) {
+	rows, err := s.db.Query(`SELECT status, updated_at FROM operations WHERE app IN (?, ?)
+		ORDER BY status IN (?, ?) DESC, id DESC LIMIT 20`, app, allApps, StatusPending, StatusRunning)
+	if err != nil {
+		return false, fmt.Errorf("operation: changing: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var status, updated string
+		if err := rows.Scan(&status, &updated); err != nil {
+			return false, fmt.Errorf("operation: changing: %w", err)
+		}
+		if status == StatusPending || status == StatusRunning {
+			return true, nil
+		}
+		ended, err := parseTime(updated)
+		if err != nil {
+			return false, fmt.Errorf("operation: changing: %w", err)
+		}
+		if now.Sub(ended) < settle {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
+}
+
+func (s *Store) create(opType, app, payload string) (Operation, error) {
+	if app == "" && affectsAll[opType] {
+		app = allApps
+	}
 	if err := ValidateType(opType); err != nil {
 		return Operation{}, err
 	}
@@ -29,9 +76,9 @@ func (s *Store) Create(opType, payload string) (Operation, error) {
 	}
 	now := formatTime(time.Now())
 	res, err := s.db.Exec(
-		`INSERT INTO operations (type, status, payload, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?)`,
-		opType, StatusPending, payload, now, now,
+		`INSERT INTO operations (type, app, status, payload, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?)`,
+		opType, app, StatusPending, payload, now, now,
 	)
 	if err != nil {
 		return Operation{}, fmt.Errorf("operation: create: %w", err)

@@ -38,8 +38,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if name != "" && fs.ValidPath(name) {
 		if f, err := h.files.Open(name); err == nil {
 			f.Close()
-			if name == "index.html" {
+			if name == "index.html" || name == "alerts-sw.js" || name == "manifest.webmanifest" {
 				w.Header().Set("Cache-Control", "no-cache")
+			}
+			if name == "manifest.webmanifest" {
+				w.Header().Set("Content-Type", "application/manifest+json")
 			}
 			h.serve.ServeHTTP(w, r)
 			return

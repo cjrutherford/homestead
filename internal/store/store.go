@@ -25,7 +25,7 @@ import (
 const DBFileName = "homestead.db"
 
 // CurrentVersion is the latest schema version. Each new migration bumps it.
-const CurrentVersion = 65
+const CurrentVersion = 70
 
 // DefaultPath returns the production database path. The parent directory is
 // provisioned by S012 (layout.Ensure / provision-layout.sh); Open does not
@@ -1188,6 +1188,114 @@ CREATE TABLE IF NOT EXISTS audit_copy_state (
 	created_at TEXT NOT NULL,
 	expires_at TEXT NOT NULL,
 	removed_at TEXT
+);`,
+	},
+	{
+		// S567 (ADR-071): whether Homestead keeps monitors in Uptime Kuma,
+		// how the last run went, and every monitor's last state. pending is
+		// a JSON list of changes that wait for a verified Kuma version.
+		version: 66,
+		name:    "monitoring",
+		sql: `CREATE TABLE IF NOT EXISTS monitoring (
+	id INTEGER PRIMARY KEY CHECK (id = 1),
+	enabled INTEGER NOT NULL DEFAULT 0,
+	actor TEXT NOT NULL DEFAULT '',
+	updated_at TEXT NOT NULL DEFAULT '',
+	synced_at TEXT NOT NULL DEFAULT '',
+	kuma_version TEXT NOT NULL DEFAULT '',
+	verified INTEGER NOT NULL DEFAULT 1,
+	pending TEXT NOT NULL DEFAULT '[]',
+	error TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS monitor_states (
+	ref TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	type TEXT NOT NULL,
+	managed INTEGER NOT NULL,
+	status TEXT NOT NULL,
+	message TEXT NOT NULL DEFAULT '',
+	since TEXT NOT NULL
+);`,
+	},
+	{
+		// S568: alerts (ADR-071 sections 2 and 4). operations.app is the
+		// package an operation changes, or * for all of them. alert_states is
+		// what was last told about each subject; alert_choices is one person's
+		// switch for one subject, with person 0 for the owner.
+		version: 67,
+		name:    "alerts",
+		sql: `ALTER TABLE operations ADD COLUMN app TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS operations_app ON operations (app) WHERE app != '';
+CREATE TABLE IF NOT EXISTS alert_states (
+	subject TEXT PRIMARY KEY,
+	title TEXT NOT NULL,
+	told TEXT NOT NULL,
+	seen TEXT NOT NULL DEFAULT '',
+	seen_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS alert_events (
+	id INTEGER PRIMARY KEY,
+	subject TEXT NOT NULL,
+	title TEXT NOT NULL,
+	state TEXT NOT NULL,
+	at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS alert_choices (
+	person_id INTEGER NOT NULL,
+	subject TEXT NOT NULL,
+	enabled INTEGER NOT NULL,
+	PRIMARY KEY (person_id, subject)
+);`,
+	},
+	{
+		// S569: delivery (ADR-071 section 5). alert_devices are the browsers
+		// that get push messages; alert_outbox is what is not delivered yet.
+		version: 68,
+		name:    "alert delivery",
+		sql: `CREATE TABLE IF NOT EXISTS alert_devices (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	person_id INTEGER NOT NULL,
+	name TEXT NOT NULL,
+	endpoint TEXT NOT NULL UNIQUE,
+	p256dh TEXT NOT NULL,
+	auth TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	failed_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS alert_outbox (
+	id INTEGER PRIMARY KEY,
+	device_id INTEGER NOT NULL,
+	events TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	next_at TEXT NOT NULL,
+	tries INTEGER NOT NULL DEFAULT 0
+);`,
+	},
+	{
+		// S571: email (ADR-071 section 5). An alert_devices row is now a
+		// browser or an email address; address is only the owner's, a
+		// person's is read from people. The password is a sealed secret.
+		version: 69,
+		name:    "alert email",
+		sql: `ALTER TABLE alert_devices ADD COLUMN kind TEXT NOT NULL DEFAULT 'push';
+ALTER TABLE alert_devices ADD COLUMN address TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS mail_server (
+	id INTEGER PRIMARY KEY CHECK (id = 1),
+	host TEXT NOT NULL,
+	port INTEGER NOT NULL,
+	security TEXT NOT NULL,
+	username TEXT NOT NULL,
+	sender TEXT NOT NULL
+);`,
+	},
+	{
+		// S572: ntfy (ADR-071 section 5). iphone is the owner's choice to
+		// tell ntfy.sh that a message waits, which iPhones need.
+		version: 70,
+		name:    "ntfy settings",
+		sql: `CREATE TABLE IF NOT EXISTS ntfy_settings (
+	id INTEGER PRIMARY KEY CHECK (id = 1),
+	iphone INTEGER NOT NULL
 );`,
 	},
 }

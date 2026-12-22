@@ -1765,3 +1765,33 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S562: registry database majors are an owner opt-in (`database_major` on the plan and apply, `--database-major`, dashboard Include database upgrade). Remaining: the offer is the newest stable tag of the newest major with the running tag's exact variant suffix, so a running tag with an unusual suffix (for example a distro-versioned `-alpine3.20`) is only offered tags with that same suffix; no per-service choice of target major or minor; the opt-in applies to every supported database of one package at once.
 - S559 (low): the stability window only catches failures within 30 seconds of `up`; a service that crashes later is not rolled back.
 - S560: the Everything bridge accepts one browser origin in production, so a published app's local names (which redirect to the public name) are not accepted as second origins. Other path apps (Nextcloud, Immich and others) still keep the local base URL in compose after publishing (S407); only the Everything apps follow the public address, through the sign-in plan. An existing Everything install keeps its old compose origin until its sign-in is applied again.
+- S564: Vaultwarden has the same shape for SSO only: started on `vaultwarden.local` it returns to the public name without its binding cookie (`VW_SSO_BINDING`) and fails; email and master password work on both names. ADR-060 is not applied because the vault would then need the internet at home. Option: redirect only `/identity/connect/authorize` on the local names. Memos and Vikunja also build their address from `{{app_url}}` and have not been checked from their local names while published.
+- S565: with no public Authentik address, sign-in addresses still use `homestead.lan`: the dashboard's and every app's issuer, the shared path gate's name (`SharedGateCanonical`) and the CLI's "sign in at" line. On an appliance without a tunnel and without `.lan` DNS, Authentik sign-in cannot be reached. Needs its own slice and an ADR-039/044 amendment (issuer move for existing installs).
+- S560/S565: an app wired before a fix to its sign-in settings gets "Nothing changes" from its sign-in plan although applying would change its environment (Sudoku on shangrila 2026-12-22). The plan and Doctor should compare the running settings with the ones the plan would write.
+- S566: the sign-in scripts of Actual Budget, Audiobookshelf, BookStack and
+  Calibre-Web Automated still refuse every version but their own, even when
+  nothing would change, so applying sign-in again after an update can fail.
+  Uptime Kuma's no longer does.
+- S567: the edge reaches Immich and Authentik as `server`, and both containers
+  answer to that name on `homestead-edge`. It works only because their ports
+  differ. Two apps with the same service name and port would get each other's
+  requests. The edge should dial container names, as the monitors do.
+- S567: the dashboard's monitor checks the edge, not the daemon. While the
+  daemon is down nothing checks Homestead itself; that needs something outside
+  the appliance.
+- S570: a container that is recreated by hand while a run reads the list loses
+  its monitor and its history, and gets a new one ten minutes later.
+- S570: a scheduled backup that never ran because the appliance was off is not
+  reported; only a run that failed or could not start is.
+- S570: the 10 GiB limit for disk space is fixed. A small assigned disk can stay
+  under it all the time; pausing the monitor in Uptime Kuma also silences the
+  other disks.
+- S571: the mail server serves alerts only. Authentik could use it for password
+  recovery links, which the owner now passes on by hand.
+- S571: only sign-in with a username and password (AUTH PLAIN) works. Mail
+  services that require OAuth need an app password.
+- S571: the owner cannot turn email on for a person; they do that themselves.
+- S572: the ntfy login has to be typed into the phone. ntfy has no link that
+  carries a login, so a QR code could only hold the server and topic.
+- S572: after ntfy is published or its address changes, phones keep the old
+  address until the login is entered again. Homestead does not tell the people.

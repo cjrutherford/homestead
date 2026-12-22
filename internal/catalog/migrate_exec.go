@@ -200,7 +200,7 @@ func MigrateDefinition(opts MigrationOptions) (operation.Definition, error) {
 	}
 	var releaseOnce sync.Once
 	run := &migrationRun{opts: opts, projectName: plan.Package}
-	def := operation.Definition{Type: "catalog.migrate", Cleanup: func() { releaseOnce.Do(release) }}
+	def := operation.Definition{Type: "catalog.migrate", App: plan.Package, Cleanup: func() { releaseOnce.Do(release) }}
 	add := func(name string, fn func(ctx context.Context) error) {
 		def.Steps = append(def.Steps, operation.StepDef{
 			Name: name,

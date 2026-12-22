@@ -444,7 +444,7 @@ func (m *appMove) apply(w http.ResponseWriter, r *http.Request) {
 	}
 	var def operation.Definition
 	if plan.Finish {
-		def = operation.Definition{Type: "app.move"}
+		def = operation.Definition{Type: "app.move", App: plan.manifest.Name}
 	} else if def, err = appMoveDefinition(m.st, m.secrets, plan); err != nil {
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return
@@ -493,7 +493,7 @@ func appMoveDefinition(st *store.Store, secrets *secret.Store, plan appMovePlan)
 	if secrets != nil {
 		secretStore = secrets
 	}
-	def := operation.Definition{Type: "app.move"}
+	def := operation.Definition{Type: "app.move", App: mf.Name}
 	var configure operation.Definition
 	if len(plan.env) > 0 {
 		var err error

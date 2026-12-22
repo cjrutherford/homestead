@@ -23,6 +23,7 @@ request field), `cli-only` (the owner's exceptions above).
 | `admin.go` | `--print-token` | login | (none) | n/a (`cli-only`) |
 | `admin.go` | `--token` | any | Authorization header | n/a (`session`) |
 | `admin.go` | `--username` | setup, login | username | `username` |
+| `alerts.go` | `--person` | alerts | path id | `person` |
 | `apppublic.go` | `--digest` | apps public apply | digest | n/a (`plan-digest`) |
 | `apppublic.go` | `--follow` | apps public apply | (none) | n/a (`output`) |
 | `apppublic.go` | `--hostname` | apps public plan/apply | hostname | `hostname` |
@@ -106,6 +107,16 @@ request field), `cli-only` (the owner's exceptions above).
 | `exposure.go` | `--actor` | exposure | actor | n/a (`actor`) |
 | `exposure.go` | `--follow` | exposure approve | (none) | n/a (`output`) |
 | `exposure.go` | `--network` | exposure | network | `networksRaw` |
+| `mail.go` | `--from` | mail set | from | `from` |
+| `mail.go` | `--host` | mail set | host | `host` |
+| `mail.go` | `--password-file` | mail set | password | `password` |
+| `mail.go` | `--password-stdin` | mail set | password | `password` |
+| `mail.go` | `--port` | mail set | port | `port` |
+| `mail.go` | `--security` | mail set | security | `security` |
+| `mail.go` | `--username` | mail set | username | `username` |
+| `monitoring.go` | `--digest` | monitoring apply | digest | n/a (`plan-digest`) |
+| `monitoring.go` | `--off` | monitoring | enabled | `enabled` |
+| `monitoring.go` | `--on` | monitoring | enabled | `enabled` |
 | `myapps.go` | `--json` | myapps | (none) | n/a (`output`) |
 | `names.go` | `--digest` | names apply | digest | n/a (`plan-digest`) |
 | `names.go` | `--off` | names | enabled | `enabled` |

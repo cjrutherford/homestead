@@ -871,7 +871,10 @@ func handleCatalogUninstall(s *Server, st *store.Store, catalogDir string, runne
 		// People's grants for an app that is gone mean nothing, and a left-over
 		// grant makes the next install of it refuse the access choice (S444).
 		def.Steps = append(def.Steps, operation.StepDef{Name: "forget people's access to the app", Run: func(context.Context) error {
-			_, err := st.DB().Exec(`DELETE FROM people_grants WHERE app = ?`, name)
+			if _, err := st.DB().Exec(`DELETE FROM people_grants WHERE app = ?`, name); err != nil {
+				return err
+			}
+			_, err := st.DB().Exec(`DELETE FROM alert_choices WHERE subject = ?`, name)
 			return err
 		}})
 		if setup := s.appSetup; setup != nil {

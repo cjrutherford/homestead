@@ -4,18 +4,20 @@ import { forkJoin } from 'rxjs';
 import { SessionService } from '../auth/session.service';
 import { ApiService, MeView } from '../core/api.service';
 import { MyApp, PeopleService } from '../people/people.service';
+import { AlertChoices } from '../alerts/alert-choices';
 import { AppIcon } from '../ui/app-icon';
+import { Dialog } from '../ui/dialog';
 import { Loading } from '../ui/loading';
 
 /**
  * The apps page (ADR-050 §4): the dashboard's root, for the owner and for
  * every person who signs in. A greeting and one tile per app: icon, name,
- * and a link that opens it in this tab. Only /me and /me/apps are called, so
- * a person session stays inside what the server lets it reach.
+ * and a link that opens it in this tab. Only /me routes are called, so a
+ * person session stays inside what the server lets it reach.
  */
 @Component({
   selector: 'app-home',
-  imports: [RouterLink, Loading, AppIcon],
+  imports: [RouterLink, Loading, AppIcon, Dialog, AlertChoices],
   templateUrl: './home.html',
   styleUrl: './home.css',
 })
@@ -27,6 +29,8 @@ export class Home implements OnInit {
 
   protected readonly loading = signal(true);
   protected readonly failed = signal(false);
+  /** The alerts dialog (S568); its data loads when it opens. */
+  protected readonly alertsOpen = signal(false);
   protected readonly me = signal<MeView | null>(null);
   protected readonly apps = signal<MyApp[]>([]);
 

@@ -14,7 +14,7 @@
 # process.
 name: uptime-kuma
 publish: never  # ADR-061
-version: 2.5.7
+version: 2.5.13
 title: Uptime Kuma
 blurb: A quiet board that says whether everything is up.
 description: Uptime Kuma checks web apps, containers, and addresses on a
@@ -26,7 +26,7 @@ category: monitoring
 icon: mdi:monitor-eye
 services:
 - name: uptime-kuma
-  image: docker.io/louislam/uptime-kuma:2.5.7@sha256:4b95dbe7ac5343b768f8e04e3035ccd59997872b1a35ab9b0f082d2cc279070e
+  image: docker.io/louislam/uptime-kuma:2.5.13@sha256:d4cc60d8f4f2b103425ae4206ddbb2f2cc8f01b3280c7b9f9b4f1a5dc9eb279e
   # Capabilities (S557, confidence medium): cap_drop ALL. Image runs as root;
   # ping monitors open raw sockets, so NET_RAW is added back.
   hardening:
@@ -87,7 +87,7 @@ sso:
       - node
       - -e
       - &kuma_signin_script |
-        const VERIFIED = '2.5.7'
+        const VERIFIED = ['2.5.7', '2.5.13']
         const DIR = '/app/data'
         const PKG = '/app/package.json'
         const SQLITE = '/app/node_modules/@louislam/sqlite3'
@@ -101,13 +101,17 @@ sso:
         if (!['prepare', 'account', 'on', 'off'].includes(mode)) die('expected the argument prepare, account, on or off')
         const CFG = path.join(DIR, 'db-config.json')
         const DB = path.join(DIR, 'kuma.db')
-        if (mode !== 'off') {
+        // Only a verified version is written to; with nothing to change any
+        // version passes. Off always runs, so the login can come back.
+        const beforeWrite = () => {
+          if (mode === 'off') return
           let seen
           try { seen = JSON.parse(fs.readFileSync(PKG, 'utf8')).version } catch { die('cannot read the Uptime Kuma version') }
-          if (seen !== VERIFIED) die('this is Uptime Kuma ' + seen + ' but the script was verified against ' + VERIFIED)
+          if (!VERIFIED.includes(seen)) die('this is Uptime Kuma ' + seen + ' but the script was verified against ' + VERIFIED.join(' and '))
         }
         if (mode === 'prepare') {
           if (!fs.existsSync(CFG)) {
+            beforeWrite()
             fs.writeFileSync(CFG, JSON.stringify({ type: 'sqlite' }, null, 4), { mode: 0o600 })
             console.log('uptime-kuma sign-in: chose the built-in SQLite database')
             console.log('[restart]')
@@ -130,7 +134,8 @@ sso:
         }
         const sqlite3 = require(SQLITE)
         const db = new sqlite3.Database(DB)
-        const run = (q, p) => new Promise((res, rej) => db.run(q, p || [], (e) => (e ? rej(e) : res())))
+        const exec = (q, p) => new Promise((res, rej) => db.run(q, p || [], (e) => (e ? rej(e) : res())))
+        const run = (q, p) => { if (/^(INSERT|UPDATE)/.test(q)) beforeWrite(); return exec(q, p) }
         const all = (q, p) => new Promise((res, rej) => db.all(q, p || [], (e, rows) => (e ? rej(e) : res(rows))))
         const main = async () => {
           let open = false

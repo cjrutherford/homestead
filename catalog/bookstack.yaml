@@ -16,9 +16,13 @@
 # first-run routine (firstrun below) replaces that password at install with a
 # generated one the owner can reveal, before and apart from Authentik
 # sign-in, so the well-known password never survives the first start.
+#
+# Every link, form and sign-in return address is built from APP_URL, so
+# sign-in started on a local name loses its session (419) once published.
+single_origin_sign_in: true  # ADR-060: published, the LAN names redirect to the public name
 name: bookstack
 publish: host  # ADR-061
-publish_reason: no_subpath
+publish_reason: single_origin
 version: 26.09.2
 title: BookStack
 blurb: A structured wiki for household documentation.

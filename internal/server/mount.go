@@ -1,6 +1,7 @@
 package server
 
 import (
+	"homestead/internal/alerts"
 	"homestead/internal/cert"
 	"net/http"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"homestead/internal/doctor"
 	"homestead/internal/firewall"
 	"homestead/internal/mdns"
+	"homestead/internal/monitor"
 	"homestead/internal/operation"
 	"homestead/internal/people"
 	"homestead/internal/scheduler"
@@ -63,6 +65,11 @@ type AppServices struct {
 	// start so a route's new `.local` name is served after an upgrade
 	// rather than at the next renewal pass (S295).
 	LocalTLS *cert.LocalTLS
+	// Monitoring keeps the monitors in Uptime Kuma; the daemon runs its
+	// loop (S567).
+	Monitoring *monitor.Service
+	// Alerts sends waiting alert messages from its own loop (S569).
+	Alerts *alerts.Service
 }
 
 // MountApp registers every production TCP route on srv.
@@ -148,7 +155,18 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 	srv.MountAppSetup(st, c.CatalogDir, local)
 	srv.MountAppMove(st, secrets, c.CatalogDir)
 	srv.MountAppReach(st, names, local, c.CatalogDir)
-	srv.MountDoctor(
+	// Set below: some of Doctor's checks need the monitoring service.
+	var doctorChecks []func() []doctor.Check
+	monitoring := NewMonitoring(st, c.CatalogDir, &hostHealth{
+		containers: migrationContainers, discover: discoverStorage, jobs: sched.Status, now: time.Now,
+		certs:  func() (cert.RenewalReport, error) { return renewalReport(st, issuing, time.Now()) },
+		checks: func() []doctor.Check { return doctorReport(doctorChecks).Checks },
+	})
+	srv.MountMonitoring(st, monitoring)
+	alerting := srv.NewAlerts(st, secrets, c.CatalogDir)
+	monitoring.Saved = alerting.Run
+	srv.MountAlerts(st, alerting)
+	doctorChecks = []func() []doctor.Check{
 		func() []doctor.Check { return []doctor.Check{driftDoctorCheck(st, time.Now)()} },
 		certDoctorChecks(st, issuing, time.Now),
 		certOverrideDoctorCheck(os.Getenv),
@@ -165,10 +183,13 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 		dashboardSocketDoctorCheck(st, docker.DashboardMountPresent, docker.DashboardSocketPath),
 		mdnsDoctorCheck(mdns.CurrentState),
 		resolverDoctorCheck(names),
+		monitoringDoctorCheck(monitoring),
+		alertDeliveryDoctorCheck(st, alerting),
 		signInDoctorChecks(ssoManager),
 		appAccessDoctorChecks(st, c.CatalogDir),
 		srv.appSetup.doctorChecks,
-	)
+	}
+	srv.MountDoctor(doctorChecks...)
 	srv.MountDoctorLive(doctorLiveProbes(DoctorLiveConfig{
 		Store: st, Secrets: secrets, SSO: ssoManager, Names: names, Local: local, CatalogDir: c.CatalogDir,
 		People: func() *people.Service { return srv.people },
@@ -183,5 +204,5 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 	if c.Guide != nil {
 		srv.MountGuide(c.Guide)
 	}
-	return &AppServices{Claim: claimSvc, Auth: authSvc, Scheduler: sched, DashboardAddress: dashAddr, Names: names, LocalTLS: local}, nil
+	return &AppServices{Claim: claimSvc, Auth: authSvc, Scheduler: sched, DashboardAddress: dashAddr, Names: names, LocalTLS: local, Monitoring: monitoring, Alerts: alerting}, nil
 }

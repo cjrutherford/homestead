@@ -416,6 +416,12 @@ func (s *Service) AppGrants(id int64) (active bool, grants []Grant, err error) {
 	return p.State == StateActive, p.Grants, nil
 }
 
+// Email is the address the owner keeps for a person; it may be empty.
+func (s *Service) Email(id int64) (string, error) {
+	p, err := s.person(id)
+	return p.Email, err
+}
+
 func (s *Service) grants(id int64) ([]Grant, error) {
 	rows, err := s.DB.Query(`SELECT app, role FROM people_grants WHERE person_id = ? ORDER BY app`, id)
 	if err != nil {
@@ -463,7 +469,11 @@ func (s *Service) setGrant(id int64, app, role string) error {
 }
 
 func (s *Service) dropGrant(id int64, app string) error {
-	_, err := s.DB.Exec(`DELETE FROM people_grants WHERE person_id = ? AND app = ?`, id, app)
+	if _, err := s.DB.Exec(`DELETE FROM people_grants WHERE person_id = ? AND app = ?`, id, app); err != nil {
+		return err
+	}
+	// Getting the app back later must not quietly turn its alerts on again.
+	_, err := s.DB.Exec(`DELETE FROM alert_choices WHERE person_id = ? AND subject = ?`, id, app)
 	return err
 }
 
@@ -1112,6 +1122,15 @@ func (s *Service) forget(id int64) error {
 	s.endSessions(id)
 	if _, err := s.DB.Exec(`DELETE FROM people_grants WHERE person_id = ?`, id); err != nil {
 		return err
+	}
+	for _, q := range []string{
+		`DELETE FROM alert_choices WHERE person_id = ?`,
+		`DELETE FROM alert_outbox WHERE device_id IN (SELECT id FROM alert_devices WHERE person_id = ?)`,
+		`DELETE FROM alert_devices WHERE person_id = ?`,
+	} {
+		if _, err := s.DB.Exec(q, id); err != nil {
+			return err
+		}
 	}
 	_, err := s.DB.Exec(`DELETE FROM people WHERE id = ?`, id)
 	return err

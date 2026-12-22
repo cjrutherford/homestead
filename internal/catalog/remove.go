@@ -142,7 +142,7 @@ func RemoveDefinition(removal Removal, dir string, st *store.Store) (operation.D
 		_ = RemoveEmptyStackDir(dir)
 		return operation.Definition{}, fmt.Errorf("%w: %q has no installed stack", ErrNotInstalled, removal.Package)
 	}
-	def := operation.Definition{Type: "catalog.remove"}
+	def := operation.Definition{Type: "catalog.remove", App: removal.Package}
 	def.Steps = append(def.Steps, operation.StepDef{
 		Name: "down",
 		Run: func(ctx context.Context) error {

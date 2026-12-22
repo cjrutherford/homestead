@@ -59,7 +59,8 @@ type GatePlan struct {
 }
 
 // canonicalRoute is the route the gate protects and the one name it
-// answers on: the public name when published, otherwise the route's host.
+// answers on: the public name when published, otherwise the name owners open,
+// its .local name when it has one (S565, ADR-039), else the route's host.
 // A path route (ADR-061; routes resolved with docker.ServedRoutes) is
 // served on the dashboard's names, so its host and tunnel names are those.
 func canonicalRoute(routes []docker.Route) (docker.Route, docker.Hostname, bool) {
@@ -70,7 +71,12 @@ func canonicalRoute(routes []docker.Route) (docker.Route, docker.Hostname, bool)
 		if len(r.Tunnel) > 0 {
 			return r, r.Tunnel[0], true
 		}
-		return r, r.Host, true
+		if r.IsPath() {
+			// The shared path gate's name is SharedGateCanonical's, computed
+			// at every render; it moves only with that one.
+			return r, r.Host, true
+		}
+		return r, r.DisplayHost(), true
 	}
 	return docker.Route{}, "", false
 }
@@ -563,7 +569,7 @@ func forwardDefinition(rt Runtime, plan Plan, m catalog.Manifest, dashboard sso.
 		rt.audit(actor, "app.sign-in.login", "ok", m.Name+": the app's own login is off behind the gate")
 		return nil
 	}}
-	def := operation.Definition{Type: "app.sign-in"}
+	def := operation.Definition{Type: "app.sign-in", App: m.Name}
 	if !plan.Enabled {
 		// Never a window where the app trusts a header the edge no longer
 		// strips: the trust settings go first, then the gate, then

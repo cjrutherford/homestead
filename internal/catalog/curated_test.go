@@ -34,7 +34,7 @@ func repoCatalog(t *testing.T) Catalog {
 // curatedPackages is the one place the expected shipped catalog is listed
 // (sorted, as Names returns it). Adding a package to catalog/ edits this
 // list and nothing else here: each craft slice appends its app.
-var curatedPackages = []string{"actual-budget", "api-client", "audiobookshelf", "authentik", "bookstack", "cadcraft", "calibre-web-automated", "circuits", "contacts", "deckcraft", "designcraft", "effectcraft", "expense", "figcraft", "filmcraft", "freshrss", "gitea", "gridcraft", "immich", "inventory", "jellyfin", "komga", "lightcraft", "linkding", "mealie", "memos", "navidrome", "nextcloud", "notes", "paperless-ngx", "parametric", "pdfcraft", "photocraft", "projects", "records", "solitaire", "soundcraft", "sudoku", "tasks", "three-d", "time-tracking", "uptime-kuma", "vaultwarden", "vectorcraft", "vikunja", "wordcraft"}
+var curatedPackages = []string{"actual-budget", "api-client", "audiobookshelf", "authentik", "bookstack", "cadcraft", "calibre-web-automated", "circuits", "contacts", "deckcraft", "designcraft", "effectcraft", "expense", "figcraft", "filmcraft", "freshrss", "gitea", "gridcraft", "immich", "inventory", "jellyfin", "komga", "lightcraft", "linkding", "mealie", "memos", "navidrome", "nextcloud", "notes", "ntfy", "paperless-ngx", "parametric", "pdfcraft", "photocraft", "projects", "records", "solitaire", "soundcraft", "sudoku", "tasks", "three-d", "time-tracking", "uptime-kuma", "vaultwarden", "vectorcraft", "vikunja", "wordcraft"}
 
 // assertCuratedNames fails when the shipped catalog and curatedPackages
 // differ, in either direction.
@@ -848,11 +848,11 @@ func TestCuratedUptimeKuma(t *testing.T) {
 	if err := manifest.Validate(); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
-	if manifest.Version != "2.5.7" {
+	if manifest.Version != "2.5.13" {
 		t.Fatalf("version = %q", manifest.Version)
 	}
 	if len(manifest.Services) != 1 ||
-		unpinned(manifest.Services[0].Image) != "docker.io/louislam/uptime-kuma:2.5.7" {
+		unpinned(manifest.Services[0].Image) != "docker.io/louislam/uptime-kuma:2.5.13" {
 		t.Fatalf("services = %+v", manifest.Services)
 	}
 	service := manifest.Services[0]

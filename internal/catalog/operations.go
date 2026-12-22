@@ -100,7 +100,7 @@ func InstallDefinition(plan InstallPlan, registry *storage.Registry, dir string,
 	if err := RefuseInstalled(st, plan.Package, dir, nil); err != nil {
 		return operation.Definition{}, err
 	}
-	def := operation.Definition{Type: "catalog.install"}
+	def := operation.Definition{Type: "catalog.install", App: plan.Package}
 	if len(craftImages(plan.Compose.Images)) > 0 {
 		// A craft image must be built and recorded first (S279); the
 		// check also runs again inside composeUp.

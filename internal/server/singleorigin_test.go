@@ -11,12 +11,13 @@ func TestStampSingleOriginFollowsTheCatalog(t *testing.T) {
 	routes := []docker.Route{
 		{Host: "gitea.lan", Target: docker.Target{Host: "gitea", Port: 3000}, Exposure: docker.ExposureLocal, TLS: docker.TLSInternal},
 		{Host: "freshrss.lan", Target: docker.Target{Host: "freshrss", Port: 80}, Exposure: docker.ExposureLocal, TLS: docker.TLSInternal, SingleOrigin: true},
+		{Host: "bookstack.lan", Target: docker.Target{Host: "bookstack", Port: 80}, Exposure: docker.ExposureLocal, TLS: docker.TLSInternal},
 	}
 	if !stampSingleOrigin("../../catalog", routes) {
 		t.Fatal("expected a change")
 	}
-	if !routes[0].SingleOrigin || routes[1].SingleOrigin {
-		t.Fatalf("gitea must be marked and freshrss cleared: %+v", routes)
+	if !routes[0].SingleOrigin || routes[1].SingleOrigin || !routes[2].SingleOrigin {
+		t.Fatalf("gitea and bookstack must be marked and freshrss cleared: %+v", routes)
 	}
 	if stampSingleOrigin("../../catalog", routes) {
 		t.Fatal("stamping is idempotent")

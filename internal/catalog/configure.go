@@ -363,7 +363,7 @@ func ConfigureDefinition(plan ConfigPlan, dir, project string, st *store.Store, 
 	if st == nil {
 		return operation.Definition{}, fmt.Errorf("catalog: configure needs a store")
 	}
-	def := operation.Definition{Type: "catalog.configure"}
+	def := operation.Definition{Type: "catalog.configure", App: plan.Manifest.Name}
 	if len(plan.Rotate) > 0 || len(plan.Manifest.Secrets) > 0 {
 		if secrets == nil {
 			return operation.Definition{}, fmt.Errorf("catalog: configure of %q needs a secret store", plan.Manifest.Name)

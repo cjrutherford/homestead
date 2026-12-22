@@ -1,0 +1,111 @@
+@if (problem(); as p) {
+  @if (view()) {
+    <app-state-message kind="error" [headline]="p" />
+  } @else {
+    <app-state-message kind="error" [headline]="p" actionLabel="Try again" (action)="load()" />
+  }
+}
+<app-loading [loading]="!view() && !problem()" shape="list">
+  @if (view(); as v) {
+    @if (!v.monitoring) {
+      <p>Homestead is not checking the apps yet, so there are no alerts. The owner turns this on under Administration, Monitoring.</p>
+    }
+    @if (v.choices.length) {
+      <fieldset class="field">
+        <legend>{{ name() ? 'Alert ' + name() + ' when these stop working' : 'Alert me when these stop working' }}</legend>
+        @for (choice of v.choices; track choice.subject) {
+          <label>
+            <input #box type="checkbox" [checked]="choice.on" [disabled]="busy()" (change)="set(choice, box)" />
+            {{ choice.title }}
+          </label>
+        }
+      </fieldset>
+      <p class="hint">Changes are saved at once. There is also an alert when the app works again.</p>
+    } @else if (v.monitoring) {
+      <p>{{ name() ? name() + ' cannot open any app that is checked.' : 'None of your apps are checked yet.' }}</p>
+    }
+    @if (person() === 0) {
+      <h3>Where to send them</h3>
+      @if (here()) {
+        <p>This browser gets your alerts, also while Homestead is closed.</p>
+      } @else if (blocked(); as why) {
+        <p>{{ why }}</p>
+      } @else {
+        <p>This browser does not get your alerts yet.</p>
+        <button type="button" [disabled]="busy()" (click)="turnOn(v.push_key)">Turn on alerts in this browser</button>
+      }
+      @if (!byEmail()) {
+        @if (!v.email.ready) {
+          <p>Email is not set up. The owner adds a mail server under Administration, Monitoring.</p>
+        } @else if (owner()) {
+          <form (submit)="$event.preventDefault(); turnOnEmail(address.value)">
+            <div class="field">
+              <label for="alert-email">Your email address</label>
+              <input id="alert-email" #address name="address" type="email" required autocomplete="email" [disabled]="busy()" />
+            </div>
+            <button type="submit" [disabled]="busy()">Turn on alerts by email</button>
+          </form>
+        } @else if (v.email.address) {
+          <button type="button" [disabled]="busy()" (click)="turnOnEmail('')">Turn on alerts by email to {{ v.email.address }}</button>
+        } @else {
+          <p>Your account has no email address. Ask the owner to add one to get alerts by email.</p>
+        }
+      }
+      @if (v.ntfy.ready) {
+        @if (login(); as l) {
+          <p>In the ntfy app, add {{ l.username }} as a user for this server, then subscribe to the topic on it. The password is not shown again.</p>
+          <dl>
+            <dt>Server</dt>
+            <dd><code>{{ l.server }}</code></dd>
+            <dt>Username</dt>
+            <dd><code>{{ l.username }}</code></dd>
+            <dt>Password</dt>
+            <dd><code>{{ l.password }}</code></dd>
+            <dt>Topic</dt>
+            <dd><code>{{ l.topic }}</code></dd>
+          </dl>
+          @if (!v.ntfy.public) {
+            <p>This address works only at home, on a phone that trusts Homestead's certificate. The owner can publish ntfy to change that.</p>
+          }
+          @if (!v.ntfy.iphone) {
+            <p>On an iPhone, alerts can come late. The owner can change that under Administration, Monitoring.</p>
+          }
+        } @else if (byNtfy()) {
+          <button type="button" class="quiet" [disabled]="busy()" (click)="turnOnNtfy()">Make a new ntfy password</button>
+          <p class="hint">Phones that use the old password stop getting alerts.</p>
+        } @else {
+          <button type="button" [disabled]="busy()" (click)="turnOnNtfy()">Turn on alerts through ntfy</button>
+        }
+      }
+      @if (v.devices.length) {
+        <ul class="alert-list">
+          @for (d of v.devices; track d.id) {
+            <li>
+              {{ d.name }}{{ d.id === here()?.id ? ' (this browser)' : '' }}, added {{ d.created_at | date: 'mediumDate' }}.
+              @if (d.failed_at) {
+                <strong>Alerts did not arrive since {{ d.failed_at | date: 'medium' }}.</strong>
+              }
+              <button type="button" class="quiet" [disabled]="busy()" [attr.aria-label]="'Remove ' + d.name" (click)="remove(d)">Remove</button>
+            </li>
+          }
+        </ul>
+        <button type="button" [disabled]="busy()" (click)="test()">Send a test</button>
+      }
+      @if (notice(); as n) {
+        <p role="status">{{ n }}</p>
+      }
+    } @else if (v.devices.length) {
+      <p>Alerts go to: {{ names(v.devices) }}.</p>
+    } @else {
+      <p>{{ name() }} gets no messages yet. They turn alerts on, in a browser, by email or through ntfy, with the Alerts button on the apps page.</p>
+    }
+    @if (v.recent.length) {
+      <h3>Last 7 days</h3>
+      <ul class="alert-list">
+        @for (e of v.recent; track $index) {
+          <li>{{ e.title }} {{ words(e) }}, {{ e.at | date: 'medium' }}</li>
+        }
+      </ul>
+    }
+  }
+</app-loading>

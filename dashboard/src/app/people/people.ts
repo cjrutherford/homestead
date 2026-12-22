@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { ToastService } from '../core/toast.service';
 import { StateMessage } from '../state/state-message';
+import { AlertChoices } from '../alerts/alert-choices';
 import { Dialog } from '../ui/dialog';
 import { Loading } from '../ui/loading';
 import { DriftAction, PeopleService, PeopleView, Person, PersonGrant, Revealed } from './people.service';
@@ -16,6 +17,7 @@ export type PeopleDialog =
   | { kind: 'add' }
   | { kind: 'edit'; person: Person }
   | { kind: 'apps'; person: Person }
+  | { kind: 'alerts'; person: Person }
   | { kind: 'reset'; person: Person }
   | { kind: 'confirm'; person: Person; action: 'mfa' | 'disable' | 'enable' | 'remove' | 'forget' }
   | { kind: 'reveal'; who: string; revealed: Revealed }
@@ -29,7 +31,7 @@ export type PeopleDialog =
  */
 @Component({
   selector: 'app-people',
-  imports: [RouterLink, StateMessage, Loading, Dialog],
+  imports: [RouterLink, StateMessage, Loading, Dialog, AlertChoices],
   templateUrl: './people.html',
 })
 export class People implements OnInit {

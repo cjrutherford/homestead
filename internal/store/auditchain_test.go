@@ -15,6 +15,7 @@ func TestMigrationChainsExistingAuditRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
+		`DROP TABLE alert_devices`, `DROP INDEX operations_app`, `ALTER TABLE operations DROP COLUMN app`,
 		`DROP TABLE audit_copy_state`,
 		`ALTER TABLE audit_entries DROP COLUMN prev_hash`,
 		`ALTER TABLE audit_entries DROP COLUMN hash`,

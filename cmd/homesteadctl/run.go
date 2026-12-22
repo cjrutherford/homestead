@@ -84,6 +84,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runTunnel(ctx, client, rest[1:], stdout, stderr)
 	case "names":
 		return runNames(ctx, client, rest[1:], stdout, stderr)
+	case "alerts":
+		return runAlerts(ctx, client, rest[1:], stdout, stderr)
+	case "ntfy":
+		return runNtfy(ctx, client, rest[1:], stdout, stderr)
+	case "mail":
+		return runMail(ctx, client, rest[1:], stdout, stderr)
+	case "monitoring":
+		return runMonitoring(ctx, client, rest[1:], stdout, stderr)
 	case "drift":
 		return runDrift(ctx, client, rest[1:], stdout, stderr)
 	case "data":
@@ -164,6 +172,10 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  exposure <review|approvals|approve|apply>  public exposure review and apply (S245)")
 	fmt.Fprintln(w, "  tunnel <status|plan|setup|teardown>  tunnel remote access, planned and approved (S246, S294)")
 	fmt.Fprintln(w, "  names [status] | names resolver <plan|apply> --on|--off [--digest D]  app .local/.lan names and the optional .lan resolver (S295)")
+	fmt.Fprintln(w, "  monitoring [status] | monitoring <plan|apply> --on|--off [--digest D]  automatic monitors in Uptime Kuma (S567)")
+	fmt.Fprintln(w, "  alerts [list] [--person WHO] | alerts <on|off> NAME [--person WHO] | alerts email [ADDRESS] | alerts ntfy | alerts test | alerts remove ID  which alerts you or a person get, in which browsers, by email and in the ntfy app (S568, S569, S571, S572)")
+	fmt.Fprintln(w, "  ntfy [show] | ntfy iphone <on|off>  where phones reach ntfy, and whether iPhones are woken through ntfy.sh (S572)")
+	fmt.Fprintln(w, "  mail [show] | mail set --host NAME [--port N] [--security tls|starttls] --username NAME --from ADDRESS [--password-file FILE | --password-stdin] | mail remove  the mail server that sends alerts (S571)")
 	fmt.Fprintln(w, "  drift <review|accept|restore> <package> [--follow]  managed-state drift choices (S244)")
 	fmt.Fprintln(w, "  drift schedule [--interval 6h] [--enabled true|false]  periodic scan cadence and last result (S261)")
 	fmt.Fprintln(w, "  data <status|plan|approve|remove-volumes>  app data placement, migration off Docker volumes, and old-volume removal (S277)")

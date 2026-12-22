@@ -82,6 +82,7 @@
                   </ul>
                   <p class="person-actions">
                     <button type="button" (click)="openApps(person)" [disabled]="person.status === 'missing'">Apps</button>
+                    <button type="button" class="quiet" (click)="dialog.set({ kind: 'alerts', person })" [disabled]="person.status === 'missing' || person.state === 'disabled'">Alerts</button>
                     <button type="button" class="quiet" (click)="openEdit(person)" [disabled]="person.status === 'missing'">Edit</button>
                     <button type="button" class="quiet" (click)="openReset(person)" [disabled]="person.status === 'missing'">Reset password</button>
                     <button type="button" class="quiet" (click)="openConfirm(person, 'mfa')" [disabled]="person.status === 'missing'">Reset second factor</button>
@@ -254,6 +255,14 @@
           <div class="dialog-actions">
             <button type="button" class="primary" [disabled]="busy()" (click)="submitApps()">Save apps</button>
             <button type="button" class="quiet" (click)="close()">Cancel</button>
+          </div>
+        </app-dialog>
+      }
+      @case ('alerts') {
+        <app-dialog [heading]="'Alerts for ' + d.person.display_name" (dismissed)="close()">
+          <app-alert-choices [person]="d.person.id" [name]="d.person.display_name" />
+          <div class="dialog-actions">
+            <button type="button" class="primary" (click)="close()">Done</button>
           </div>
         </app-dialog>
       }

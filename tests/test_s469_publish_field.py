@@ -31,7 +31,7 @@ def adr_rows():
 class TestPublishField(unittest.TestCase):
     def test_every_package_declares_publish(self):
         m = manifests()
-        self.assertEqual(len(m), 46)
+        self.assertEqual(len(m), 47)
         for name, data in m.items():
             self.assertIn(data.get("publish"), ("path", "host", "never"), name)
 

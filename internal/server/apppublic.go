@@ -1239,6 +1239,7 @@ func (p *appPublic) start(ctx context.Context, name string, req appPublicRequest
 	if err != nil {
 		return 0, err
 	}
+	def.App = plan.App
 	def.Steps = append(def.Steps, urlSteps...)
 	if plan.SignInDigest != "" {
 		def.Steps = append(def.Steps, p.signInStep(plan, actor))

@@ -22,7 +22,10 @@ type StepDef struct {
 
 // Definition is an executable operation: its type plus ordered steps.
 type Definition struct {
-	Type  string
+	Type string
+	// App is the package the operation changes, so its alerts wait until
+	// the operation ends (S568). Empty when no app is restarted by it.
+	App   string
 	Steps []StepDef
 	// Cleanup, when set, runs once when execution ends on any path:
 	// success, step failure, cancellation, a lost state transition, or a
@@ -71,7 +74,7 @@ func (r *Runner) Start(ctx context.Context, def Definition, payload string) (Ope
 		}
 		seen[step.Name] = true
 	}
-	op, err := r.store.Create(def.Type, payload)
+	op, err := r.store.create(def.Type, def.App, payload)
 	if err != nil {
 		return Operation{}, err
 	}

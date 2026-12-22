@@ -89,6 +89,9 @@ func RunAs(ctx context.Context, m catalog.Manifest, secrets Secrets, owner strin
 	if f.Routine == catalog.FirstRunMemos {
 		return memosFirstRun(ctx, m, secrets)
 	}
+	if f.Routine == catalog.FirstRunNtfy {
+		return ntfyFirstRun(ctx, m, secrets)
+	}
 	if f.Routine == catalog.FirstRunFreshRSS {
 		return freshrssFirstRun(ctx, m, secrets, owner)
 	}

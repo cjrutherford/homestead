@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.0
+
+- Added: Homestead can keep Uptime Kuma's monitors for you. Turn it on from the new Monitoring page or with `homesteadctl monitoring plan` and `monitoring apply`; it then keeps one monitor for each app, each public address, the dashboard, the server's own health (app containers, disk space, backups, certificates and Doctor's other checks) and every other container on the server. Monitors you made yourself in Kuma are never touched, and Kuma gets no access to Docker.
+- Added: alerts. The owner gets alerts for everything by default; other people choose alerts for the apps they can open, on the apps page or with `homesteadctl alerts`, and the owner can set those choices for them on the People page. Alerts hold back while Homestead itself installs, updates or changes an app.
+- Added: alerts by browser push (Chrome, Edge, Firefox and Safari; on an iPhone, add Homestead to the Home Screen first), with a test message and a list of the devices that get them.
+- Added: alerts by email through your own mail server, set on the Monitoring page or with `homesteadctl mail set`. The connection is always encrypted and the password is stored sealed.
+- Added: ntfy in the catalog, and alerts through the ntfy phone app. Each person gets their own login that reads only their own alerts. Waking iPhones goes through ntfy.sh, which gets no alert text; it is off until the owner turns it on.
+- Changed: Uptime Kuma moves to 2.5.13, and its sign-in can be applied again after an update.
+- Fixed: Uptime Kuma, and any other app behind Authentik sign-in that is not published, now opens on its `.local` name instead of sending you to `.lan`. On an existing appliance, apply its sign-in again (`homesteadctl apps sign-in plan uptime-kuma`, then `apply`).
+- Fixed: a published BookStack opened on its local name could not sign anyone in. Its local names now redirect to the public name.
+
 ## 0.0.11
 
 - Changed: the old data directory kept after a database major upgrade is now removed automatically 14 days later. A daily job deletes only the recorded folder (never a link or any other path) and audits each removal, and Doctor lists the kept folders with the date each goes.

@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strconv"
 
-	"homestead/internal/appsso"
 	"homestead/internal/auth"
 	"homestead/internal/catalog"
 	"homestead/internal/docker"
@@ -51,16 +50,10 @@ type myAppsSource struct {
 // names, public on the tunnel (empty until the app is published). ok is
 // false when the app has no edge route and so no web address.
 func appAddresses(m catalog.Manifest, all []docker.Route) (local, public string, ok bool) {
-	routes := appsso.AppRoutes(m, all)
-	if len(routes) == 0 {
-		if r, found := routeFor(m.Name, all); found {
-			routes = []docker.Route{r}
-		}
-	}
-	if len(routes) == 0 {
+	route, found := appRoute(m, all)
+	if !found {
 		return "", "", false
 	}
-	route := routes[0]
 	if route.IsPath() {
 		if server := docker.PublicServerName(all); route.Published && server != "" {
 			public = docker.PathURL(server, route.Path)

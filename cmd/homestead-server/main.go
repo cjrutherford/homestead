@@ -156,6 +156,14 @@ func run(listen, configPath, dataDir, socketPath, craftSocket, dashboardSocket, 
 			fmt.Fprintln(os.Stderr, "homestead-server: scheduler:", err)
 		})
 	}()
+	// Monitors in Uptime Kuma (S567, ADR-071): its own loop, because the
+	// scheduler records an operation for every run.
+	go svcs.Monitoring.Loop(ctx, func(err error) {
+		fmt.Fprintln(os.Stderr, "homestead-server: monitoring:", err)
+	})
+	go svcs.Alerts.Loop(ctx, func(err error) {
+		fmt.Fprintln(os.Stderr, "homestead-server: alerts:", err)
+	})
 	unixErr := make(chan error, 1)
 	go func() {
 		unixErr <- srv.RunUnix(ctx, socketPath)

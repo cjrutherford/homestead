@@ -67,6 +67,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { label: 'Configuration', path: '/admin/config', icon: 'configuration' },
       { label: 'Doctor', path: '/admin/doctor', icon: 'host' },
+      { label: 'Monitoring', path: '/admin/monitoring', icon: 'activity' },
       { label: 'Drift', path: '/admin/drift', icon: 'activity' },
       { label: 'Secrets', path: '/admin/secrets', icon: 'access' },
       { label: 'People', path: '/admin/people', icon: 'people' },
