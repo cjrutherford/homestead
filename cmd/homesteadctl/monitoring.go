@@ -96,6 +96,9 @@ func printMonitoringPlan(w io.Writer, p apiclient.MonitoringPlan) {
 	urls := map[string]string{}
 	for _, m := range p.Monitors {
 		urls[m.Key] = m.URL
+		if m.Type == "push" {
+			urls[m.Key] = "(measured by Homestead)"
+		}
 	}
 	for _, a := range p.Actions {
 		fmt.Fprintf(w, "%s: %s %s\n", a.Op, a.Name, urls[a.Key])

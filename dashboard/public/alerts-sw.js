@@ -6,6 +6,8 @@ const WORDS = {
   up: 'is back up',
   down: 'is down',
   unreachable: 'cannot be reached from outside the home',
+  attention: 'needs attention',
+  fine: 'is fine again',
 };
 
 function notice(message) {

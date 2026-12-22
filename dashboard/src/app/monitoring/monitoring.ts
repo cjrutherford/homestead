@@ -51,7 +51,8 @@ export class Monitoring implements OnInit {
   }
 
   protected target(plan: MonitoringPlan, key: string): string {
-    return plan.monitors.find((m) => m.key === key)?.url ?? '';
+    const monitor = plan.monitors.find((m) => m.key === key);
+    return monitor?.type === 'push' ? 'Measured by Homestead' : (monitor?.url ?? '');
   }
 
   ngOnInit(): void {

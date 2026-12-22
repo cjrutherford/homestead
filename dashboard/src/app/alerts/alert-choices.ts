@@ -11,6 +11,8 @@ const STATES: Record<AlertEvent['state'], string> = {
   up: 'is back up',
   down: 'is down',
   unreachable: 'cannot be reached from outside the home',
+  attention: 'needs attention',
+  fine: 'is fine again',
 };
 
 const BLOCKS: Record<Exclude<PushBlock, null>, string> = {

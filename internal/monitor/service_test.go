@@ -19,6 +19,7 @@ type fakeKuma struct {
 	verified bool
 	err      error
 	modes    []string
+	reports  []map[string]Report
 	nextID   int64
 }
 
@@ -28,6 +29,7 @@ func (f *fakeKuma) run(_ context.Context, stdin string) (string, error) {
 		return "", err
 	}
 	f.modes = append(f.modes, req.Mode)
+	f.reports = append(f.reports, req.Reports)
 	if f.err != nil {
 		return "", f.err
 	}
@@ -256,11 +258,46 @@ func TestNotInstalled(t *testing.T) {
 
 func TestLoginAndUnreadableAnswers(t *testing.T) {
 	login := Runner(func(context.Context, string) (string, error) { return `{"ok":false,"code":"login"}`, nil })
-	if _, err := login.ask(t.Context(), modePlan, nil); !errors.Is(err, ErrKuma) || !strings.Contains(err.Error(), "Homestead sign-in") {
+	if _, err := login.ask(t.Context(), modePlan, nil, nil); !errors.Is(err, ErrKuma) || !strings.Contains(err.Error(), "Homestead sign-in") {
 		t.Fatalf("login = %v", err)
 	}
 	junk := Runner(func(context.Context, string) (string, error) { return "oops", nil })
-	if _, err := junk.ask(t.Context(), modePlan, nil); !errors.Is(err, ErrKuma) {
+	if _, err := junk.ask(t.Context(), modePlan, nil, nil); !errors.Is(err, ErrKuma) {
 		t.Fatalf("junk = %v", err)
+	}
+}
+
+func TestReportsGoAlongWithARunOnly(t *testing.T) {
+	f := newFixture(t)
+	f.desired = append(f.desired, Target{Key: "health:disk", Name: "Disk space", Type: "push"})
+	disk, reportErr := Report{Text: "/ has 2 GiB left."}, error(nil)
+	f.Reports = func(context.Context) (map[string]Report, error) {
+		return map[string]Report{"health:disk": disk}, reportErr
+	}
+	before, err := f.Plan(t.Context(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	disk = Report{Up: true}
+	if after, err := f.Plan(t.Context(), true); err != nil || after.Digest != before.Digest {
+		t.Fatalf("a measurement changed the plan: %v", err)
+	}
+	for _, r := range f.kuma.reports {
+		if r != nil {
+			t.Fatalf("a plan sent %v", r)
+		}
+	}
+	f.turn(t, true)
+	if got := f.kuma.reports[len(f.kuma.reports)-1]; !got["health:disk"].Up {
+		t.Fatalf("reports = %v", got)
+	}
+	// Without measurements nothing is sent, so no monitor turns green by mistake.
+	runs := len(f.kuma.modes)
+	reportErr = errors.New("the container engine could not be asked")
+	if err := f.Sync(t.Context()); err == nil && f.status(t).Error == "" {
+		t.Fatal("the failure is not shown")
+	}
+	if len(f.kuma.modes) != runs {
+		t.Fatal("Kuma was asked without measurements")
 	}
 }

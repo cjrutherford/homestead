@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -104,12 +105,14 @@ func upstreamURL(m catalog.Manifest, r docker.Route) string {
 }
 
 // NewMonitoring builds the service over the installed apps and edge routes.
-func NewMonitoring(st *store.Store, catalogDir string) *monitor.Service {
+func NewMonitoring(st *store.Store, catalogDir string, host *hostHealth) *monitor.Service {
 	installed := func(name string) (bool, error) { return catalog.Installed(st, name, stackDirFor(name)) }
+	host.st, host.catalogDir, host.installed = st, catalogDir, installed
 	return &monitor.Service{
 		Store:     st,
 		Run:       monitor.Exec,
 		Now:       time.Now,
+		Reports:   host.reports,
 		Installed: func() (bool, error) { return installed(monitor.Package) },
 		Desired: func() ([]monitor.Target, error) {
 			entries, err := catalog.Load(catalogDir)
@@ -120,7 +123,14 @@ func NewMonitoring(st *store.Store, catalogDir string) *monitor.Service {
 			if err != nil {
 				return nil, err
 			}
-			return monitorTargets(entries, installed, set.Routes)
+			targets, err := monitorTargets(entries, installed, set.Routes)
+			if err != nil {
+				return nil, err
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			measured, err := host.targets(ctx)
+			return append(targets, measured...), err
 		},
 	}
 }

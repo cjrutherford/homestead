@@ -25,6 +25,8 @@ Doctor groups every check by area (System, Storage, Network, Certificates, Tunne
 | An app asks for setup you did not expect | Its post-install setup stopped | Open the app's card, read why, then resume or skip. |
 | Monitoring says Uptime Kuma asks for its own login | Homestead can manage the monitors only while Homestead sign-in protects Uptime Kuma | Open Uptime Kuma's card, plan its sign-in and approve it. |
 | Monitoring says changes wait for a Homestead update | Uptime Kuma runs a version Homestead has not been checked with | Nothing is lost: existing monitors keep working. New apps get theirs after a Homestead update. |
+| An alert says disk space, a backup, certificate renewal, an app container or the system check needs attention | Homestead measured a problem on the server | Open **Monitoring** to read what is wrong, then **Doctor** for the fix. |
+| A container you removed still shows, or a new one is missing on Monitoring | The list follows once a minute, and a new container gets a monitor after ten minutes | Wait, then refresh the page. |
 | A drift notice on an app | Someone edited its Compose files by hand | Open **Drift** and accept or restore. |
 
 ## Known limits

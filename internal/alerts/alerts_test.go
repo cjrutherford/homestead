@@ -3,6 +3,7 @@ package alerts
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -203,5 +204,29 @@ func TestOldEventsGo(t *testing.T) {
 	var n int
 	if err := f.Store.DB().QueryRow(`SELECT COUNT(*) FROM alert_events`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("%d events kept, %v", n, err)
+	}
+}
+
+func TestServerHealthHasItsOwnWordsAndStaysWithTheOwner(t *testing.T) {
+	f := newFixture(t)
+	f.grants[7] = map[string]bool{"immich": true}
+	f.set("health:disk", "up", "container:plex", "up")
+	f.run()
+	f.set("health:disk", "down", "container:plex", "down")
+	f.run()
+	if got := f.run(); len(got) != 2 || !slices.Contains(got, "health:disk=attention") || !slices.Contains(got, "container:plex=down") {
+		t.Fatalf("alerts = %v", got)
+	}
+	f.set("health:disk", "up", "container:plex", "up")
+	f.run()
+	if got := f.run(); len(got) != 2 || !slices.Contains(got, "health:disk=fine") || !slices.Contains(got, "container:plex=up") {
+		t.Fatalf("alerts = %v", got)
+	}
+	view, err := f.View(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(view.Recent) != 0 || len(view.Choices) != 0 {
+		t.Fatalf("a person sees %+v", view)
 	}
 }

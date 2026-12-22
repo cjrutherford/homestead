@@ -75,10 +75,12 @@ says so, so a Kuma update never silences alerts.
 Homestead measures these and reports them to Kuma push monitors. Kuma gets no
 Docker socket, which would be close to root on the host.
 
-- Containers outside Homestead get a monitor once seen running. One that was
-  already stopped is not reported. A removed container loses its monitor.
-- Health covers disk space, failed backups, expiring certificates and Doctor
-  problems.
+- Containers outside Homestead get a monitor once they have run for ten
+  minutes, so builds and short jobs get none. One that was already stopped is
+  not reported. A removed container loses its monitor.
+- Health is five monitors: app containers, disk space, backups, certificates
+  and Doctor's failed checks. Warnings in Doctor do not alert.
+- A health alert says "needs attention" and "is fine again", not down and up.
 - These alerts, and those from monitors the owner made in Kuma, go to the
   owner only.
 

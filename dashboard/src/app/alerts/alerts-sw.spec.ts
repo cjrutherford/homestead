@@ -24,6 +24,9 @@ describe('alerts-sw.js (S569)', () => {
     expect(one[0].title).toBe('Immich is down');
     expect(one[0].body).toContain('Since ');
 
+    const disk = await shown({ json: () => ({ alerts: [{ title: 'Disk space', state: 'attention', at }] }) });
+    expect(disk[0].title).toBe('Disk space needs attention');
+
     const many = await shown({ json: () => ({ alerts: [{ title: 'Immich', state: 'up', at }, { title: 'Memos', state: 'unreachable', at }], more: 3 }) });
     expect(many[0].title).toBe('5 alerts from Homestead');
     expect(many[0].body).toContain('Memos cannot be reached from outside the home');

@@ -1,7 +1,7 @@
 <section aria-label="Monitoring">
   <header class="masthead">
     <h1>Monitoring</h1>
-    <p class="masthead-fact">Which of your apps answer, checked by Uptime Kuma.</p>
+    <p class="masthead-fact">Which of your apps answer and how the server is doing, kept in Uptime Kuma.</p>
   </header>
 
   @if (error()) {
@@ -27,6 +27,11 @@
           Homestead adds a monitor for each app with a web address, for its public address and for
           the dashboard. They follow when you install, publish or remove an app. An app counts as
           down after three failed checks, a minute apart.
+        </p>
+        <p>
+          Homestead also reports disk space, backups, certificates, app containers and failed Doctor
+          checks. Every other container on this server gets a monitor after it has run for ten
+          minutes, and loses it when it is removed.
         </p>
         <p class="hint">
           You can change how often a monitor checks, or pause it, in Uptime Kuma. Homestead keeps

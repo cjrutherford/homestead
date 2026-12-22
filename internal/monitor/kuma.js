@@ -6,7 +6,8 @@
 // Before adding a version to VERIFIED, compare server/server.js (getMonitorList,
 // getMonitor, getMonitorBeats, add, editMonitor, deleteMonitor, getTags, addTag,
 // addMonitorTag, the autoLogin and loginRequired events) and
-// Monitor.toJSON in server/model/monitor.js, and run
+// Monitor.toJSON in server/model/monitor.js, /api/push in
+// server/routers/api-router.js, and run
 // HOMESTEAD_KUMA_TEST_IMAGE=<image> go test ./internal/monitor.
 const VERIFIED = ['2.5.7', '2.5.13'];
 const TAG = 'homestead';
@@ -60,6 +61,7 @@ const headersOf = (d) => (d.host ? JSON.stringify({ Host: d.host }) : null);
 // What Homestead keeps on a managed monitor. Everything else is the owner's.
 const fields = (d, parent) => (d.type === 'group'
   ? { name: d.name, type: 'group' }
+  : d.type === 'push' ? { name: d.name, type: 'push', parent }
   : { name: d.name, type: d.type, url: d.url, headers: headersOf(d), parent });
 const differs = (m, want) => Object.keys(want).some((k) => (m[k] ?? null) !== (want[k] ?? null));
 
@@ -69,8 +71,17 @@ function fresh(d, parent) {
     accepted_statuscodes: d.accept && d.accept.length ? d.accept : ['200-299'],
     notificationIDList: {}, method: 'GET', conditions: [], kafkaProducerBrokers: [],
     kafkaProducerSaslOptions: { mechanism: 'None' }, rabbitmqNodes: [], active: true,
+    // Homestead reports once a minute. Three missed reports mean it stopped.
+    ...(d.type === 'push' ? { interval: 180, maxretries: 0, pushToken: require('crypto').randomBytes(16).toString('hex') } : {}),
     ...fields(d, parent),
   };
+}
+
+// Passes on what Homestead measured. A paused monitor takes no reports.
+async function report(m, r) {
+  const query = new URLSearchParams({ status: r.up ? 'up' : 'down', msg: r.text || 'OK' });
+  const answer = await fetch('http://127.0.0.1:3001/api/push/' + m.pushToken + '?' + query, { signal: AbortSignal.timeout(10000) });
+  if (!answer.ok) throw new Error('the report was refused with ' + answer.status);
 }
 
 async function main() {
@@ -121,6 +132,14 @@ async function main() {
     if (!wanted.has(key)) await step('remove', key, m.name, () => call('deleteMonitor', m.id, false));
   }
   if (out.actions.some((a) => a.done)) monitors = await read();
+  // Reports change no settings, so an unverified version gets them too.
+  if (req.mode === 'sync') {
+    for (const [key, m] of managed(monitors)) {
+      const r = (req.reports || {})[key];
+      if (!r || m.type !== 'push' || !m.active) continue;
+      try { await report(m, r); } catch (e) { out.errors.push(key + ': ' + String(e.message || e).slice(0, 200)); }
+    }
+  }
   const ours = new Set([...managed(monitors).values()].map((m) => m.id));
   for (const m of monitors) {
     let beat;

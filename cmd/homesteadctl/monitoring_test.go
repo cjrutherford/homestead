@@ -24,8 +24,8 @@ func TestMonitoring(t *testing.T) {
 				_, _ = w.Write([]byte(`{"enabled":false,"blockers":["Not now."],"digest":"off1"}`))
 				return
 			}
-			_, _ = w.Write([]byte(`{"enabled":true,"changes":["Homestead adds the monitors below."],"actions":[{"op":"add","key":"app:immich","name":"Immich"}],
-				"monitors":[{"key":"app:immich","name":"Immich","type":"http","url":"http://immich-server:2283/"}],"digest":"d1g"}`))
+			_, _ = w.Write([]byte(`{"enabled":true,"changes":["Homestead adds the monitors below."],"actions":[{"op":"add","key":"app:immich","name":"Immich"},{"op":"add","key":"health:disk","name":"Disk space"}],
+				"monitors":[{"key":"app:immich","name":"Immich","type":"http","url":"http://immich-server:2283/"},{"key":"health:disk","name":"Disk space","type":"push"}],"digest":"d1g"}`))
 		case "POST /api/v1/monitoring/apply":
 			if body["digest"] != "d1g" || body["enabled"] != true {
 				http.Error(w, "the plan changed since it was reviewed; review it again", http.StatusConflict)
@@ -44,7 +44,7 @@ func TestMonitoring(t *testing.T) {
 	}{
 		{"monitoring", exitOK, []string{"automatic monitors: on", "down        Immich", "timeout", "Router (yours)"}},
 		{"monitoring status", exitOK, []string{"Uptime Kuma 2.5.13"}},
-		{"monitoring plan --on", exitOK, []string{"add: Immich http://immich-server:2283/", "monitoring apply --on --digest d1g"}},
+		{"monitoring plan --on", exitOK, []string{"add: Immich http://immich-server:2283/", "add: Disk space (measured by Homestead)", "monitoring apply --on --digest d1g"}},
 		{"monitoring plan --off", exitOK, []string{"blocked: Not now."}},
 		{"monitoring apply --on --digest d1g", exitOK, []string{"automatic monitors: on"}},
 		{"monitoring apply --on --digest old", exitError, []string{"review it again"}},

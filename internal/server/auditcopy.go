@@ -19,6 +19,8 @@ import (
 // which all start at the policy time.
 const auditCopyDelay = 15 * time.Minute
 
+const auditCopyJobID = "backup-audit:copy"
+
 // auditCopyJob is the nightly audit copy (S554, ADR-067): the entries added
 // since the last copy go to the backup storage the app backups use. A
 // failed copy never fails the night's app backups, which run as their own
@@ -28,7 +30,7 @@ func auditCopyJob(st *store.Store, secrets catalog.SecretStore, now func() time.
 	later := time.Date(2000, 1, 1, at.Hour, at.Minute, 0, 0, time.UTC).Add(auditCopyDelay)
 	atCopy := &scheduler.Daily{Hour: later.Hour(), Minute: later.Minute(), Location: at.Location}
 	return scheduler.Job{
-		ID: "backup-audit:copy", Interval: 24 * time.Hour, At: atCopy,
+		ID: auditCopyJobID, Interval: 24 * time.Hour, At: atCopy,
 		Enabled: policy.Enabled, Since: policy.UpdatedAt,
 		Build: func() (operation.Definition, error) {
 			discovered, err := discover.DiscoverStorage()

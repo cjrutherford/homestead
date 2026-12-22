@@ -16,6 +16,8 @@ var alertWords = map[string]string{
 	"up":          "is back up",
 	"down":        "is down",
 	"unreachable": "cannot be reached from outside the home",
+	"attention":   "needs attention",
+	"fine":        "is fine again",
 }
 
 // runAlerts shows and changes which alerts you, or a person, get (S568).

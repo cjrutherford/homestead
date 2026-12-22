@@ -155,12 +155,18 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 	srv.MountAppSetup(st, c.CatalogDir, local)
 	srv.MountAppMove(st, secrets, c.CatalogDir)
 	srv.MountAppReach(st, names, local, c.CatalogDir)
-	monitoring := NewMonitoring(st, c.CatalogDir)
+	// Set below: some of Doctor's checks need the monitoring service.
+	var doctorChecks []func() []doctor.Check
+	monitoring := NewMonitoring(st, c.CatalogDir, &hostHealth{
+		containers: migrationContainers, discover: discoverStorage, jobs: sched.Status, now: time.Now,
+		certs:  func() (cert.RenewalReport, error) { return renewalReport(st, issuing, time.Now()) },
+		checks: func() []doctor.Check { return doctorReport(doctorChecks).Checks },
+	})
 	srv.MountMonitoring(st, monitoring)
 	alerting := srv.NewAlerts(st, secrets)
 	monitoring.Saved = alerting.Run
 	srv.MountAlerts(st, alerting)
-	srv.MountDoctor(
+	doctorChecks = []func() []doctor.Check{
 		func() []doctor.Check { return []doctor.Check{driftDoctorCheck(st, time.Now)()} },
 		certDoctorChecks(st, issuing, time.Now),
 		certOverrideDoctorCheck(os.Getenv),
@@ -182,7 +188,8 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 		signInDoctorChecks(ssoManager),
 		appAccessDoctorChecks(st, c.CatalogDir),
 		srv.appSetup.doctorChecks,
-	)
+	}
+	srv.MountDoctor(doctorChecks...)
 	srv.MountDoctorLive(doctorLiveProbes(DoctorLiveConfig{
 		Store: st, Secrets: secrets, SSO: ssoManager, Names: names, Local: local, CatalogDir: c.CatalogDir,
 		People: func() *people.Service { return srv.people },

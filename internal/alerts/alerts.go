@@ -24,6 +24,10 @@ const (
 	// Unreachable: the app runs, but its public address does not answer.
 	Unreachable = "unreachable"
 	Down        = "down"
+	// Attention and Fine are the words for server health, which is not up
+	// or down (S570). Only the owner gets those.
+	Attention = "attention"
+	Fine      = "fine"
 )
 
 const (
@@ -97,6 +101,17 @@ func (r reading) condition() string {
 		return Up
 	}
 	return "" // paused, in maintenance or unknown
+}
+
+// word is the state as the alert says it.
+func word(subject, cond string) string {
+	if strings.HasPrefix(subject, "health:") {
+		if cond == Up {
+			return Fine
+		}
+		return Attention
+	}
+	return cond
 }
 
 // readings groups the stored monitor states by subject.
@@ -187,7 +202,7 @@ func (s *Service) Run() error {
 			}
 			if !held {
 				at, _ := time.Parse(time.RFC3339, st.seenAt)
-				events = append(events, Event{Subject: subject, Title: st.title, State: cond, At: at})
+				events = append(events, Event{Subject: subject, Title: st.title, State: word(subject, cond), At: at})
 				st.told, st.seen, st.seenAt = cond, "", ""
 			}
 		}

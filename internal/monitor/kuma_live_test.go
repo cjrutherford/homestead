@@ -83,12 +83,13 @@ func TestKumaScriptAgainstARealKuma(t *testing.T) {
 		time.Sleep(time.Second)
 	}
 	run := Runner(func(ctx context.Context, in string) (string, error) { return execIn(ctx, name, in) })
+	var reports map[string]Report
 	ask := func(mode string, targets ...Target) answer {
 		t.Helper()
 		if targets == nil {
 			targets = []Target{}
 		}
-		a, err := run.ask(t.Context(), mode, targets)
+		a, err := run.ask(t.Context(), mode, targets, reports)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -99,7 +100,7 @@ func TestKumaScriptAgainstARealKuma(t *testing.T) {
 	}
 	password := "Throwaway-1-password"
 	owner(t, name, []any{"setup", "owner", password})
-	if _, err := run.ask(t.Context(), modePlan, nil); err == nil || !strings.Contains(err.Error(), "its own login") {
+	if _, err := run.ask(t.Context(), modePlan, nil, nil); err == nil || !strings.Contains(err.Error(), "its own login") {
 		t.Fatalf("with the login on = %v", err)
 	}
 	owner(t, name, []any{"login", map[string]any{"username": "owner", "password": password, "token": ""}},
@@ -201,7 +202,40 @@ func TestKumaScriptAgainstARealKuma(t *testing.T) {
 		}
 	}
 
-	if a = ask(modeSync); len(a.Actions) != 3 {
+	// A push monitor shows what Homestead reported in the same run (S570).
+	disk := Target{Key: "health:disk", Name: "Disk space", Type: "push"}
+	reports = map[string]Report{"health:disk": {Up: true}, "app:one": {}, "health:gone": {}}
+	pushed := func(want string) {
+		t.Helper()
+		for _, m := range a.Monitors {
+			if m.Key == "health:disk" && m.status()+" "+m.Message == want {
+				return
+			}
+		}
+		t.Fatalf("want %q in %+v", want, a.Monitors)
+	}
+	if a = ask(modePlan, Group(), app, dead, disk); len(a.Actions) != 1 || len(a.Monitors) != 5 {
+		t.Fatalf("push plan = %+v", a)
+	}
+	if a = ask(modeSync, Group(), app, dead, disk); len(a.Actions) != 1 || !a.Actions[0].Done {
+		t.Fatalf("push add = %+v", a)
+	}
+	pushed("up OK")
+	reports["health:disk"] = Report{Text: "2 GiB left & falling"}
+	if a = ask(modeSync, Group(), app, dead, disk); len(a.Actions) != 0 {
+		t.Fatalf("a report changed %+v", a.Actions)
+	}
+	pushed("down 2 GiB left & falling")
+	reports["health:disk"] = Report{Up: true}
+	a = ask(modeSync, Group(), app, dead, disk)
+	pushed("up OK")
+	owner(t, name, []any{"pauseMonitor", id("health:disk")})
+	if a = ask(modeSync, Group(), app, dead, disk); len(a.Actions) != 0 {
+		t.Fatalf("a pause was undone: %+v", a.Actions)
+	}
+	reports = nil
+
+	if a = ask(modeSync); len(a.Actions) != 4 {
 		t.Fatalf("off = %+v", a.Actions)
 	}
 	// Our monitors are gone now, so the clone's tag is the only one left. It

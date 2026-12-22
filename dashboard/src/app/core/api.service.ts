@@ -1704,7 +1704,7 @@ export interface AlertEvent {
   subject: string;
   title: string;
   /** unreachable: the app runs, but its public address does not answer. */
-  state: 'up' | 'down' | 'unreachable';
+  state: 'up' | 'down' | 'unreachable' | 'attention' | 'fine';
   at: string;
 }
 

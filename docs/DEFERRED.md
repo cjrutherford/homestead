@@ -1779,3 +1779,10 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S567: the dashboard's monitor checks the edge, not the daemon. While the
   daemon is down nothing checks Homestead itself; that needs something outside
   the appliance.
+- S570: a container that is recreated by hand while a run reads the list loses
+  its monitor and its history, and gets a new one ten minutes later.
+- S570: a scheduled backup that never ran because the appliance was off is not
+  reported; only a run that failed or could not start is.
+- S570: the 10 GiB limit for disk space is fixed. A small assigned disk can stay
+  under it all the time; pausing the monitor in Uptime Kuma also silences the
+  other disks.

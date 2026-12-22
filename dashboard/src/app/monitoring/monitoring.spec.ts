@@ -80,6 +80,13 @@ describe('Monitoring', () => {
     expect(button('Review turning them off')).toBeTruthy();
   });
 
+  it('says who measures a monitor without an address', () => {
+    load(OFF);
+    button('Review turning them on').click();
+    review({ ...PLAN, actions: [{ op: 'add', key: 'health:disk', name: 'Disk space' }], monitors: [{ key: 'health:disk', name: 'Disk space', type: 'push' }] });
+    expect(host().querySelector('table[aria-label="Monitor changes"]')?.textContent).toContain('Measured by Homestead');
+  });
+
   it('cannot approve a blocked plan', () => {
     load(OFF);
     button('Review turning them on').click();

@@ -24,6 +24,9 @@ type Service struct {
 	// Desired lists the monitors that should exist. An error stops the run:
 	// a set that could not be read in full must never remove monitors.
 	Desired func() ([]Target, error)
+	// Reports measures the push monitors; nil when there are none. They are
+	// kept out of Desired, so a plan's digest does not change with them.
+	Reports func(ctx context.Context) (map[string]Report, error)
 	// Installed reports whether Uptime Kuma is installed.
 	Installed func() (bool, error)
 	Run       Runner
@@ -147,7 +150,7 @@ func (s *Service) plan(ctx context.Context, enable bool) (Plan, error) {
 	case !installed && enable:
 		p.Blockers = append(p.Blockers, "Uptime Kuma is not installed. Install it from the catalog first.")
 	case installed:
-		a, err := s.Run.ask(ctx, modePlan, p.Monitors)
+		a, err := s.Run.ask(ctx, modePlan, p.Monitors, nil)
 		switch {
 		case err != nil && enable:
 			p.Blockers = append(p.Blockers, sentence(err))
@@ -164,6 +167,7 @@ func (s *Service) plan(ctx context.Context, enable bool) (Plan, error) {
 		p.Changes = append(p.Changes,
 			"Homestead adds the monitors below to Uptime Kuma and checks their state once a minute.",
 			"When you install, publish or remove an app, its monitors follow without another approval.",
+			"Other containers on this server get a monitor after they have run for ten minutes, and lose it when they are removed.",
 			"Monitors you made yourself are not changed.")
 	} else {
 		p.Changes = append(p.Changes,
@@ -244,7 +248,13 @@ func (s *Service) sync(ctx context.Context) error {
 	if err != nil {
 		return s.failed(err)
 	}
-	a, err := s.Run.ask(ctx, modeSync, targets)
+	var reports map[string]Report
+	if s.Reports != nil {
+		if reports, err = s.Reports(ctx); err != nil {
+			return s.failed(err)
+		}
+	}
+	a, err := s.Run.ask(ctx, modeSync, targets, reports)
 	if err != nil {
 		return s.failed(err)
 	}
@@ -256,7 +266,7 @@ func (s *Service) stop(ctx context.Context) error {
 	var a answer
 	installed, err := s.Installed()
 	if err == nil && installed {
-		a, err = s.Run.ask(ctx, modeSync, []Target{})
+		a, err = s.Run.ask(ctx, modeSync, []Target{}, nil)
 	}
 	if err != nil {
 		a.Errors = append(a.Errors, sentence(err))

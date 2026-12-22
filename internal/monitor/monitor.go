@@ -41,6 +41,13 @@ type Target struct {
 	Accept []string `json:"accept,omitempty"`
 }
 
+// Report is what Homestead measured for one push monitor (S570). Text says
+// what is wrong and can name containers, so it is for the owner only.
+type Report struct {
+	Up   bool   `json:"up"`
+	Text string `json:"text,omitempty"`
+}
+
 // Group is the managed group monitor.
 func Group() Target { return Target{Key: GroupKey, Name: "Homestead", Type: "group"} }
 
@@ -99,8 +106,9 @@ const (
 )
 
 type request struct {
-	Mode     string   `json:"mode"`
-	Monitors []Target `json:"monitors"`
+	Mode     string            `json:"mode"`
+	Monitors []Target          `json:"monitors"`
+	Reports  map[string]Report `json:"reports,omitempty"`
 }
 
 // The script's modes: plan lists the changes, sync makes them. Both read
@@ -153,8 +161,8 @@ func execIn(ctx context.Context, container, stdin string) (string, error) {
 	return stdout.String(), nil
 }
 
-func (r Runner) ask(ctx context.Context, mode string, targets []Target) (answer, error) {
-	body, err := json.Marshal(request{Mode: mode, Monitors: targets})
+func (r Runner) ask(ctx context.Context, mode string, targets []Target, reports map[string]Report) (answer, error) {
+	body, err := json.Marshal(request{Mode: mode, Monitors: targets, Reports: reports})
 	if err != nil {
 		return answer{}, err
 	}
