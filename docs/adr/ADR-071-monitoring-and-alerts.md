@@ -2,10 +2,10 @@
 
 ## Status
 
-Proposed
+Accepted
 
-The choices under "Owner decisions" were made by the owner on 2026-12-22. The
-rest of the design awaits the owner's acceptance. Amends ADR-055 §6 (what
+Accepted by the owner on 2026-12-22, with the choices recorded under "Owner
+decisions". Amends ADR-055 §6 (what
 Homestead does inside Uptime Kuma). ADR-061 is unchanged: Kuma is never
 published.
 

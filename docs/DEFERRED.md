@@ -1768,11 +1768,7 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S564: Vaultwarden has the same shape for SSO only: started on `vaultwarden.local` it returns to the public name without its binding cookie (`VW_SSO_BINDING`) and fails; email and master password work on both names. ADR-060 is not applied because the vault would then need the internet at home. Option: redirect only `/identity/connect/authorize` on the local names. Memos and Vikunja also build their address from `{{app_url}}` and have not been checked from their local names while published.
 - S565: with no public Authentik address, sign-in addresses still use `homestead.lan`: the dashboard's and every app's issuer, the shared path gate's name (`SharedGateCanonical`) and the CLI's "sign in at" line. On an appliance without a tunnel and without `.lan` DNS, Authentik sign-in cannot be reached. Needs its own slice and an ADR-039/044 amendment (issuer move for existing installs).
 - S560/S565: an app wired before a fix to its sign-in settings gets "Nothing changes" from its sign-in plan although applying would change its environment (Sudoku on shangrila 2026-12-22). The plan and Doctor should compare the running settings with the ones the plan would write.
-- **Sign-in scripts pin one app version (found in S565, 2026-12-22):** Uptime
-  Kuma's own-login-off script accepts only 2.5.7. Applying sign-in again after
-  an update (seen with 2.5.13) moves the gate, then fails at `login-off`, so
-  the sign-in record keeps the old names and the app shows a re-plan notice.
-  The gate works and Kuma's login stays off. Review 2.5.13 against the S422
-  checklist, accept it, and let the step pass when nothing would be written.
-  Check the other pinned scripts (Actual Budget, Audiobookshelf, BookStack,
-  Calibre-Web Automated) for the same failure after an update.
+- S566: the sign-in scripts of Actual Budget, Audiobookshelf, BookStack and
+  Calibre-Web Automated still refuse every version but their own, even when
+  nothing would change, so applying sign-in again after an update can fail.
+  Uptime Kuma's no longer does.

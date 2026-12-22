@@ -848,11 +848,11 @@ func TestCuratedUptimeKuma(t *testing.T) {
 	if err := manifest.Validate(); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
-	if manifest.Version != "2.5.7" {
+	if manifest.Version != "2.5.13" {
 		t.Fatalf("version = %q", manifest.Version)
 	}
 	if len(manifest.Services) != 1 ||
-		unpinned(manifest.Services[0].Image) != "docker.io/louislam/uptime-kuma:2.5.7" {
+		unpinned(manifest.Services[0].Image) != "docker.io/louislam/uptime-kuma:2.5.13" {
 		t.Fatalf("services = %+v", manifest.Services)
 	}
 	service := manifest.Services[0]

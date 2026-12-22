@@ -93,7 +93,7 @@ func TestKumaForwardAuthPin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Version != "2.5.7" {
+	if m.Version != "2.5.13" {
 		t.Fatalf("uptime-kuma %s: re-check the status page requests and the gated paths, then update this pin", m.Version)
 	}
 	fa := m.SSO.ForwardAuth

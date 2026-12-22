@@ -20,7 +20,7 @@ import (
 // read at socket connect (server.js: autoLogin for the first user row) and
 // by basicAuth/apiAuth (server/auth.js), the first-user check at startup
 // (needSetup), and bcryptjs hashes in user.password.
-const kumaSignInVerified = "2.5.7"
+const kumaSignInVerified = "2.5.13"
 
 func realKuma(t *testing.T) catalog.Manifest {
 	t.Helper()
@@ -52,7 +52,7 @@ func TestKumaOwnLoginOffPinnedToVerifiedVersion(t *testing.T) {
 		t.Fatalf("forwardauth = %+v", fa)
 	}
 	for name, argv := range map[string][]string{"prepare": o.Prepare, "account": o.Account, "onapply": o.OnApply, "onoff": o.OnOff} {
-		if len(argv) != 4 || argv[0] != "node" || argv[1] != "-e" || !strings.Contains(argv[2], `const VERIFIED = '`+kumaSignInVerified+`'`) || argv[3] != map[string]string{"prepare": "prepare", "account": "account", "onapply": "on", "onoff": "off"}[name] {
+		if len(argv) != 4 || argv[0] != "node" || argv[1] != "-e" || !strings.Contains(argv[2], `const VERIFIED = ['2.5.7', '`+kumaSignInVerified+`']`) || argv[3] != map[string]string{"prepare": "prepare", "account": "account", "onapply": "on", "onoff": "off"}[name] {
 			t.Fatalf("%s argv shape: %v", name, describeArgv(argv))
 		}
 	}
@@ -240,6 +240,24 @@ if(/^select/i.test(q)){console.log(JSON.stringify(d.prepare(q).all()))}else{d.ex
 	if out, err := run("on", stdin); err != nil || wantsRestart(out) || !strings.Contains(out, "already on") {
 		t.Fatalf("second on: %v %s", err, out)
 	}
+	// An unverified version passes while nothing would change, and off still
+	// works; but nothing is written to it (S566).
+	setVersion := func(v string) { _ = os.WriteFile(pkg, []byte(`{"version":"`+v+`"}`), 0o600) }
+	setVersion("99.0.0")
+	if out, err := run("prepare", ""); err != nil || wantsRestart(out) {
+		t.Fatalf("prepare on an unverified version: %v %s", err, out)
+	}
+	if out, err := run("on", stdin); err != nil || !strings.Contains(out, "already on") {
+		t.Fatalf("no-op on an unverified version: %v %s", err, out)
+	}
+	sql("UPDATE setting SET value = 'false' WHERE key = 'disableAuth'")
+	if out, err := run("on", stdin); err == nil || !strings.Contains(out, "verified against 2.5.7 and 2.5.13") {
+		t.Fatalf("write to an unverified version: %v %s", err, out)
+	}
+	if got := sql("SELECT value FROM setting WHERE key = 'disableAuth'"); got != `[{"value":"false"}]` {
+		t.Fatalf("an unverified version was written to: %s", got)
+	}
+	sql("UPDATE setting SET value = 'true' WHERE key = 'disableAuth'")
 	// off turns it back on without deleting the account.
 	if out, err := run("off", ""); err != nil || !wantsRestart(out) {
 		t.Fatalf("off: %v %s", err, out)
@@ -253,6 +271,7 @@ if(/^select/i.test(q)){console.log(JSON.stringify(d.prepare(q).all()))}else{d.ex
 	if out, err := run("off", ""); err != nil || wantsRestart(out) || !strings.Contains(out, "already off") {
 		t.Fatalf("second off: %v %s", err, out)
 	}
+	setVersion(kumaSignInVerified)
 	// An owner who already set Kuma up keeps their account and password.
 	sql("UPDATE user SET username = 'mine', password = 'theirs'")
 	sql("UPDATE setting SET value = 'false'")
@@ -262,13 +281,8 @@ if(/^select/i.test(q)){console.log(JSON.stringify(d.prepare(q).all()))}else{d.ex
 	if got := sql("SELECT username, password FROM user"); got != `[{"username":"mine","password":"theirs"}]` {
 		t.Fatalf("existing account changed: %s", got)
 	}
-	// A different version refuses to turn the login off, but on works.
-	_ = os.WriteFile(pkg, []byte(`{"version":"99.0.0"}`), 0o600)
-	for _, mode := range []string{"prepare", "on"} {
-		if out, err := run(mode, stdin); err == nil || !strings.Contains(out, "verified against") {
-			t.Fatalf("version guard %s: %v %s", mode, err, out)
-		}
-	}
+	// Turning the login back on works on any version.
+	setVersion("99.0.0")
 	if _, err := run("off", ""); err != nil {
 		t.Fatalf("off must work on any version: %v", err)
 	}

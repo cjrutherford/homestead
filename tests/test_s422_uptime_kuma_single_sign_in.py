@@ -28,11 +28,11 @@ class TestKumaSingleSignIn(unittest.TestCase):
         self.assertNotIn("env", self.fa)
 
     def test_commands_share_one_pinned_script(self):
-        self.assertEqual(self.m["version"], "2.5.7")
+        self.assertEqual(self.m["version"], "2.5.13")
         script = self.o["prepare"][2]
         self.assertEqual(script, self.o["onapply"][2])
         self.assertEqual(script, self.o["onoff"][2])
-        self.assertIn("const VERIFIED = '2.5.7'", script)
+        self.assertIn("const VERIFIED = ['2.5.7', '2.5.13']", script)
         for key, mode in (("prepare", "prepare"), ("onapply", "on"), ("onoff", "off")):
             self.assertEqual(self.o[key][:2], ["node", "-e"])
             self.assertEqual(self.o[key][3], mode)

@@ -20,8 +20,8 @@ class TestUptimeKumaContract(unittest.TestCase):
 
     def test_package_exists(self):
         self.assertTrue(MANIFEST.is_file(), "catalog/uptime-kuma.yaml missing")
-        for symbol in ("name: uptime-kuma", "version: 2.5.7",
-                       "image: docker.io/louislam/uptime-kuma:2.5.7",
+        for symbol in ("name: uptime-kuma", "version: 2.5.13",
+                       "image: docker.io/louislam/uptime-kuma:2.5.13",
                        "exposes: web", "recommended: local"):
             with self.subTest(symbol=symbol):
                 self.assertIn(symbol, self.text)

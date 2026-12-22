@@ -127,4 +127,4 @@ Conformance is checked automatically by `tests/test_s001_adr_framework.py`.
 | ADR-068 | Catalog Images Pinned by Digest | Accepted |
 | ADR-069 | Updates Hold Database Majors and Wait for Health | Accepted |
 | ADR-070 | Database Major Upgrades by Dump and Restore | Accepted |
-| ADR-071 | Automatic Monitors and Alert Subscriptions | Proposed |
+| ADR-071 | Automatic Monitors and Alert Subscriptions | Accepted |
