@@ -44,8 +44,9 @@ Global options: `--server URL` (the daemon address, default `http://127.0.0.1:80
 
 | Command | What it does | Dashboard page |
 |---|---|---|
-| `homesteadctl alerts` | Your alerts and recent outages; turn one app on or off; `--person` for someone else; `email` to get them by email; `test` and `remove` for the browsers and the email address that get them | Apps page and People, Alerts |
+| `homesteadctl alerts` | Your alerts and recent outages; turn one app on or off; `--person` for someone else; `email` to get them by email; `ntfy` for the login of the ntfy app; `test` and `remove` for everything that gets them | Apps page and People, Alerts |
 | `homesteadctl mail` | The mail server that sends alerts by email: show, `set` or `remove` | Monitoring, Mail server |
+| `homesteadctl ntfy` | Where phones reach ntfy; `iphone on` or `off` for waking iPhones through ntfy.sh | Monitoring, Alerts through ntfy |
 | `homesteadctl monitoring` | State of every monitor: apps, public addresses, server health and other containers; turn the automatic ones on or off | Monitoring |
 
 ## Storage, backups and updates

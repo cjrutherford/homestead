@@ -11,7 +11,7 @@ import (
 	"homestead/internal/apiclient"
 )
 
-const alertsUsage = "usage: homesteadctl alerts [list] [--person WHO] | alerts <on|off> NAME [--person WHO] | alerts email [ADDRESS] | alerts test | alerts remove ID"
+const alertsUsage = "usage: homesteadctl alerts [list] [--person WHO] | alerts <on|off> NAME [--person WHO] | alerts email [ADDRESS] | alerts ntfy | alerts test | alerts remove ID"
 
 var alertWords = map[string]string{
 	"up":          "is back up",
@@ -41,12 +41,16 @@ func runAlerts(ctx context.Context, client *apiclient.Client, args []string, std
 	if len(words) == 2 && words[0] == "remove" && who == "" {
 		remove, _ = strconv.ParseInt(words[1], 10, 64)
 	}
-	if !list && !set && !test && !email && remove <= 0 {
+	ntfy := len(words) == 1 && words[0] == "ntfy" && who == ""
+	if !list && !set && !test && !email && !ntfy && remove <= 0 {
 		fmt.Fprintln(stderr, alertsUsage)
 		return exitUsage
 	}
 	if test {
 		return testAlerts(ctx, client, stdout, stderr)
+	}
+	if ntfy {
+		return addNtfy(ctx, client, stdout, stderr)
 	}
 	var person int64
 	if who != "" {
@@ -85,7 +89,7 @@ func runAlerts(ctx context.Context, client *apiclient.Client, args []string, std
 		fmt.Fprintf(stdout, "%s %s %s\n", e.At.UTC().Format(time.RFC3339), e.Title, alertWords[e.State])
 	}
 	if len(view.Devices) == 0 {
-		fmt.Fprintln(stdout, "nothing gets these alerts; turn them on in a browser under Alerts on the apps page, or with: homesteadctl alerts email")
+		fmt.Fprintln(stdout, "nothing gets these alerts; turn them on in a browser under Alerts on the apps page, or with: homesteadctl alerts email, or alerts ntfy")
 	}
 	for _, d := range view.Devices {
 		note := ""
@@ -93,8 +97,8 @@ func runAlerts(ctx context.Context, client *apiclient.Client, args []string, std
 			note = "  not delivered since " + d.FailedAt.UTC().Format(time.RFC3339)
 		}
 		kind := "browser"
-		if d.Kind == "email" {
-			kind = "email"
+		if d.Kind != "push" {
+			kind = d.Kind
 		}
 		fmt.Fprintf(stdout, "%s %d  %s%s\n", kind, d.ID, d.Name, note)
 	}

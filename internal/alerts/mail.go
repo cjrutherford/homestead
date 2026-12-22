@@ -283,25 +283,30 @@ var stateWords = map[string]string{
 	Attention: "needs attention", Fine: "is fine again",
 }
 
-// compose writes the email. Titles can hold any text, so the subject is
-// encoded and the body is quoted-printable.
-func (m *Mail) compose(from, to string, msg message) ([]byte, error) {
-	now := m.Now()
-	var lines []string
+// words is the message as a title and lines of text, for email and ntfy.
+func (msg message) words(now time.Time, how string) (title string, lines []string) {
 	for _, e := range msg.Alerts {
 		lines = append(lines, fmt.Sprintf("%s %s (%s).", e.Title, stateWords[e.State], e.At.In(now.Location()).Format("2 January, 15:04 MST")))
 	}
 	if msg.More > 0 {
 		lines = append(lines, fmt.Sprintf("%d more changed. The Alerts button on the apps page lists them.", msg.More))
 	}
-	subject := fmt.Sprintf("Homestead: %d changes", len(msg.Alerts)+msg.More)
+	title = fmt.Sprintf("Homestead: %d changes", len(msg.Alerts)+msg.More)
 	switch {
 	case msg.Test:
-		subject = "Homestead: test alert"
-		lines = []string{"This is a test. Homestead can send you alerts by email."}
+		title = "Homestead: test alert"
+		lines = []string{"This is a test. Homestead can send you alerts " + how + "."}
 	case len(msg.Alerts) == 1 && msg.More == 0:
-		subject = msg.Alerts[0].Title + " " + stateWords[msg.Alerts[0].State]
+		title = msg.Alerts[0].Title + " " + stateWords[msg.Alerts[0].State]
 	}
+	return title, lines
+}
+
+// compose writes the email. Titles can hold any text, so the subject is
+// encoded and the body is quoted-printable.
+func (m *Mail) compose(from, to string, msg message) ([]byte, error) {
+	now := m.Now()
+	subject, lines := msg.words(now, "by email")
 	lines = append(lines, "", "To choose which alerts you get, or to stop them, use the Alerts button on the Homestead apps page.")
 
 	var out bytes.Buffer

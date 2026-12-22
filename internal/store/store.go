@@ -25,7 +25,7 @@ import (
 const DBFileName = "homestead.db"
 
 // CurrentVersion is the latest schema version. Each new migration bumps it.
-const CurrentVersion = 69
+const CurrentVersion = 70
 
 // DefaultPath returns the production database path. The parent directory is
 // provisioned by S012 (layout.Ensure / provision-layout.sh); Open does not
@@ -1286,6 +1286,16 @@ CREATE TABLE IF NOT EXISTS mail_server (
 	security TEXT NOT NULL,
 	username TEXT NOT NULL,
 	sender TEXT NOT NULL
+);`,
+	},
+	{
+		// S572: ntfy (ADR-071 section 5). iphone is the owner's choice to
+		// tell ntfy.sh that a message waits, which iPhones need.
+		version: 70,
+		name:    "ntfy settings",
+		sql: `CREATE TABLE IF NOT EXISTS ntfy_settings (
+	id INTEGER PRIMARY KEY CHECK (id = 1),
+	iphone INTEGER NOT NULL
 );`,
 	},
 }

@@ -1791,3 +1791,7 @@ Found on VM 2 in the browser run; not fixed in this pass.
 - S571: only sign-in with a username and password (AUTH PLAIN) works. Mail
   services that require OAuth need an app password.
 - S571: the owner cannot turn email on for a person; they do that themselves.
+- S572: the ntfy login has to be typed into the phone. ntfy has no link that
+  carries a login, so a QR code could only hold the server and topic.
+- S572: after ntfy is published or its address changes, phones keep the old
+  address until the login is entered again. Homestead does not tell the people.

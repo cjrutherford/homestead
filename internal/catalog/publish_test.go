@@ -18,6 +18,7 @@ var adr061Facts = func() map[string][2]string {
 		"calibre-web-automated": {PublishHost, ReasonSingleOrigin}, "vaultwarden": {PublishHost, ReasonOwnerChoice},
 		"memos": {PublishHost, ReasonNoSubpath}, "bookstack": {PublishHost, ReasonSingleOrigin},
 		"vikunja": {PublishHost, ReasonNoSubpath}, "uptime-kuma": {PublishNever, ""},
+		"ntfy": {PublishHost, ReasonNoSubpath},
 		// Subpath candidates: host until their own slice verifies them.
 		"navidrome": {PublishPath, ""}, "audiobookshelf": {PublishHost, ReasonNoSubpath},
 		"komga": {PublishPath, ""}, "paperless-ngx": {PublishPath, ""},
@@ -41,8 +42,8 @@ func TestPublishMatchesADR061FactTable(t *testing.T) {
 		m, _ := cat.Get(name)
 		manifests = append(manifests, m)
 	}
-	if len(manifests) != 46 || len(adr061Facts) != 46 {
-		t.Fatalf("%d manifests, %d facts; want 46 each", len(manifests), len(adr061Facts))
+	if len(manifests) != 47 || len(adr061Facts) != 47 {
+		t.Fatalf("%d manifests, %d facts; want 47 each", len(manifests), len(adr061Facts))
 	}
 	for _, m := range manifests {
 		want, ok := adr061Facts[m.Name]

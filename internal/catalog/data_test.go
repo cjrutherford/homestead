@@ -67,6 +67,9 @@ var knownImageVolumes = map[string]imageVolumes{
 	// S351: the release stage declares no VOLUME; /app/data is a
 	// Homestead declaration.
 	"docker.io/louislam/uptime-kuma:2.5.13": {},
+	// S572: verified from the image config on 2026-12-22: no VOLUME, root
+	// user; /var/lib/ntfy is a Homestead declaration.
+	"docker.io/binwiederhier/ntfy:v2.38.4": {},
 	// S353: verified from the GHCR image config for 2.37.1 on 2026-10-23:
 	// no Volumes, root user, 80/tcp; /config and /metadata are Homestead
 	// declarations and the media libraries are owner volumes.

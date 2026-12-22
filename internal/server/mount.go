@@ -163,7 +163,7 @@ func MountApp(srv *Server, c AppConfig) (*AppServices, error) {
 		checks: func() []doctor.Check { return doctorReport(doctorChecks).Checks },
 	})
 	srv.MountMonitoring(st, monitoring)
-	alerting := srv.NewAlerts(st, secrets)
+	alerting := srv.NewAlerts(st, secrets, c.CatalogDir)
 	monitoring.Saved = alerting.Run
 	srv.MountAlerts(st, alerting)
 	doctorChecks = []func() []doctor.Check{

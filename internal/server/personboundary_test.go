@@ -31,7 +31,7 @@ func TestPersonSessionReachesOnlyItsAllowlist(t *testing.T) {
 		t.Fatal(err)
 	}
 	allowed := map[string]bool{"GET /api/v1/me": true, "GET /api/v1/me/apps": true, "GET /api/v1/me/alerts": true, "PUT /api/v1/me/alerts": true,
-		"POST /api/v1/me/alerts/devices": true, "DELETE /api/v1/me/alerts/devices/{id}": true, "POST /api/v1/me/alerts/test": true, "POST /api/v1/me/alerts/email": true,
+		"POST /api/v1/me/alerts/devices": true, "DELETE /api/v1/me/alerts/devices/{id}": true, "POST /api/v1/me/alerts/test": true, "POST /api/v1/me/alerts/email": true, "POST /api/v1/me/alerts/ntfy": true,
 		"GET /guide/": true, "DELETE /api/v1/sessions": true}
 	hdr := func(r *http.Request) {
 		r.Header.Set("Authorization", "Bearer "+sess.Token)
@@ -232,5 +232,35 @@ func TestMailServerIsTheOwners(t *testing.T) {
 	}
 	if rec := a.do("DELETE", "/api/v1/mail", "", owner); rec.Code != 200 {
 		t.Errorf("delete = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// S572: ntfy's settings are the owner's; a person can only turn it on for
+// themselves, and not before it is installed.
+func TestNtfySettingsAreTheOwners(t *testing.T) {
+	a := newEnforcedApp(t)
+	owner := bearer(a.setupToken(t))
+	a.addPerson(t, 7, "active")
+	sess, err := a.app.Auth.MintPersonSession(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asPerson := bearer(sess.Token)
+	for _, method := range []string{"GET", "PUT"} {
+		if rec := a.do(method, "/api/v1/ntfy", `{"iphone":true}`, asPerson); rec.Code != 403 {
+			t.Errorf("%s by a person = %d", method, rec.Code)
+		}
+	}
+	if rec := a.do("POST", "/api/v1/me/alerts/ntfy", `{}`, asPerson); rec.Code != 422 || !strings.Contains(rec.Body.String(), "not set up") {
+		t.Errorf("ntfy before it is installed = %d %s", rec.Code, rec.Body)
+	}
+	if rec := a.do("PUT", "/api/v1/ntfy", `{}`, owner); rec.Code != 400 {
+		t.Errorf("put without a value = %d", rec.Code)
+	}
+	if rec := a.do("PUT", "/api/v1/ntfy", `{"iphone":true}`, owner); rec.Code != 200 {
+		t.Errorf("put = %d %s", rec.Code, rec.Body)
+	}
+	if rec := a.do("GET", "/api/v1/ntfy", "", owner); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"ready":false,"address":"","public":false,"iphone":true`) {
+		t.Errorf("get = %d %s", rec.Code, rec.Body)
 	}
 }

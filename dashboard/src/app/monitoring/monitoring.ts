@@ -8,6 +8,7 @@ import { Loading } from '../ui/loading';
 import { SessionService } from '../auth/session.service';
 import { ApprovedPlan, approvedPlan, Permit } from '../ui/permit';
 import { MailServerForm } from './mail-server';
+import { NtfySettings } from './ntfy-settings';
 
 const STATUS_WORDS: Record<MonitorState['status'], string> = {
   up: 'Up',
@@ -26,7 +27,7 @@ const ACTION_WORDS: Record<MonitorAction['op'], string> = { add: 'Add', update: 
  * the owner approves.
  */
 @Component({
-  imports: [Loading, StateMessage, RouterLink, Permit, WhenPipe, MailServerForm],
+  imports: [Loading, StateMessage, RouterLink, Permit, WhenPipe, MailServerForm, NtfySettings],
   selector: 'app-monitoring',
   templateUrl: './monitoring.html',
 })

@@ -1,4 +1,5 @@
 import {
+  mdiBellRingOutline,
   mdiBookOpenPageVariant,
   mdiBookmarkMultiple,
   mdiBookshelf,
@@ -39,6 +40,7 @@ import {
  * missing here; add the import and the entry together.
  */
 export const APP_ICONS: Readonly<Record<string, string>> = {
+  'bell-ring-outline': mdiBellRingOutline,
   'book-open-page-variant': mdiBookOpenPageVariant,
   'bookmark-multiple': mdiBookmarkMultiple,
   'bookshelf': mdiBookshelf,

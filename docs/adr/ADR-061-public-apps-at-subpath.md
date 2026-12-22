@@ -223,6 +223,7 @@ produces now.
 | bookstack | no | yes | own name | own name | manifest: APP_URL must be the root URL |
 | vikunja | no | yes | own name | own name | manifest: cannot run under a path |
 | uptime-kuma | no | no (allowwider false) | none | never published | cannot run at a sub-path; holds monitor credentials (ADR-055) |
+| ntfy | no | yes | own name | own name | cannot run under a path: its base URL must be a root address (S572) |
 | navidrome | no | yes | own name (forward-auth site) | subpath (S472) | ADR-055 names `ND_BASEURL`; gate moves into the dashboard site |
 | audiobookshelf | no | yes | own name | subpath if verified (S473) | upstream router base path; unverified |
 | komga | no | yes | own name | subpath if verified (S474) | servlet context path; unverified |

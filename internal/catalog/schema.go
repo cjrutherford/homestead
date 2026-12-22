@@ -1103,6 +1103,7 @@ const (
 	FirstRunGitea          = "gitea"
 	FirstRunFreshRSS       = "freshrss"
 	FirstRunMemos          = "memos"
+	FirstRunNtfy           = "ntfy"
 	FirstRunActualBudget   = "actual-budget"
 	FirstRunMealie         = "mealie"
 	FirstRunCWA            = "calibre-web-automated"
@@ -1143,7 +1144,7 @@ type Library struct {
 
 func (f FirstRun) validate(m Manifest, services map[string]bool) error {
 	switch f.Routine {
-	case FirstRunImmich, FirstRunJellyfin, FirstRunAudiobookshelf, FirstRunKomga, FirstRunBookStack, FirstRunGitea, FirstRunFreshRSS, FirstRunMemos, FirstRunActualBudget, FirstRunMealie, FirstRunCWA, FirstRunNavidrome, FirstRunUptimeKuma, FirstRunPaperless:
+	case FirstRunImmich, FirstRunJellyfin, FirstRunAudiobookshelf, FirstRunKomga, FirstRunBookStack, FirstRunGitea, FirstRunFreshRSS, FirstRunMemos, FirstRunNtfy, FirstRunActualBudget, FirstRunMealie, FirstRunCWA, FirstRunNavidrome, FirstRunUptimeKuma, FirstRunPaperless:
 	default:
 		return fmt.Errorf("catalog: unknown first-run routine %q", f.Routine)
 	}

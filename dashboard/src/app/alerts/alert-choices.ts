@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { AlertChoice, AlertDevice, AlertEvent, AlertsView, ApiService } from '../core/api.service';
+import { AlertChoice, AlertDevice, AlertEvent, AlertsView, ApiService, NtfyLogin } from '../core/api.service';
 import { SessionService } from '../auth/session.service';
 import { BrowserPush, PushBlock } from './browser-push';
 import { StateMessage } from '../state/state-message';
@@ -27,7 +27,8 @@ const BLOCKS: Record<Exclude<PushBlock, null>, string> = {
  * Alert choices (S568, ADR-071 section 4): one switch per app, for the
  * signed-in user or, on the People page, for one person. Each switch saves
  * at once. The server lists only what that person may open. The signed-in
- * user also turns alerts on for this browser (S569) or by email (S571) here.
+ * user also turns alerts on for this browser (S569), by email (S571) or
+ * through the ntfy app (S572) here.
  */
 @Component({
   selector: 'app-alert-choices',
@@ -53,6 +54,9 @@ export class AlertChoices implements OnInit {
   /** The owner has no address on file, so only they enter one. */
   protected readonly owner = computed(() => !this.sessions.isPerson());
   protected readonly byEmail = computed(() => this.view()?.devices.some((d) => d.kind === 'email') ?? false);
+  protected readonly byNtfy = computed(() => this.view()?.devices.some((d) => d.kind === 'ntfy') ?? false);
+  /** The ntfy login, shown until the dialog closes; the server gives it once. */
+  protected readonly login = signal<NtfyLogin | null>(null);
   protected readonly notice = signal<string | null>(null);
   private readonly block = signal(this.push.block());
   protected readonly blocked = computed(() => {
@@ -137,12 +141,31 @@ export class AlertChoices implements OnInit {
     }
   }
 
+  /** Turns ntfy on, or makes a new password for it. */
+  protected async turnOnNtfy(): Promise<void> {
+    this.start();
+    try {
+      const { login, alerts } = await firstValueFrom(this.api.addAlertNtfy());
+      this.login.set(login);
+      this.view.set(alerts);
+      this.notice.set('Alerts through ntfy are on. Enter the login in the ntfy app, then send a test.');
+    } catch (err) {
+      const why = err instanceof HttpErrorResponse && err.status < 500 && typeof err.error === 'string' ? ` Reason: ${err.error.trim()}.` : '';
+      this.problem.set(`Alerts through ntfy could not be turned on.${why}`);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   protected async remove(device: AlertDevice): Promise<void> {
     this.start();
     try {
       const self = device.id === this.here()?.id;
       this.view.set(await firstValueFrom(this.api.removeAlertDevice(device.id)));
-      this.notice.set(device.kind === 'email' ? 'Alerts by email are off.' : `Alerts are off in ${device.name}.`);
+      if (device.kind === 'ntfy') {
+        this.login.set(null);
+      }
+      this.notice.set({ email: 'Alerts by email are off.', ntfy: 'Alerts through ntfy are off.', push: `Alerts are off in ${device.name}.` }[device.kind]);
       if (self) {
         await this.push.unsubscribe();
         this.mark.set(null);

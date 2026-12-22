@@ -1,0 +1,81 @@
+# ntfy, messages to phones (S572, ADR-071 section 5).
+# Curated first-party manifest — versions pin here, updates bump this file.
+# One container (a single Go binary) with one SQLite file for its accounts.
+# ntfy cannot run under a path, so it is served on a name of its own. The
+# phone app cannot sign in through a browser, so ntfy keeps its own accounts:
+# nobody can sign up, and nothing can be read or sent without an account.
+# Homestead creates its administrator at install, and one read-only account
+# for each person who turns ntfy alerts on (internal/alerts/ntfy.go).
+name: ntfy
+publish: host  # ADR-061
+publish_reason: no_subpath
+version: 2.38.4
+title: ntfy
+blurb: Alerts from Homestead on your phone, through your own server.
+description: ntfy sends messages to phones and computers. With it, Homestead's
+  alerts reach the ntfy app on Android and iPhone without a push service in
+  between. Each person who turns it on gets an account that can read only
+  their own alerts. Homestead creates the administrator account
+  (homestead-admin) at install, and nobody can sign up.
+category: monitoring
+icon: mdi:bell-ring-outline
+services:
+- name: ntfy
+  image: docker.io/binwiederhier/ntfy:v2.38.4@sha256:921f9adcb8687d2e72904519b572f7dafdcba51fc37984d0df5466c88ec15559
+  # Capabilities (S557, confidence high): cap_drop ALL and nothing added
+  # back. The process runs as root over its own root-owned directory.
+  publisher: upstream
+  exposes: web
+  containerport: 2586
+  command: [serve]
+  environment:
+    NTFY_BASE_URL: "{{app_url}}"
+    NTFY_LISTEN_HTTP: ":2586"
+    # The edge is in front: count wrong passwords per visitor, not for it.
+    NTFY_BEHIND_PROXY: "true"
+    NTFY_AUTH_FILE: /var/lib/ntfy/user.db
+    NTFY_AUTH_DEFAULT_ACCESS: deny-all
+    NTFY_ENABLE_LOGIN: "true"
+    NTFY_REQUIRE_LOGIN: "true"
+    NTFY_ENABLE_SIGNUP: "false"
+  # The image declares no VOLUME. user.db holds the accounts and what each
+  # may read. There is no NTFY_CACHE_FILE, so messages stay in memory (12
+  # hours at most) and never reach the disk or a backup.
+  data:
+  - target: /var/lib/ntfy
+    class: application
+    subpath: data
+requirements:
+  memorymb: 128
+  cpucount: 1
+  architectures: [amd64, arm64]
+  storage:
+  - class: application
+    minbytes: 104857600
+  # ntfy listens on 2586; routes proxy to it and no host port is published.
+exposure:
+  package: ntfy
+  endpoints:
+  - endpoint: web
+    recommended: local
+    allowwider: true
+    warnings:
+    - Phones get alerts away from home only when ntfy is published. Its login page is then on the internet; it has no public sign-up and shows nothing without an account.
+backuppaths:
+- data
+database:
+  service: ntfy
+  kind: sqlite
+  path: data/user.db
+sso:
+  class: unsupported
+firstrun:
+  routine: ntfy
+  service: ntfy
+  account: homestead-admin
+  secret: admin_password
+secrets:
+- name: admin_password
+  immutable: true
+  reveal: true
+  note: Password for homestead-admin, the ntfy administrator that Homestead sends alerts with. Do not change it in ntfy, or alerts stop.

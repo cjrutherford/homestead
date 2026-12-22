@@ -1,0 +1,30 @@
+<section class="field-panel" aria-labelledby="ntfy-settings">
+  <h2 id="ntfy-settings">Alerts through ntfy</h2>
+  <p>
+    The ntfy app on a phone gets alerts from your own server. You and the people you added turn it
+    on under Alerts on the apps page.
+  </p>
+  @if (error(); as e) {
+    <app-state-message kind="error" [headline]="e" />
+  }
+  @if (status(); as s) {
+    @if (!s.ready) {
+      <p><a routerLink="/admin/catalog/ntfy">Install ntfy</a> to use it.</p>
+    } @else {
+      <p>
+        Phones reach it at {{ s.address }}.
+        @if (!s.public) {
+          That works only at home. <a routerLink="/admin/catalog/ntfy">Publish ntfy</a> to get alerts elsewhere too.
+        }
+      </p>
+      <label>
+        <input #box type="checkbox" [checked]="s.iphone" [disabled]="busy()" (change)="setIphone(box)" aria-describedby="ntfy-iphone-hint" />
+        Wake iPhones through ntfy.sh
+      </label>
+      <p class="hint" id="ntfy-iphone-hint">
+        Without this, iPhones can show alerts late. ntfy.sh, a service on the internet, learns when an
+        alert is sent and gets a code for the phone's topic. It never gets the text.
+      </p>
+    }
+  }
+</section>

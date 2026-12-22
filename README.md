@@ -25,7 +25,7 @@ The full rules are in [`docs/PROJECT.md`](docs/PROJECT.md).
 
 ## What you get
 
-- **App catalog.** 46 curated apps, for example Nextcloud, Immich, Jellyfin,
+- **App catalog.** 47 curated apps, for example Nextcloud, Immich, Jellyfin,
   Vaultwarden, Paperless-ngx, Gitea, BookStack, Mealie and Audiobookshelf,
   plus Homestead's own Craft and Everything apps. Each app is a Compose stack
   with its storage, sign-in and updates already set up. Definitions are in

@@ -92,6 +92,7 @@ func TestCuratedSSO(t *testing.T) {
 		"effectcraft":           {Class: SSOUnsupported},
 		"soundcraft":            {Class: SSOUnsupported},
 		"uptime-kuma":           {Class: SSOUnsupported},
+		"ntfy":                  {Class: SSOUnsupported},
 		"navidrome":             {Class: SSOUnsupported},
 		"komga":                 {Class: SSOOptional, Protocols: []identity.Capability{identity.CapabilityOIDC}},
 		"calibre-web-automated": {Class: SSOOptional, Protocols: []identity.Capability{identity.CapabilityOIDC}},

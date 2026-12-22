@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -30,7 +31,9 @@ func newFixture(t *testing.T) *fixture {
 	secrets := memSecrets{}
 	clock := func() time.Time { return f.now }
 	f.Service = &Service{Store: st, Now: clock, Push: &Push{Secrets: secrets, Now: clock},
-		Mail:     &Mail{Store: st, Secrets: secrets, Now: clock},
+		Mail: &Mail{Store: st, Secrets: secrets, Now: clock},
+		Ntfy: &Ntfy{Store: st, Secrets: secrets, Address: func() (string, bool, error) { return "", false, nil },
+			Exec: func(context.Context, string, ...string) (string, error) { return "", errors.New("no ntfy") }},
 		Address:  func(p int64) (string, error) { return f.emails[p], nil },
 		Grants:   func(p int64) (map[string]bool, error) { return f.grants[p], nil },
 		Changing: func(s string) (bool, error) { return f.busy[s], nil }}

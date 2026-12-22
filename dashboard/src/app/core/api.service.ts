@@ -1713,12 +1713,32 @@ export interface AlertsView {
   monitoring: boolean;
   choices: AlertChoice[];
   recent: AlertEvent[];
-  /** The browsers and the email address that get this person's alerts. */
+  /** The browsers, email address and ntfy account that get this person's alerts. */
   devices: AlertDevice[];
   /** What a browser needs to turn alerts on. */
   push_key: string;
   /** Whether email can be turned on, and the person's own address (S571). */
   email: { ready: boolean; address: string };
+  /** Whether the ntfy app can be used, and where it is (S572). */
+  ntfy: NtfyStatus;
+}
+
+/** GET /api/v1/ntfy — where phones reach ntfy, and the iPhone signal. */
+export interface NtfyStatus {
+  ready: boolean;
+  address: string;
+  /** False while phones reach it only at home. */
+  public: boolean;
+  /** The owner lets Homestead wake iPhones through ntfy.sh. */
+  iphone: boolean;
+}
+
+/** What to enter in the ntfy app; the server gives it once. */
+export interface NtfyLogin {
+  server: string;
+  username: string;
+  password: string;
+  topic: string;
 }
 
 /** GET /api/v1/mail — the mail server that sends alerts, never its password. */
@@ -1733,7 +1753,7 @@ export interface MailServer {
 
 export interface AlertDevice {
   id: number;
-  kind: 'push' | 'email';
+  kind: 'push' | 'email' | 'ntfy';
   name: string;
   /** SHA-256 of the push address, so a browser can find itself in the list. */
   mark: string;
@@ -2578,6 +2598,19 @@ export class ApiService {
     return this.http.post<AlertsView>('/api/v1/me/alerts/email', { address });
   }
 
+  /** Turns ntfy on; again makes a new password for the same topic. */
+  addAlertNtfy(): Observable<{ login: NtfyLogin; alerts: AlertsView }> {
+    return this.http.post<{ login: NtfyLogin; alerts: AlertsView }>('/api/v1/me/alerts/ntfy', {});
+  }
+
+  ntfy(): Observable<NtfyStatus> {
+    return this.http.get<NtfyStatus>('/api/v1/ntfy');
+  }
+
+  setNtfyIphone(iphone: boolean): Observable<NtfyStatus> {
+    return this.http.put<NtfyStatus>('/api/v1/ntfy', { iphone });
+  }
+
   mailServer(): Observable<MailServer> {
     return this.http.get<MailServer>('/api/v1/mail');
   }
@@ -2591,7 +2624,7 @@ export class ApiService {
     return this.http.delete<MailServer>('/api/v1/mail');
   }
 
-  /** Sends a test to each of your browsers and by email; error is empty when it was taken. */
+  /** Sends a test to each of your browsers, by email and through ntfy; error is empty when it was taken. */
   testAlerts(): Observable<{ results: { name: string; error: string }[] }> {
     return this.http.post<{ results: { name: string; error: string }[] }>('/api/v1/me/alerts/test', {});
   }

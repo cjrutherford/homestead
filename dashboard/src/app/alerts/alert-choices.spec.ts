@@ -15,6 +15,7 @@ const VIEW = {
   devices: [] as object[],
   push_key: 'BAAB',
   email: { ready: false, address: '' },
+  ntfy: { ready: false, address: '', public: false, iphone: false },
 };
 
 describe('AlertChoices (S568)', () => {
@@ -91,7 +92,7 @@ describe('AlertChoices (S568)', () => {
   });
 
   it('says when monitoring is off', async () => {
-    await open('/api/v1/me/alerts', { monitoring: false, choices: [], recent: [], devices: [], push_key: 'BA', email: { ready: false, address: '' } });
+    await open('/api/v1/me/alerts', { monitoring: false, choices: [], recent: [], devices: [], push_key: 'BA', email: VIEW.email, ntfy: VIEW.ntfy });
     expect(text()).toContain('Homestead is not checking the apps yet');
     expect(boxes()).toEqual([]);
   });
@@ -160,6 +161,34 @@ describe('AlertChoices (S568)', () => {
     add.flush('email is not set up; the owner adds a mail server first', { status: 422, statusText: 'Unprocessable' });
     await tick();
     expect(text()).toContain('could not be turned on. Reason: email is not set up');
+  });
+
+  it('shows the ntfy login once and ends it with the account (S572)', async () => {
+    const ready = { ...VIEW, ntfy: { ready: true, address: 'https://ntfy.local', public: false, iphone: false } };
+    const PHONE_APP = { id: 6, kind: 'ntfy', name: 'ntfy app', mark: '', created_at: '2026-12-22T09:00:00Z', failed_at: null };
+    await open('/api/v1/me/alerts', ready);
+    button('Turn on alerts through ntfy')!.click();
+    const login = { server: 'https://ntfy.local', username: 'homestead-owner', password: 'PW1', topic: 'alerts-x' };
+    http.expectOne('/api/v1/me/alerts/ntfy').flush({ login, alerts: { ...ready, devices: [PHONE_APP] } });
+    await tick();
+    for (const value of [...Object.values(login), 'works only at home', 'On an iPhone, alerts can come late']) {
+      expect(text()).toContain(value);
+    }
+    button('Remove')!.click();
+    http.expectOne('/api/v1/me/alerts/devices/6').flush(ready);
+    await tick();
+    expect(text()).toContain('Alerts through ntfy are off.');
+    expect(text()).not.toContain('PW1');
+    button('Turn on alerts through ntfy')!.click();
+    http.expectOne('/api/v1/me/alerts/ntfy').flush('ntfy did not answer; check that it is running', { status: 422, statusText: 'Unprocessable' });
+    await tick();
+    expect(text()).toContain('could not be turned on. Reason: ntfy did not answer');
+  });
+
+  it('offers a new ntfy password once it is on (S572)', async () => {
+    await open('/api/v1/me/alerts', { ...VIEW, ntfy: { ready: true, address: 'https://n', public: true, iphone: true }, devices: [{ ...PHONE, kind: 'ntfy', name: 'ntfy app' }] });
+    expect(button('Turn on alerts through ntfy')).toBeUndefined();
+    expect(button('Make a new ntfy password')).toBeDefined();
   });
 
   it('says so when the user does not allow messages, or the browser cannot', async () => {

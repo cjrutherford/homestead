@@ -120,8 +120,12 @@ addresses.
   text, which is why it holds only titles, states and times (S571).
 - **ntfy.** A catalog package with sign-in required and one read-only topic
   per person. It is local until the owner publishes it through the normal
-  previewed plan. Instant delivery on iPhones relays a message ID, not the
-  text, through ntfy.sh, and is off unless the owner turns it on.
+  previewed plan. Its own accounts are the sign-in, because the phone app
+  cannot sign in through a browser. Nobody can sign up; Homestead makes one
+  account per person and deletes it when they turn ntfy off or are removed.
+  Messages stay in memory. Instant delivery on iPhones relays a message ID and
+  a hash of the topic's address, not the text, through ntfy.sh. Homestead sends
+  that itself, and only if the owner turns it on (S572).
 
 ### 6. Turning it on
 

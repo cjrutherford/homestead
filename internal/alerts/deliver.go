@@ -28,19 +28,21 @@ const (
 
 // The refusals of the device routes.
 var (
-	ErrNoDevice   = errors.New("no such browser or email address")
+	ErrNoDevice   = errors.New("no such browser, email address or ntfy app")
 	ErrDeviceName = errors.New("the name must have 1 to 60 characters")
 	ErrDeviceMany = fmt.Errorf("at most %d browsers can get alerts; remove one first", maxDevices)
-	ErrNoWay      = errors.New("nothing gets your alerts yet; turn them on in a browser or by email first")
+	ErrNoWay      = errors.New("nothing gets your alerts yet; turn them on in a browser, by email or through ntfy first")
 )
 
 // The kinds of Device.
 const (
 	KindPush  = "push"
 	KindEmail = "email"
+	KindNtfy  = "ntfy"
 )
 
-// Device is one browser, or the email address, that gets a person's alerts.
+// Device is one browser, the email address or the ntfy account that gets a
+// person's alerts.
 // Mark lets a browser find itself in the list; its push address never leaves
 // the server.
 type Device struct {
@@ -72,7 +74,8 @@ type device struct {
 	Device
 	person int64
 	sub    Subscription
-	email  string
+	// address is the email address, or the ntfy topic.
+	address string
 }
 
 func (s *Service) devices(where string, args ...any) ([]device, error) {
@@ -85,7 +88,7 @@ func (s *Service) devices(where string, args ...any) ([]device, error) {
 	for rows.Next() {
 		var d device
 		var created, failed string
-		if err := rows.Scan(&d.ID, &d.person, &d.Kind, &d.email, &d.Name, &d.sub.Endpoint, &d.sub.P256DH, &d.sub.Auth, &created, &failed); err != nil {
+		if err := rows.Scan(&d.ID, &d.person, &d.Kind, &d.address, &d.Name, &d.sub.Endpoint, &d.sub.P256DH, &d.sub.Auth, &created, &failed); err != nil {
 			return nil, fmt.Errorf("alerts: read devices: %w", err)
 		}
 		if d.Kind == KindPush {
@@ -107,19 +110,19 @@ func (s *Service) devices(where string, args ...any) ([]device, error) {
 			continue
 		}
 		if d.person != Owner {
-			if out[i].email, err = s.Address(d.person); err != nil {
+			if out[i].address, err = s.Address(d.person); err != nil {
 				return nil, err
 			}
 		}
-		out[i].Name = "Email to " + out[i].email
-		if out[i].email == "" {
+		out[i].Name = "Email to " + out[i].address
+		if out[i].address == "" {
 			out[i].Name = "Email (no address)"
 		}
 	}
 	return out, nil
 }
 
-// Devices lists the browsers and the email address that get the person's alerts.
+// Devices lists everything that gets the person's alerts.
 func (s *Service) Devices(person int64) ([]Device, error) {
 	found, err := s.devices(`WHERE person_id = ? ORDER BY id`, person)
 	if err != nil {
@@ -168,8 +171,11 @@ func (s *Service) AddDevice(person int64, name string, sub Subscription) error {
 	return tx.Commit()
 }
 
-// RemoveDevice turns alerts off in one of the person's browsers, or email.
+// RemoveDevice turns alerts off in one of the person's browsers, by email or
+// through ntfy.
 func (s *Service) RemoveDevice(person, id int64) error {
+	var kind string
+	_ = s.Store.DB().QueryRow(`SELECT kind FROM alert_devices WHERE id = ? AND person_id = ?`, id, person).Scan(&kind)
 	res, err := s.Store.DB().Exec(`DELETE FROM alert_devices WHERE id = ? AND person_id = ?`, id, person)
 	if err != nil {
 		return fmt.Errorf("alerts: remove device: %w", err)
@@ -177,8 +183,13 @@ func (s *Service) RemoveDevice(person, id int64) error {
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return ErrNoDevice
 	}
-	_, err = s.Store.DB().Exec(`DELETE FROM alert_outbox WHERE device_id = ?`, id)
-	return err
+	if _, err = s.Store.DB().Exec(`DELETE FROM alert_outbox WHERE device_id = ?`, id); err != nil {
+		return err
+	}
+	if kind == KindNtfy {
+		_ = s.Ntfy.Sweep(context.Background()) // the hourly sweep repeats it
+	}
+	return nil
 }
 
 // Test sends a message to every way the person turned on, now and once.
@@ -204,13 +215,16 @@ func (s *Service) Test(ctx context.Context, person int64) ([]TestResult, error) 
 // send sends to one device and keeps the device's state right.
 func (s *Service) send(ctx context.Context, d device, m message) error {
 	var err error
-	if d.Kind == KindEmail {
-		if d.email == "" {
+	switch d.Kind {
+	case KindEmail:
+		if d.address == "" {
 			err = ErrNoAddress
 		} else {
-			err = s.Mail.Send(ctx, d.email, m)
+			err = s.Mail.Send(ctx, d.address, m)
 		}
-	} else {
+	case KindNtfy:
+		err = s.Ntfy.Send(ctx, d.person, d.address, m, s.Now())
+	default:
 		var text []byte
 		if text, err = json.Marshal(m); err != nil {
 			return err
@@ -222,16 +236,20 @@ func (s *Service) send(ctx context.Context, d device, m message) error {
 		if rerr := s.RemoveDevice(d.person, d.ID); rerr != nil && !errors.Is(rerr, ErrNoDevice) {
 			return rerr
 		}
-	case err == nil && d.FailedAt != nil:
-		_, err = s.Store.DB().Exec(`UPDATE alert_devices SET failed_at = '' WHERE id = ?`, d.ID)
+	case (err == nil || errors.Is(err, errNtfySignal)) && d.FailedAt != nil:
+		if _, uerr := s.Store.DB().Exec(`UPDATE alert_devices SET failed_at = '' WHERE id = ?`, d.ID); uerr != nil {
+			return uerr
+		}
 	}
 	return err
 }
 
-// Loop delivers waiting messages until ctx ends.
+// Loop delivers waiting messages until ctx ends, and removes ntfy accounts
+// nobody uses.
 func (s *Service) Loop(ctx context.Context, onError func(error)) {
 	tick := time.NewTicker(deliverEvery)
 	defer tick.Stop()
+	var swept time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -239,6 +257,12 @@ func (s *Service) Loop(ctx context.Context, onError func(error)) {
 		case <-tick.C:
 			if err := s.Deliver(ctx); err != nil && ctx.Err() == nil {
 				onError(err)
+			}
+			if time.Since(swept) >= ntfySweepEvery {
+				swept = time.Now()
+				if err := s.Ntfy.Sweep(ctx); err != nil && ctx.Err() == nil {
+					onError(err)
+				}
 			}
 		}
 	}
@@ -251,11 +275,11 @@ type waiting struct {
 	tries      int
 }
 
-// due lists what to send now. Email comes last, so a mail server that does not
-// answer does not hold up the browsers.
+// due lists what to send now. Browsers come first and email last, so a server
+// that does not answer does not hold up the others.
 func (s *Service) due() ([]waiting, error) {
 	rows, err := s.Store.DB().Query(`SELECT id, device_id, events, created_at, tries FROM alert_outbox WHERE next_at <= ?
-		ORDER BY device_id IN (SELECT id FROM alert_devices WHERE kind = 'email'), id`, s.stamp(s.Now()))
+		ORDER BY (SELECT CASE kind WHEN 'email' THEN 2 WHEN 'ntfy' THEN 1 ELSE 0 END FROM alert_devices WHERE id = device_id), id`, s.stamp(s.Now()))
 	if err != nil {
 		return nil, fmt.Errorf("alerts: read outbox: %w", err)
 	}
@@ -333,16 +357,16 @@ func (s *Service) deliver(ctx context.Context, w waiting) error {
 	if len(m.Alerts) == 0 {
 		return drop()
 	}
-	how := "browser push"
-	if d.Kind == KindEmail {
-		how = "email"
-	}
+	how := map[string]string{KindPush: "browser push", KindEmail: "email", KindNtfy: "ntfy"}[d.Kind]
 	now := s.Now()
 	switch err := s.send(ctx, d, m); {
 	case ctx.Err() != nil:
 		return nil // stopping: not a failure of the device
 	case err == nil:
 		s.record(d.person, true, how)
+		return drop()
+	case errors.Is(err, errNtfySignal):
+		s.record(d.person, false, how+": "+err.Error())
 		return drop()
 	case errors.Is(err, errPushGone):
 		s.record(d.person, false, "browser push: the browser ended it, so it was removed")

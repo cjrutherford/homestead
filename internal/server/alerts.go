@@ -11,6 +11,7 @@ import (
 	"homestead/internal/alerts"
 	"homestead/internal/audit"
 	"homestead/internal/auth"
+	"homestead/internal/catalog"
 	"homestead/internal/doctor"
 	"homestead/internal/monitor"
 	"homestead/internal/operation"
@@ -26,13 +27,15 @@ import (
 //	GET /api/v1/people/{id}/alerts  -> alerts.View for that person
 //	PUT /api/v1/people/{id}/alerts  {"subject","on"} -> alerts.View
 //	GET, PUT, DELETE /api/v1/mail   the owner's mail server (S571)
+//	POST /api/v1/me/alerts/ntfy     -> the login for the ntfy app, once (S572)
+//	GET, PUT /api/v1/ntfy           where ntfy is, and the iPhone signal
 
 // alertSettle is how long after an operation its app's alerts stay held:
 // Uptime Kuma checks once a minute, and Homestead reads it once a minute.
 const alertSettle = 2 * monitor.Interval
 
 // NewAlerts builds the alert service over the operations and the people.
-func (s *Server) NewAlerts(st *store.Store, secrets *secret.Store) *alerts.Service {
+func (s *Server) NewAlerts(st *store.Store, secrets *secret.Store, catalogDir string) *alerts.Service {
 	log := audit.New(st)
 	ops := operation.New(st)
 	return &alerts.Service{
@@ -40,6 +43,7 @@ func (s *Server) NewAlerts(st *store.Store, secrets *secret.Store) *alerts.Servi
 		Now:   time.Now,
 		Push:  &alerts.Push{Secrets: secrets, Now: time.Now},
 		Mail:  &alerts.Mail{Store: st, Secrets: secrets, Now: time.Now},
+		Ntfy:  &alerts.Ntfy{Store: st, Secrets: secrets, Exec: alerts.NtfyExec, Address: ntfyAddress(st, catalogDir)},
 		Address: func(person int64) (string, error) {
 			if s.people == nil {
 				return "", people.ErrNotFound
@@ -79,6 +83,34 @@ func (s *Server) NewAlerts(st *store.Store, secrets *secret.Store) *alerts.Servi
 	}
 }
 
+// ntfyAddress finds where phones reach ntfy: its public address once it is
+// published, else the local one; empty while it is not installed.
+func ntfyAddress(st *store.Store, catalogDir string) func() (string, bool, error) {
+	return func() (string, bool, error) {
+		ok, err := catalog.Installed(st, "ntfy", stackDirFor("ntfy"))
+		if err != nil || !ok {
+			return "", false, err
+		}
+		entries, err := catalog.Load(catalogDir)
+		if err != nil {
+			return "", false, err
+		}
+		m, err := entries.Get("ntfy")
+		if err != nil {
+			return "", false, err
+		}
+		set, err := loadEdgeRoutes(st)
+		if err != nil {
+			return "", false, err
+		}
+		local, public, _ := appAddresses(m, set.Routes)
+		if public != "" {
+			return public, true, nil
+		}
+		return local, false, nil
+	}
+}
+
 // MountAlerts registers the alert routes.
 func (s *Server) MountAlerts(st *store.Store, svc *alerts.Service) {
 	log := audit.New(st)
@@ -102,7 +134,7 @@ func (s *Server) MountAlerts(st *store.Store, svc *alerts.Service) {
 			http.Error(w, "no such person", http.StatusNotFound)
 		case errors.Is(err, alerts.ErrNoSubject), errors.Is(err, alerts.ErrNoDevice):
 			http.Error(w, err.Error(), http.StatusNotFound)
-		case errors.Is(err, alerts.ErrNoAccess), errors.Is(err, alerts.ErrNoWay), errors.Is(err, alerts.ErrPushAddress),
+		case errors.Is(err, alerts.ErrNoAccess), errors.Is(err, alerts.ErrNoWay), errors.Is(err, alerts.ErrNoNtfy), errors.Is(err, alerts.ErrNtfyDown), errors.Is(err, alerts.ErrPushAddress),
 			errors.Is(err, alerts.ErrPushKeys), errors.Is(err, alerts.ErrDeviceName), errors.Is(err, alerts.ErrDeviceMany),
 			errors.Is(err, alerts.ErrNoMail), errors.Is(err, alerts.ErrNoAddress), errors.Is(err, alerts.ErrOwnAddress),
 			errors.Is(err, alerts.ErrMailAddress), errors.Is(err, alerts.ErrMailHost), errors.Is(err, alerts.ErrMailPort),
@@ -207,7 +239,7 @@ func (s *Server) MountAlerts(st *store.Store, svc *alerts.Service) {
 		if err != nil {
 			return "", true, alerts.ErrNoDevice
 		}
-		return fmt.Sprintf("browser or email %d for %s", id, alertPerson(person)), true, svc.RemoveDevice(person, id)
+		return fmt.Sprintf("device %d for %s", id, alertPerson(person)), true, svc.RemoveDevice(person, id)
 	}))
 	s.mux.HandleFunc("POST /api/v1/me/alerts/email", mine("alerts.way.on", func(r *http.Request, person int64, w http.ResponseWriter) (string, bool, error) {
 		var req struct {
@@ -218,7 +250,29 @@ func (s *Server) MountAlerts(st *store.Store, svc *alerts.Service) {
 		}
 		return "email for " + alertPerson(person), true, svc.AddEmail(person, req.Address)
 	}))
+	s.mux.HandleFunc("POST /api/v1/me/alerts/ntfy", func(w http.ResponseWriter, r *http.Request) {
+		person, err := self(r)
+		if err != nil {
+			refuse(w, err)
+			return
+		}
+		login, err := svc.AddNtfy(r.Context(), person)
+		if err == nil {
+			_, err = log.Record(audit.Entry{Actor: alertActor(r), Action: "alerts.way.on", Outcome: audit.OutcomeOK, Detail: "ntfy for " + alertPerson(person)})
+		}
+		var view alerts.View
+		if err == nil {
+			view, err = svc.View(person)
+		}
+		if err != nil {
+			refuse(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, map[string]any{"login": login, "alerts": view})
+	})
 	s.mountMail(svc.Mail, log, refuse)
+	s.mountNtfy(svc.Ntfy, log, refuse)
 	s.mux.HandleFunc("POST /api/v1/me/alerts/test", func(w http.ResponseWriter, r *http.Request) {
 		person, err := self(r)
 		if err != nil {
@@ -281,6 +335,40 @@ func (s *Server) mountMail(m *alerts.Mail, log *audit.Service, refuse func(http.
 	})
 }
 
+// mountNtfy registers the owner's view of ntfy and the iPhone switch.
+func (s *Server) mountNtfy(n *alerts.Ntfy, log *audit.Service, refuse func(http.ResponseWriter, error)) {
+	write := func(w http.ResponseWriter) {
+		way, err := n.Way()
+		if err != nil {
+			refuse(w, err)
+			return
+		}
+		writeJSON(w, way)
+	}
+	s.mux.HandleFunc("GET /api/v1/ntfy", func(w http.ResponseWriter, _ *http.Request) { write(w) })
+	s.mux.HandleFunc("PUT /api/v1/ntfy", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			IPhone *bool `json:"iphone"`
+		}
+		if !decodeResolverRequest(w, r, &req) {
+			return
+		}
+		if req.IPhone == nil {
+			http.Error(w, "iphone is required", http.StatusBadRequest)
+			return
+		}
+		err := n.SetIPhone(*req.IPhone)
+		if err == nil {
+			_, err = log.Record(audit.Entry{Actor: operatorActor(r), Action: "ntfy.iphone", Outcome: audit.OutcomeOK, Detail: map[bool]string{true: "on", false: "off"}[*req.IPhone]})
+		}
+		if err != nil {
+			refuse(w, err)
+			return
+		}
+		write(w)
+	})
+}
+
 func alertPerson(person int64) string {
 	if person == alerts.Owner {
 		return "the owner"
@@ -296,7 +384,7 @@ func alertActor(r *http.Request) string {
 	return operatorActor(r)
 }
 
-// alertDeliveryDoctorCheck warns while a browser or a mail server has not
+// alertDeliveryDoctorCheck warns while a browser, a mail server or ntfy has not
 // taken messages for an hour or more (ADR-071 section 5).
 func alertDeliveryDoctorCheck(st *store.Store, svc *alerts.Service) func() []doctor.Check {
 	return func() []doctor.Check {
@@ -313,6 +401,6 @@ func alertDeliveryDoctorCheck(st *store.Store, svc *alerts.Service) func() []doc
 			who = append(who, name)
 		}
 		return []doctor.Check{{Name: "alert-delivery", Status: doctor.StatusWarn,
-			Detail: "Alerts did not arrive for an hour for: " + strings.Join(who, ", ") + ". Alerts on the apps page shows which browser or email address failed, and can send a test. For email, also check the mail server on the Monitoring page."}}
+			Detail: "Alerts did not arrive for an hour for: " + strings.Join(who, ", ") + ". Alerts on the apps page shows which browser, email address or ntfy app failed, and can send a test. For email, also check the mail server on the Monitoring page; for ntfy, check that the app is running."}}
 	}
 }

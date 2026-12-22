@@ -92,8 +92,8 @@ func TestEveryRegisteredRouteIsClassified(t *testing.T) {
 			t.Errorf("routeClasses has stale entry %q (not registered)", p)
 		}
 	}
-	if len(routes) != 200 {
-		t.Errorf("TCP route count = %d, want 200 (update deliberately with routeClasses)", len(routes))
+	if len(routes) != 203 {
+		t.Errorf("TCP route count = %d, want 203 (update deliberately with routeClasses)", len(routes))
 	}
 	counts := map[RouteClass]int{}
 	for _, p := range routes {

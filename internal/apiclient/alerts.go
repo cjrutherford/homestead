@@ -30,7 +30,8 @@ type AlertsView struct {
 	Devices    []AlertDevice `json:"devices"`
 }
 
-// AlertDevice is one browser or email address that gets the alerts (S569, S571).
+// AlertDevice is one browser, email address or ntfy account that gets the
+// alerts (S569, S571, S572).
 type AlertDevice struct {
 	ID        int64      `json:"id"`
 	Kind      string     `json:"kind"`

@@ -254,7 +254,7 @@ worker shim ever exists.
 
 **Catalog candidates already deferred:** `qbittorrent` (VPN network-mode
 design), `collabora`/`onlyoffice` (Nextcloud app management), `immich-kiosk`
-(companion), `ntfy` (no notification pipeline to feed it).
+(companion). `ntfy` was added in S572.
 
 ## 8. What could renumber this plan
 
